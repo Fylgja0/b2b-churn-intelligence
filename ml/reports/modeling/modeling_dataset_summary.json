@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "observation_date": "2024-12-31",
   "dataset_cutoff_date": "2025-12-31",
   "source_coverage": {
@@ -57,7 +57,7 @@
   },
   "dataset_shape": [
     1242,
-    17
+    13
   ],
   "columns": [
     "subscription_id",
@@ -67,22 +67,18 @@
     "segment",
     "acquisition_channel",
     "account_age_days_at_t0",
-    "account_created_at_missing_flag",
     "subscription_tenure_days_at_t0",
     "subscription_start_month",
-    "subscription_start_quarter",
     "plan_name",
-    "plan_monthly_price",
-    "plan_included_seats",
     "target_churn_90d",
     "target_churn_180d",
     "target_churn_365d"
   ],
   "feature_counts": {
     "metadata_columns": 2,
-    "feature_columns": 12,
+    "feature_columns": 8,
     "target_columns": 3,
-    "total_columns": 17
+    "total_columns": 13
   },
   "output_csv_path": "ml/data/processed/modeling/churn_modeling_dataset.csv",
   "manifest_path": "ml/reports/modeling/feature_manifest.json",

@@ -37,13 +37,14 @@ ml/
 │   │   └── eda.py                      # İstatistiksel analiz ve 12 adet görselleştirme üretici
 │   ├── features/
 │   │   └── build_features.py           # Zaman noktası tabanlı sızıntısız özellik mühendisliği ve kohort oluşturucu
-│   ├── models/                         # Ortak ML modelleme altyapısı (Eğitim henüz başlatılmadı)
+│   ├── models/                         # Ortak ML modelleme altyapısı (Baseline deneyleri yapıldı; nihai model henüz seçilmedi)
 │   │   ├── __init__.py
 │   │   ├── experiment_config.py        # feature_manifest.json tabanlı senaryo konfigürasyonu
 │   │   ├── preprocessing.py            # Sızıntısız scikit-learn ColumnTransformer & Pipeline
 │   │   ├── model_registry.py           # Genişletilebilir baseline model kayıt defteri
 │   │   ├── cross_validation.py         # Deterministik StratifiedKFold ve OOF tahmin motoru
-│   │   └── train.py                    # Tek ortak deney çalıştırıcı ve CLI
+│   │   ├── train.py                    # Tek ortak deney çalıştırıcı ve CLI
+│   │   └── temporal_feature_ablation.py # Bağımsız zamansal özellik (age vs tenure) ablation deneyi
 │   └── evaluation/                     # Merkezi metrik, görselleştirme ve senaryo karşılaştırma
 │       ├── __init__.py
 │       ├── metrics.py                  # Önceliklendirilmiş ikili sınıflandırma metrikleri
@@ -76,22 +77,31 @@ ml/
 │       ├── modeling_dataset_report.md
 │       ├── modeling_dataset_summary.json
 │       ├── feature_manifest.json
-│       └── experiments/                # (Eğitim çalıştırıldığında üretilecek çıktılar için hazır alan)
+│       ├── feature_ablation_experiment_report.md
+│       ├── temporal_feature_ablation_report.md
+│       └── experiments/                # Deney çıktıları ve senaryo karşılaştırma alanı
 │           ├── region_included/
 │           ├── region_excluded/
-│           └── comparison/
+│           ├── comparison/
+│           └── temporal_feature_ablation/
+│               ├── ablation_summary.json
+│               ├── summary_metrics.csv
+│               ├── fold_metrics.csv
+│               ├── paired_fold_comparisons.csv
+│               └── paired_summary.csv
 ├── artifacts/
-│   └── models/                         # (Eğitim çalıştırıldığında kaydedilecek .joblib modeller)
+│   └── models/                         # Eğitilen .joblib modeller için çıktı alanı
 │       ├── region_included/
 │       └── region_excluded/
-└── tests/                              # Pytest test paketi (100 adet pozitif ve negatif test)
+└── tests/                              # Pytest test paketi (105 adet pozitif ve negatif test)
     ├── test_preprocess.py              # Ham veri varlığı, temizlik, tekilleştirme ve tip testleri (5 test)
     ├── test_validation.py              # 39 doğrulama kontrolü, dinamik kardinalite ve 18 negatif test (28 test)
     ├── test_build_dataset.py           # 2 aşamalı birleştirme ve tane seviyesi testleri (4 test)
     ├── test_eda.py                     # Ki-kare, Cochran kuralı, Cochran ihlali ve dejenere matris testleri (6 test)
-    ├── test_features.py                # Kohort, hedef pencereleri, leakage koruması ve zamansal testler (22 test)
+    ├── test_features.py                # Kohort, hedef pencereleri, leakage koruması ve zamansal testler (23 test)
     ├── test_vize_dashboard.py          # Vize dashboard ve bulgu raporu tutarlılık testleri (6 test)
-    ├── test_models.py                  # Model registry, senaryo ayrımı, leakage ve CV/OOF testleri (16 test)
+    ├── test_models.py                  # Model registry, senaryo ayrımı, leakage ve CV/OOF testleri (18 test)
+    ├── test_temporal_feature_ablation.py # Zamansal özellik ablation, paired fold ve değişmezlik testleri (2 test)
     └── test_evaluation.py              # Metrik doğruluğu, sınıf dağılımı, grafik ve karşılaştırma testleri (13 test)
 ```
 
@@ -161,8 +171,8 @@ python -m ml.src.eda.eda
 ```
 *Çıktılar*: `ml/reports/eda/figures/*.png`, `ml/reports/eda/eda_summary_report.md`, `ml/reports/eda/eda_metrics.json`
 
-### Adım 5: Zaman Noktası Tabanlı Özellik Mühendisliği (Feature Engineering)
-Tahminin yapıldığı an olan $T_0$ (`2024-12-31`) itibarıyla aktif olan 1.242 aboneliği kohorta dahil eder, hedef sızıntısını (target leakage) engellemek amacıyla doğrudan sızıntı alanlarını (`ended_at`, `status`, `churn`, `tenure_days`) hariç tutarak 90, 180 ve 365 günlük ileriye dönük churn hedeflerini (`target_churn_90d`, `target_churn_180d`, `target_churn_365d`) üretir; zamansal güvenilirliği doğrulanmış veya açık iş varsayımlarıyla sabit kabul edilmiş öznitelikleri türetir ve taşınabilir göreli yollarla detaylı dokümantasyon manifestini oluşturur.
+### Adım 5: Zaman Noktası Tabanlı Özellik Mühendisliği (Feature Engineering v1.1.0)
+Tahminin yapıldığı an olan $T_0$ (`2024-12-31`) itibarıyla aktif olan 1.242 aboneliği kohorta dahil eder, hedef sızıntısını (target leakage) engellemek amacıyla doğrudan sızıntı alanlarını (`ended_at`, `status`, `churn`, `tenure_days`) ve gereksiz/sabit/yedekli görülen v1.0.0 alanlarını (`account_created_at_missing_flag`, `subscription_start_quarter`, `plan_monthly_price`, `plan_included_seats`) hariç tutarak 90, 180 ve 365 günlük ileriye dönük churn hedeflerini (`target_churn_90d`, `target_churn_180d`, `target_churn_365d`) ve 8 seçilmiş özniteliği (Slim-No-Lag v1.1.0) üretir; taşınabilir göreli yollarla detaylı dokümantasyon manifestini oluşturur.
 
 ```bash
 python ml/src/features/build_features.py
@@ -172,7 +182,7 @@ python -m ml.src.features.build_features
 *Çıktılar*: `ml/data/processed/modeling/churn_modeling_dataset.csv`, `ml/reports/modeling/modeling_dataset_report.md`, `ml/reports/modeling/modeling_dataset_summary.json`, `ml/reports/modeling/feature_manifest.json`
 
 ### Adım 6: Otomatik Testlerin Çalıştırılması (Testing)
-Veri işleme, bütünlük ve birleştirme kurallarının yanı sıra EDA varsayım kontrolleri, zaman noktası tabanlı özellik mühendisliği, vize dashboard tutarlılığı ve yeni ML modelleme / değerlendirme altyapısını `pytest` ile test eder. Test paketi pozitif ve negatif kontroller, dinamik kardinalite testleri, Cochran varsayım denetimleri, kohort sınır koşulları, leakage izolasyon testleri, senaryo konfigürasyonu, CV/OOF determinizmi ve metrik doğrulamasını içerir (**Toplam 100 test**).
+Veri işleme, bütünlük ve birleştirme kurallarının yanı sıra EDA varsayım kontrolleri, zaman noktası tabanlı özellik mühendisliği, vize dashboard tutarlılığı ve ML modelleme / değerlendirme altyapısını `pytest` ile test eder. Test paketi pozitif ve negatif kontroller, dinamik kardinalite testleri, Cochran varsayım denetimleri, kohort sınır koşulları, leakage izolasyon testleri, senaryo konfigürasyonu, CV/OOF determinizmi ve metrik doğrulamasını içerir (**Toplam 105 test**).
 
 ```bash
 pytest ml/tests -v
@@ -215,8 +225,10 @@ pytest ml/tests -v
 ## 6. Makine Öğrenmesi Modelleme Altyapısı
 
 > [!IMPORTANT]
-> **Durum Notu – Model Eğitimi Henüz Başlatılmadı**:
-> Modelleme, çapraz doğrulama, değerlendirme ve senaryo karşılaştırma altyapısı kurulmuş ve sentetik veri tabanlı otomatik testlerle doğrulanmıştır. **Gerçek veri seti (`churn_modeling_dataset.csv`) üzerinde baseline model eğitim deneyleri henüz çalıştırılmamıştır** ve bir sonraki aşamada ayrıca başlatılacaktır.
+> **Durum Notu – Baseline ve Feature Ablation Deneyleri Tamamlandı (Nihai Model Henüz Seçilmedi)**:
+> - Gerçek veri seti (`churn_modeling_dataset.csv`) üzerinde 4 baseline algoritma ve 2 bölge senaryosu için çapraz doğrulama ve feature ablation deneyleri çalıştırılmıştır; bu deneyler sonucunda 8 öznitelikli **Slim-No-Lag (v1.1.0)** özellik seti kalıcı hale getirilmiştir (detaylar için bkz. [`feature_ablation_experiment_report.md`](reports/modeling/feature_ablation_experiment_report.md)).
+> - Ek olarak, yüksek korelasyonlu iki zamansal özelliği değerlendiren bağımsız **Temporal Feature Ablation** deneyi (`3` özellik varyantı × `2` bölge senaryosu × `4` baseline modeli, `5-fold` Stratified CV) tamamlanmıştır; sonuçlar doğrultusunda `account_age_days_at_t0` ve `subscription_tenure_days_at_t0` özelliklerinin **birlikte korunmasına** karar verilmiştir (detaylar için bkz. [`temporal_feature_ablation_report.md`](reports/modeling/temporal_feature_ablation_report.md)).
+> - **Nihai model henüz seçilmemiştir**; hiperparametre optimizasyonu, eşik ayarı ve ileri model aileleri bir sonraki aşamada değerlendirilecektir.
 
 ### 6.1. Tek Ortak Mimari ve Manifest Kaynağı
 - Tüm özellik, metadata, hedef ve hariç tutulan (leakage/unverified) sütun tanımları tek kaynak olan `ml/reports/modeling/feature_manifest.json` dosyasından dinamik olarak okunur (`ml/src/models/experiment_config.py`).
@@ -225,8 +237,8 @@ pytest ml/tests -v
 
 ### 6.2. İki Deney Senaryosu (Bölge Özelliği Etki Karşılaştırması)
 İki senaryo için kopyalanmış kod yerine tek ortak altyapı üzerinden senaryo konfigürasyonu kullanılır:
-- **Senaryo A (`region_included`)**: `region` kategorik özellik olarak modele dahil edilir; 321 eksik kayıt ham CSV üzerinde değiştirilmez, pipeline içinde `Unknown` kategorisine dönüştürülür. Aynı eksiklik bilgisinin iki kez verilmesini önlemek için `region_missing_flag` bu senaryoda **hariç tutulur** (11 özellik: 4 kategorik, 7 sayısal).
-- **Senaryo B (`region_excluded`)**: `region` ve `region_missing_flag` özellikleri model girdilerinden tamamen çıkarılır; hiçbir müşteri kaydı silinmez (10 özellik: 3 kategorik, 7 sayısal).
+- **Senaryo A (`region_included`)**: `region` kategorik özellik olarak modele dahil edilir; 321 eksik kayıt ham CSV üzerinde değiştirilmez, pipeline içinde `Unknown` kategorisine dönüştürülür. Aynı eksiklik bilgisinin iki kez verilmesini önlemek için `region_missing_flag` bu senaryoda **hariç tutulur** (7 özellik: 4 kategorik, 3 sayısal).
+- **Senaryo B (`region_excluded`)**: `region` ve `region_missing_flag` özellikleri model girdilerinden tamamen çıkarılır; hiçbir müşteri kaydı silinmez (6 özellik: 3 kategorik, 3 sayısal).
 - **Adil Karşılaştırma İlkesi**: Her iki senaryoda da aynı 1.242 gözlem, aynı hedefler, aynı CV fold indeksleri, aynı algoritmalar/hiperparametreler ve aynı değerlendirme metrikleri kullanılır.
 
 ### 6.3. Baseline Model Registry (`ml/src/models/model_registry.py`)
@@ -256,7 +268,7 @@ pytest ml/tests -v
 5. **F1-score** (`0.5` karar eşiğinde — optimize edilmemiş baseline eşiği)
 6. **Brier Score** (olasılık kalibrasyonu; düşük olması daha iyidir)
 
-Accuracy, sınıf dengesizliği nedeniyle model seçim kriteri olarak kullanılmaz. Sonraki aşamada baseline deneylerini çalıştırmak için kullanılacak CLI komutları:
+Accuracy, sınıf dengesizliği nedeniyle model seçim kriteri olarak kullanılmaz. Baseline deneylerini çalıştırmak için kullanılan CLI komutları:
 
 ```bash
 # Tek senaryo çalıştırma
@@ -272,8 +284,8 @@ python -m ml.src.models.train --scenario all --compare
 ## 7. Kapsam Dışı Bırakılan Unsurlar (Sonraki Aşamalar)
 
 Bu fazda kasıtlı olarak kapsam dışı bırakılan ve sonraki adımlarda yürütülecek çalışmalar:
-- Gerçek veri seti üzerinde baseline model eğitim deneylerinin çalıştırılması ve analiz edilmesi
-- Hiperparametre optimizasyonu, SMOTE, class weighting ve karar eşiği (threshold) optimizasyonu
+- Nihai model seçimi ve karar eşiği (threshold) / kalibrasyon optimizasyonu
+- Hiperparametre optimizasyonu, SMOTE ve class weighting deneyleri
 - Ek gradient boosting kütüphaneleri (XGBoost, LightGBM, CatBoost)
 - Model tahmin API'si
 - C# / ASP.NET Core Web API backend servisi

@@ -225,17 +225,13 @@ def _make_valid_summary_pair() -> tuple[dict, dict]:
         )
         num_features = [
             "account_age_days_at_t0",
-            "account_created_at_missing_flag",
             "subscription_tenure_days_at_t0",
             "subscription_start_month",
-            "subscription_start_quarter",
-            "plan_monthly_price",
-            "plan_included_seats",
         ]
         selected_features = (
-            ["region", "segment", "acquisition_channel", *num_features[:5], "plan_name", *num_features[5:]]
+            ["region", "segment", "acquisition_channel", *num_features, "plan_name"]
             if scenario == SCENARIO_REGION_INCLUDED
-            else ["segment", "acquisition_channel", *num_features[:5], "plan_name", *num_features[5:]]
+            else ["segment", "acquisition_channel", *num_features, "plan_name"]
         )
         return {
             "dataset_row_count": 100,

@@ -1,0 +1,121 @@
+variant,variant_label,scenario,target,model,fold,average_precision,roc_auc,brier_score,recall,precision,f1
+variant_a_both,Variant A – Both,region_included,target_churn_365d,dummy,0,0.14859437751004015,0.5,0.12652070481064462,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_included,target_churn_365d,dummy,1,0.14859437751004015,0.5,0.12652070481064462,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_included,target_churn_365d,dummy,2,0.14516129032258066,0.5,0.12409244850553311,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_included,target_churn_365d,dummy,3,0.14516129032258066,0.5,0.12409244850553312,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_included,target_churn_365d,dummy,4,0.14516129032258066,0.5,0.12409244850553312,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_included,target_churn_365d,logistic_regression,0,0.19566744189572116,0.5451300356960734,0.12705545389059875,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_included,target_churn_365d,logistic_regression,1,0.20626056692458478,0.5694798572157064,0.12585037223314435,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_included,target_churn_365d,logistic_regression,2,0.16041595967407907,0.5301362683438154,0.12559576567747638,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_included,target_churn_365d,logistic_regression,3,0.16183080838033653,0.573506289308176,0.12420783647150795,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_included,target_churn_365d,logistic_regression,4,0.15959288762172286,0.5307914046121593,0.12622035434194195,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_included,target_churn_365d,random_forest,0,0.1479234604015794,0.4954742478327384,0.14819937527889335,0.02702702702702703,0.1111111111111111,0.043478260869565216
+variant_a_both,Variant A – Both,region_included,target_churn_365d,random_forest,1,0.16592866421520305,0.5506756756756758,0.14511994645247658,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_included,target_churn_365d,random_forest,2,0.16456221138268315,0.5679376310272537,0.14700752688172045,0.05555555555555555,0.15384615384615385,0.08163265306122448
+variant_a_both,Variant A – Both,region_included,target_churn_365d,random_forest,3,0.17316363052696987,0.5821540880503145,0.139209229390681,0.027777777777777776,0.1,0.043478260869565216
+variant_a_both,Variant A – Both,region_included,target_churn_365d,random_forest,4,0.1904292686800606,0.5454009433962264,0.14186254480286736,0.08333333333333333,0.2,0.11764705882352941
+variant_a_both,Variant A – Both,region_included,target_churn_365d,gradient_boosting,0,0.16239300245880386,0.5550101988781234,0.1394749080668312,0.02702702702702703,0.1111111111111111,0.043478260869565216
+variant_a_both,Variant A – Both,region_included,target_churn_365d,gradient_boosting,1,0.19927243497461083,0.5268357980622133,0.13346928728298973,0.02702702702702703,0.5,0.05128205128205128
+variant_a_both,Variant A – Both,region_included,target_churn_365d,gradient_boosting,2,0.18802564547274447,0.638888888888889,0.12898213543154294,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_included,target_churn_365d,gradient_boosting,3,0.2218756635763778,0.640788784067086,0.12889377029772386,0.05555555555555555,0.25,0.09090909090909091
+variant_a_both,Variant A – Both,region_included,target_churn_365d,gradient_boosting,4,0.1660207325357874,0.5604690775681342,0.1389174415850306,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,dummy,0,0.14859437751004015,0.5,0.12652070481064462,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,dummy,1,0.14859437751004015,0.5,0.12652070481064462,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,dummy,2,0.14516129032258066,0.5,0.12409244850553311,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,dummy,3,0.14516129032258066,0.5,0.12409244850553312,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,dummy,4,0.14516129032258066,0.5,0.12409244850553312,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,logistic_regression,0,0.19700119477138878,0.5502294747577766,0.12681968412593192,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,logistic_regression,1,0.19834522931671178,0.5889852116267211,0.12488282870677916,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,logistic_regression,2,0.16244458977042425,0.5437631027253669,0.1249127561324936,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,logistic_regression,3,0.16292747383196943,0.579140461215933,0.12371884315343704,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,logistic_regression,4,0.1817514287136046,0.5449423480083857,0.12498840238260592,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,random_forest,0,0.17128340386155472,0.5425165731769506,0.15954698795180722,0.08108108108108109,0.13636363636363635,0.1016949152542373
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,random_forest,1,0.16831369345942687,0.5388832228454871,0.15308656849620705,0.05405405405405406,0.16666666666666666,0.08163265306122448
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,random_forest,2,0.21436843627162339,0.5893605870020964,0.14123655913978495,0.08333333333333333,0.2727272727272727,0.1276595744680851
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,random_forest,3,0.16918704495779757,0.5784198113207547,0.14901151433691756,0.027777777777777776,0.07692307692307693,0.04081632653061224
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,random_forest,4,0.16943807094026214,0.5490041928721173,0.1451603046594982,0.027777777777777776,0.07692307692307693,0.04081632653061224
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,gradient_boosting,0,0.1562010669558932,0.5390744518103008,0.14026436329186218,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,gradient_boosting,1,0.1528093235578163,0.5100076491585925,0.13892222734335033,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,gradient_boosting,2,0.18771953554196297,0.6343684486373166,0.130241502727309,0.0,0.0,0.0
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,gradient_boosting,3,0.2183471400892817,0.6354166666666667,0.12643896984298728,0.05555555555555555,0.3333333333333333,0.09523809523809523
+variant_a_both,Variant A – Both,region_excluded,target_churn_365d,gradient_boosting,4,0.17187250797578735,0.5891640461215932,0.135618707397008,0.027777777777777776,0.125,0.045454545454545456
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,dummy,0,0.14859437751004015,0.5,0.12652070481064462,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,dummy,1,0.14859437751004015,0.5,0.12652070481064462,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,dummy,2,0.14516129032258066,0.5,0.12409244850553311,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,dummy,3,0.14516129032258066,0.5,0.12409244850553312,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,dummy,4,0.14516129032258066,0.5,0.12409244850553312,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,logistic_regression,0,0.1901481445958183,0.541305456399796,0.12719894103147447,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,logistic_regression,1,0.20108619196798838,0.5678225395206528,0.12595124601082558,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,logistic_regression,2,0.16162040986431364,0.529874213836478,0.1255317939831767,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,logistic_regression,3,0.16158373337886997,0.5716719077568134,0.12423788096050724,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,logistic_regression,4,0.1596515269387177,0.5303328092243187,0.12608712901897015,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,random_forest,0,0.14901391549992227,0.4773074961754207,0.14847687731981085,0.02702702702702703,0.07692307692307693,0.04
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,random_forest,1,0.17051613262024937,0.5588347781744009,0.14793631020026468,0.02702702702702703,0.06666666666666667,0.038461538461538464
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,random_forest,2,0.1636823488761206,0.5404219077568134,0.15530032476414998,0.05555555555555555,0.10526315789473684,0.07272727272727272
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,random_forest,3,0.1710402343148376,0.572458071278826,0.14397127855243053,0.05555555555555555,0.14285714285714285,0.08
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,random_forest,4,0.18375808699087365,0.4932520964360587,0.14793310931899642,0.08333333333333333,0.17647058823529413,0.11320754716981132
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,gradient_boosting,0,0.17540138185248222,0.5672488526262112,0.13579581925032086,0.02702702702702703,0.2,0.047619047619047616
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,gradient_boosting,1,0.16201258081472858,0.512493625701173,0.13911933445649005,0.02702702702702703,0.2,0.047619047619047616
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,gradient_boosting,2,0.17643686838233308,0.5826781970649896,0.12927630373132334,0.027777777777777776,0.5,0.05263157894736842
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,gradient_boosting,3,0.18269379905938457,0.6082940251572327,0.13294870655511312,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_included,target_churn_365d,gradient_boosting,4,0.19369081497273513,0.5662342767295597,0.13030905385655786,0.027777777777777776,0.3333333333333333,0.05128205128205128
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,dummy,0,0.14859437751004015,0.5,0.12652070481064462,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,dummy,1,0.14859437751004015,0.5,0.12652070481064462,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,dummy,2,0.14516129032258066,0.5,0.12409244850553311,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,dummy,3,0.14516129032258066,0.5,0.12409244850553312,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,dummy,4,0.14516129032258066,0.5,0.12409244850553312,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,logistic_regression,0,0.1915914446781956,0.5436002039775625,0.12697305458825064,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,logistic_regression,1,0.19353408902727756,0.5838857725650178,0.12498146106521325,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,logistic_regression,2,0.170331614635168,0.5435665618448637,0.12483037657491515,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,logistic_regression,3,0.1630493365468812,0.5784853249475891,0.12374037624449159,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,logistic_regression,4,0.16880140916779107,0.5442216981132075,0.12488919290995733,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,random_forest,0,0.16204694335484923,0.5181667516573176,0.16762960703186894,0.08108108108108109,0.0967741935483871,0.08823529411764706
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,random_forest,1,0.15523613683564919,0.5131947985721571,0.1673604225098372,0.08108108108108109,0.13043478260869565,0.1
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,random_forest,2,0.17994327848140065,0.5684617400419287,0.15084079378648646,0.1111111111111111,0.2,0.14285714285714285
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,random_forest,3,0.15398745640875985,0.5343291404612159,0.16135457383139187,0.05555555555555555,0.10526315789473684,0.07272727272727272
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,random_forest,4,0.1857618264499003,0.5408805031446541,0.14933980597742383,0.1111111111111111,0.19047619047619047,0.14035087719298245
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,gradient_boosting,0,0.16606280024219738,0.5533528811830699,0.13934840132378973,0.02702702702702703,0.09090909090909091,0.041666666666666664
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,gradient_boosting,1,0.15065003041403965,0.5209714431412544,0.14056027024825596,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,gradient_boosting,2,0.19136399091057316,0.5925707547169811,0.12944414176863242,0.027777777777777776,0.3333333333333333,0.05128205128205128
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,gradient_boosting,3,0.18677104658473767,0.6193658280922433,0.12886657056537842,0.0,0.0,0.0
+variant_b_account_age_only,Variant B – Account Age Only,region_excluded,target_churn_365d,gradient_boosting,4,0.19381748020576364,0.608687106918239,0.12674185948662225,0.027777777777777776,0.3333333333333333,0.05128205128205128
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,dummy,0,0.14859437751004015,0.5,0.12652070481064462,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,dummy,1,0.14859437751004015,0.5,0.12652070481064462,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,dummy,2,0.14516129032258066,0.5,0.12409244850553311,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,dummy,3,0.14516129032258066,0.5,0.12409244850553312,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,dummy,4,0.14516129032258066,0.5,0.12409244850553312,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,logistic_regression,0,0.19466894944571286,0.545257521672616,0.12704599109150613,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,logistic_regression,1,0.20647669857860407,0.570053544110148,0.12582112331457815,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,logistic_regression,2,0.16079194521297485,0.5305948637316562,0.12560607002821272,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,logistic_regression,3,0.16173218227884675,0.5731132075471698,0.12421521129936505,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,logistic_regression,4,0.15953599427723925,0.5307914046121593,0.12617965082731525,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,random_forest,0,0.1716858771847217,0.4867414584395717,0.15375934262674282,0.08108108108108109,0.16666666666666666,0.10909090909090909
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,random_forest,1,0.16187967106729295,0.5363972463029066,0.15135636514235326,0.02702702702702703,0.06666666666666667,0.038461538461538464
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,random_forest,2,0.1610665145309842,0.5501834381551363,0.16123974370658137,0.08333333333333333,0.11538461538461539,0.0967741935483871
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,random_forest,3,0.1736955207181669,0.5792714884696017,0.14620197258084836,0.05555555555555555,0.125,0.07692307692307693
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,random_forest,4,0.16811899060652807,0.4957416142557652,0.14916020141695419,0.08333333333333333,0.17647058823529413,0.11320754716981132
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,gradient_boosting,0,0.16633817285462701,0.5552651708312085,0.13357561909985102,0.02702702702702703,0.3333333333333333,0.05
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,gradient_boosting,1,0.1552506383281478,0.5263258541560429,0.1368924787333982,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,gradient_boosting,2,0.18567421602315337,0.6243448637316562,0.12956013665861066,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,gradient_boosting,3,0.18545298734863636,0.6272929769392033,0.12771662039695794,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_included,target_churn_365d,gradient_boosting,4,0.16357882176654165,0.549266247379455,0.1442565314209194,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,dummy,0,0.14859437751004015,0.5,0.12652070481064462,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,dummy,1,0.14859437751004015,0.5,0.12652070481064462,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,dummy,2,0.14516129032258066,0.5,0.12409244850553311,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,dummy,3,0.14516129032258066,0.5,0.12409244850553312,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,dummy,4,0.14516129032258066,0.5,0.12409244850553312,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,logistic_regression,0,0.1972843492999592,0.5512493625701171,0.1268151768327496,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,logistic_regression,1,0.19865757940258388,0.5903875573686894,0.12483942074225388,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,logistic_regression,2,0.1640139939052298,0.5446147798742138,0.1248988678926433,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,logistic_regression,3,0.16295664542476884,0.5792714884696016,0.12372571910462234,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,logistic_regression,4,0.18228176788580164,0.5460560796645704,0.12498578990014138,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,random_forest,0,0.1850906301876746,0.516445690973993,0.17153933118389403,0.10810810810810811,0.13333333333333333,0.11940298507462686
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,random_forest,1,0.18343042573122553,0.5468510963793982,0.15553509098120877,0.10810810810810811,0.2,0.14035087719298245
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,random_forest,2,0.20281635960981684,0.6227725366876311,0.152956995524285,0.1388888888888889,0.19230769230769232,0.16129032258064516
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,random_forest,3,0.15108241705829092,0.5267295597484277,0.1689921126098737,0.05555555555555555,0.08695652173913043,0.06779661016949153
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,random_forest,4,0.16781521464249602,0.508254716981132,0.16128131113642066,0.1111111111111111,0.15384615384615385,0.12903225806451613
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,gradient_boosting,0,0.17349409960491766,0.5609382967873534,0.13478398105246592,0.02702702702702703,0.25,0.04878048780487805
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,gradient_boosting,1,0.1669326128451631,0.555583885772565,0.13545454460203568,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,gradient_boosting,2,0.18440148907284534,0.6244103773584905,0.13041679736283884,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,gradient_boosting,3,0.20159634226321457,0.640461215932914,0.12408027093377391,0.0,0.0,0.0
+variant_c_subscription_tenure_only,Variant C – Subscription Tenure Only,region_excluded,target_churn_365d,gradient_boosting,4,0.1615730784080586,0.5763233752620546,0.14682791291985176,0.0,0.0,0.0

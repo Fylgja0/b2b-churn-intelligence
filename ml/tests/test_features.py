@@ -236,7 +236,10 @@ def test_metadata_columns_separated_from_features(
 
     # Check complete partition of columns
     assert set(modeling_dataset.columns) == set(metadata_cols + feature_cols + target_cols)
-    assert len(modeling_dataset.columns) == 17
+    assert len(metadata_cols) == 2
+    assert len(feature_cols) == 8
+    assert len(target_cols) == 3
+    assert len(modeling_dataset.columns) == 13
 
 
 def test_region_missing_flag_consistency(modeling_dataset: pd.DataFrame) -> None:
@@ -247,25 +250,21 @@ def test_region_missing_flag_consistency(modeling_dataset: pd.DataFrame) -> None
     assert modeling_dataset["region_missing_flag"].sum() == 321
 
 
-def test_plan_join_integrity_and_renaming(
+def test_plan_join_integrity_and_values(
     modeling_dataset: pd.DataFrame, clean_tables: dict[str, pd.DataFrame]
 ) -> None:
-    """Verifies plan features are properly renamed, non-null, and did not cause row fanout."""
+    """Verifies plan_name is joined cleanly without row fanout and matches plans table."""
     assert len(modeling_dataset) == 1242
-    assert "plan_monthly_price" in modeling_dataset.columns
-    assert "plan_included_seats" in modeling_dataset.columns
     assert "plan_name" in modeling_dataset.columns
+    assert modeling_dataset["plan_name"].notna().all()
 
-    # Original columns should NOT be present under raw names
-    assert "monthly_price" not in modeling_dataset.columns
-    assert "included_seats" not in modeling_dataset.columns
+    # Raw and redundant plan columns must NOT be present
+    for col in ["monthly_price", "included_seats", "plan_monthly_price", "plan_included_seats"]:
+        assert col not in modeling_dataset.columns
 
     # Check values match plans table
-    plans_ref = clean_tables["plans"].set_index("plan_name")
-    for _, row in modeling_dataset.iterrows():
-        p_name = row["plan_name"]
-        assert row["plan_monthly_price"] == plans_ref.loc[p_name, "monthly_price"]
-        assert row["plan_included_seats"] == plans_ref.loc[p_name, "included_seats"]
+    valid_plan_names = set(clean_tables["plans"]["plan_name"].dropna().unique())
+    assert set(modeling_dataset["plan_name"].unique()).issubset(valid_plan_names)
 
 
 def test_age_and_tenure_calculations_and_non_negativity(
@@ -405,12 +404,11 @@ def test_plan_features_temporal_reliability_assumed(
     modeling_dataset: pd.DataFrame, feature_manifest: dict
 ) -> None:
     """
-    Verifies that plan_name, plan_monthly_price, and plan_included_seats are classified
-    as 'assumed' in the manifest, with explicit explanations of missing historical logs,
-    while remaining present in the modeling feature matrix.
+    Verifies that plan_name is classified as 'assumed' in the manifest, with explicit
+    explanations of missing historical logs, while remaining present in the modeling feature matrix.
     """
     feature_dict = {f["name"]: f for f in feature_manifest["feature_columns"]}
-    plan_cols = ["plan_name", "plan_monthly_price", "plan_included_seats"]
+    plan_cols = ["plan_name"]
 
     for col in plan_cols:
         assert col in modeling_dataset.columns, f"{col} must remain present in modeling dataset"
@@ -431,10 +429,8 @@ def test_other_features_temporal_reliability_preserved(feature_manifest: dict) -
     verified_cols = [
         "acquisition_channel",
         "account_age_days_at_t0",
-        "account_created_at_missing_flag",
         "subscription_tenure_days_at_t0",
         "subscription_start_month",
-        "subscription_start_quarter",
     ]
     for col in verified_cols:
         assert feature_dict[col]["temporal_reliability"] == "verified", f"{col} must remain 'verified'"
@@ -445,16 +441,47 @@ def test_other_features_temporal_reliability_preserved(feature_manifest: dict) -
         assert feature_dict[col]["temporal_reliability"] == "assumed", f"{col} must remain 'assumed'"
 
 
+def test_v1_1_excluded_features_absent_and_documented(
+    modeling_dataset: pd.DataFrame, feature_manifest: dict
+) -> None:
+    """
+    Verifies that v1.0.0 dropped features and rejected lag feature are absent from the
+    modeling dataset and feature_columns, and that the 4 dropped features are documented
+    in manifest excluded_columns with version 1.1.0.
+    """
+    assert feature_manifest["version"] == "1.1.0"
+
+    dropped_v1_cols = [
+        "account_created_at_missing_flag",
+        "subscription_start_quarter",
+        "plan_monthly_price",
+        "plan_included_seats",
+    ]
+    feature_names = {f["name"] for f in feature_manifest["feature_columns"]}
+    excluded_manifest = {item["name"]: item for item in feature_manifest["excluded_columns"]}
+
+    for col in dropped_v1_cols:
+        assert col not in modeling_dataset.columns, f"Dropped feature '{col}' must not be in modeling dataset"
+        assert col not in feature_names, f"Dropped feature '{col}' must not be in manifest feature_columns"
+        assert col in excluded_manifest, f"Dropped feature '{col}' must be documented in manifest excluded_columns"
+        assert excluded_manifest[col].get("category")
+        assert excluded_manifest[col].get("reason")
+
+    assert "account_to_subscription_lag_days" not in modeling_dataset.columns
+    assert "account_to_subscription_lag_days" not in feature_names
+
+
 def test_feature_metadata_target_counts_and_dataset_shape(
     modeling_dataset: pd.DataFrame, pipeline_summary: dict
 ) -> None:
-    """Verifies that the modeling dataset retains exact counts: 2 metadata, 12 features, 3 targets (1,242 x 17)."""
+    """Verifies that the modeling dataset retains exact counts: 2 metadata, 8 features, 3 targets (1,242 x 13)."""
     assert len(modeling_dataset) == 1242
-    assert len(modeling_dataset.columns) == 17
+    assert len(modeling_dataset.columns) == 13
+    assert pipeline_summary["version"] == "1.1.0"
     assert pipeline_summary["feature_counts"]["metadata_columns"] == 2
-    assert pipeline_summary["feature_counts"]["feature_columns"] == 12
+    assert pipeline_summary["feature_counts"]["feature_columns"] == 8
     assert pipeline_summary["feature_counts"]["target_columns"] == 3
-    assert pipeline_summary["feature_counts"]["total_columns"] == 17
+    assert pipeline_summary["feature_counts"]["total_columns"] == 13
 
 
 def test_horizon_exceeding_declared_cutoff_raises_error(clean_tables: dict[str, pd.DataFrame]) -> None:

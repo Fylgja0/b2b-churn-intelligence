@@ -44,7 +44,8 @@ ml/
 │   │   ├── model_registry.py           # Genişletilebilir baseline model kayıt defteri
 │   │   ├── cross_validation.py         # Deterministik StratifiedKFold ve OOF tahmin motoru
 │   │   ├── train.py                    # Tek ortak deney çalıştırıcı ve CLI
-│   │   └── temporal_feature_ablation.py # Bağımsız zamansal özellik (age vs tenure) ablation deneyi
+│   │   ├── temporal_feature_ablation.py # Bağımsız zamansal özellik (age vs tenure) ablation deneyi
+│   │   └── class_imbalance_experiment.py # Sınıf dengesizliği (baseline, sample weight, SMOTENC) CV deneyi
 │   └── evaluation/                     # Merkezi metrik, görselleştirme ve senaryo karşılaştırma
 │       ├── __init__.py
 │       ├── metrics.py                  # Önceliklendirilmiş ikili sınıflandırma metrikleri
@@ -83,17 +84,25 @@ ml/
 │           ├── region_included/
 │           ├── region_excluded/
 │           ├── comparison/
-│           └── temporal_feature_ablation/
-│               ├── ablation_summary.json
+│           ├── temporal_feature_ablation/
+│           │   ├── ablation_summary.json
+│           │   ├── summary_metrics.csv
+│           │   ├── fold_metrics.csv
+│           │   ├── paired_fold_comparisons.csv
+│           │   └── paired_summary.csv
+│           └── class_imbalance/
+│               ├── experiment_summary.json
+│               ├── experiment_report.md
 │               ├── summary_metrics.csv
 │               ├── fold_metrics.csv
+│               ├── oof_predictions.csv
 │               ├── paired_fold_comparisons.csv
 │               └── paired_summary.csv
 ├── artifacts/
 │   └── models/                         # Eğitilen .joblib modeller için çıktı alanı
 │       ├── region_included/
 │       └── region_excluded/
-└── tests/                              # Pytest test paketi (105 adet pozitif ve negatif test)
+└── tests/                              # Pytest test paketi (110 adet pozitif ve negatif test)
     ├── test_preprocess.py              # Ham veri varlığı, temizlik, tekilleştirme ve tip testleri (5 test)
     ├── test_validation.py              # 39 doğrulama kontrolü, dinamik kardinalite ve 18 negatif test (28 test)
     ├── test_build_dataset.py           # 2 aşamalı birleştirme ve tane seviyesi testleri (4 test)
@@ -102,6 +111,7 @@ ml/
     ├── test_vize_dashboard.py          # Vize dashboard ve bulgu raporu tutarlılık testleri (6 test)
     ├── test_models.py                  # Model registry, senaryo ayrımı, leakage ve CV/OOF testleri (18 test)
     ├── test_temporal_feature_ablation.py # Zamansal özellik ablation, paired fold ve değişmezlik testleri (2 test)
+    ├── test_class_imbalance_experiment.py # Sample weight, SMOTENC, CV/OOF ve paired fold testleri (5 test)
     └── test_evaluation.py              # Metrik doğruluğu, sınıf dağılımı, grafik ve karşılaştırma testleri (13 test)
 ```
 
@@ -182,7 +192,7 @@ python -m ml.src.features.build_features
 *Çıktılar*: `ml/data/processed/modeling/churn_modeling_dataset.csv`, `ml/reports/modeling/modeling_dataset_report.md`, `ml/reports/modeling/modeling_dataset_summary.json`, `ml/reports/modeling/feature_manifest.json`
 
 ### Adım 6: Otomatik Testlerin Çalıştırılması (Testing)
-Veri işleme, bütünlük ve birleştirme kurallarının yanı sıra EDA varsayım kontrolleri, zaman noktası tabanlı özellik mühendisliği, vize dashboard tutarlılığı ve ML modelleme / değerlendirme altyapısını `pytest` ile test eder. Test paketi pozitif ve negatif kontroller, dinamik kardinalite testleri, Cochran varsayım denetimleri, kohort sınır koşulları, leakage izolasyon testleri, senaryo konfigürasyonu, CV/OOF determinizmi ve metrik doğrulamasını içerir (**Toplam 105 test**).
+Veri işleme, bütünlük ve birleştirme kurallarının yanı sıra EDA varsayım kontrolleri, zaman noktası tabanlı özellik mühendisliği, vize dashboard tutarlılığı ve ML modelleme / değerlendirme altyapısını `pytest` ile test eder. Test paketi pozitif ve negatif kontroller, dinamik kardinalite testleri, Cochran varsayım denetimleri, kohort sınır koşulları, leakage izolasyon testleri, senaryo konfigürasyonu, CV/OOF determinizmi ve metrik doğrulamasını içerir (**Toplam 110 test**).
 
 ```bash
 pytest ml/tests -v
@@ -225,10 +235,14 @@ pytest ml/tests -v
 ## 6. Makine Öğrenmesi Modelleme Altyapısı
 
 > [!IMPORTANT]
-> **Durum Notu – Baseline ve Feature Ablation Deneyleri Tamamlandı (Nihai Model Henüz Seçilmedi)**:
+> **Durum Notu – Baseline, Feature Ablation ve Class Imbalance Deneyleri Tamamlandı (Nihai Model Henüz Seçilmedi)**:
 > - Gerçek veri seti (`churn_modeling_dataset.csv`) üzerinde 4 baseline algoritma ve 2 bölge senaryosu için çapraz doğrulama ve feature ablation deneyleri çalıştırılmıştır; bu deneyler sonucunda 8 öznitelikli **Slim-No-Lag (v1.1.0)** özellik seti kalıcı hale getirilmiştir (detaylar için bkz. [`feature_ablation_experiment_report.md`](reports/modeling/feature_ablation_experiment_report.md)).
 > - Ek olarak, yüksek korelasyonlu iki zamansal özelliği değerlendiren bağımsız **Temporal Feature Ablation** deneyi (`3` özellik varyantı × `2` bölge senaryosu × `4` baseline modeli, `5-fold` Stratified CV) tamamlanmıştır; sonuçlar doğrultusunda `account_age_days_at_t0` ve `subscription_tenure_days_at_t0` özelliklerinin **birlikte korunmasına** karar verilmiştir (detaylar için bkz. [`temporal_feature_ablation_report.md`](reports/modeling/temporal_feature_ablation_report.md)).
-> - **Nihai model henüz seçilmemiştir**; hiperparametre optimizasyonu, eşik ayarı ve ileri model aileleri bir sonraki aşamada değerlendirilecektir.
+> - **Class Imbalance Deneyleri** (`26` koşul, `5-fold` Stratified CV, `130` fold değerlendirmesi; baseline, balanced sample weighting ve SMOTENC `0.5`/`1.0`) tamamlanmıştır (detaylar için bkz. [`experiments/class_imbalance/experiment_report.md`](reports/modeling/experiments/class_imbalance/experiment_report.md)):
+>   - `Balanced` Gradient Boosting + `region_excluded` ortalama AP değeri **0.1907** olarak gözlenmiştir (aynı baseline modelin ortalama AP değeri: **0.1774**).
+>   - `Balanced` yöntemde Brier Score kötüleşmiştir (genel olasılık tahmin hatası artmıştır).
+>   - `SMOTENC` (`0.5` ve `1.0`) tutarlı bir AP iyileşmesi göstermemiştir.
+> - **Nihai model henüz seçilmemiştir**; kalibrasyon, karar eşiği (threshold) optimizasyonu ve hiperparametre optimizasyonu sonraki aşamada değerlendirilecektir.
 
 ### 6.1. Tek Ortak Mimari ve Manifest Kaynağı
 - Tüm özellik, metadata, hedef ve hariç tutulan (leakage/unverified) sütun tanımları tek kaynak olan `ml/reports/modeling/feature_manifest.json` dosyasından dinamik olarak okunur (`ml/src/models/experiment_config.py`).
@@ -266,9 +280,9 @@ pytest ml/tests -v
 3. **Recall** (`0.5` karar eşiğinde — optimize edilmemiş baseline eşiği)
 4. **Precision** (`0.5` karar eşiğinde — optimize edilmemiş baseline eşiği)
 5. **F1-score** (`0.5` karar eşiğinde — optimize edilmemiş baseline eşiği)
-6. **Brier Score** (olasılık kalibrasyonu; düşük olması daha iyidir)
+6. **Brier Score** (genel olasılık tahmin hatası; düşük olması daha iyidir)
 
-Accuracy, sınıf dengesizliği nedeniyle model seçim kriteri olarak kullanılmaz. Baseline deneylerini çalıştırmak için kullanılan CLI komutları:
+Accuracy, sınıf dengesizliği nedeniyle model seçim kriteri olarak kullanılmaz. Baseline ve class imbalance deneylerini çalıştırmak için kullanılan CLI komutları:
 
 ```bash
 # Tek senaryo çalıştırma
@@ -277,6 +291,9 @@ python -m ml.src.models.train --scenario region_excluded
 
 # Her iki senaryoyu birlikte çalıştırıp karşılaştırma raporu üretme
 python -m ml.src.models.train --scenario all --compare
+
+# Class imbalance deneyini çalıştırma
+python -m ml.src.models.class_imbalance_experiment
 ```
 
 ---
@@ -285,7 +302,7 @@ python -m ml.src.models.train --scenario all --compare
 
 Bu fazda kasıtlı olarak kapsam dışı bırakılan ve sonraki adımlarda yürütülecek çalışmalar:
 - Nihai model seçimi ve karar eşiği (threshold) / kalibrasyon optimizasyonu
-- Hiperparametre optimizasyonu, SMOTE ve class weighting deneyleri
+- Hiperparametre optimizasyonu deneyleri
 - Ek gradient boosting kütüphaneleri (XGBoost, LightGBM, CatBoost)
 - Model tahmin API'si
 - C# / ASP.NET Core Web API backend servisi

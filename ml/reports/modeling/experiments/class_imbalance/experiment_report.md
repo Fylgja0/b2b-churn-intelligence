@@ -65,7 +65,7 @@
 
 ## 4. Baseline'a Göre Paired Fold Karşılaştırmaları (`Yöntem - Baseline`)
 
-*(Not: Brier Score için negatif fark iyileşmeyi, pozitif fark ise olasılık kalibrasyonunda bozulmayı ifade eder.)*
+*(Not: Brier Score genel olasılık tahmin hatasını ölçer; negatif fark genel olasılık tahmin hatasının azalmasını [iyileşme], pozitif fark ise genel olasılık tahmin hatasının artmasını ifade eder.)*
 
 | Senaryo | Model | Yöntem | Ort. AP Farkı (Mean ± Std) | AP Kazanan Fold (+/- /=) | Ort. Brier Farkı (Mean ± Std) | Brier İyileşen Fold | Ort. ROC-AUC Farkı |
 |---|---|---|---:|:---:|---:|:---:|---:|
@@ -94,4 +94,5 @@
 
 1. Bu aşamada hiperparametre optimizasyonu, karar eşiği (threshold) optimizasyonu ve olasılık kalibrasyonu yapılmamıştır.
 2. Balanced sample weighting ve SMOTENC yöntemleri tahmin edilen olasılıkları pozitif sınıf lehine kaydırabildiği için Brier Score ve sabit `0.5` eşiğindeki Precision/Recall metrikleri birlikte değerlendirilmelidir.
-3. Nihai model seçimi bu deney kapsamında yapılmamıştır.
+3. Brier Score yalnızca bir kalibrasyon metriği değildir; kalibrasyon (calibration), ayrıştırma gücü (resolution) ve belirsizlik (uncertainty) bileşenleriyle ilişkilidir. Bu nedenle Brier Score değişimleri tek başına kalibrasyon değişimi yerine genel olasılık tahmin hatasındaki değişim olarak yorumlanmalıdır.
+4. Nihai model seçimi bu deney kapsamında yapılmamıştır.

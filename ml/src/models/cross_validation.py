@@ -22,7 +22,7 @@ Key guarantees:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 import numpy as np
 import pandas as pd
@@ -201,7 +201,7 @@ class CVResult:
     summary_metrics: dict[str, dict[str, float]]
     oof_metrics: dict[str, float]
     oof_predictions: pd.DataFrame
-    fitted_fold_pipelines: list[Pipeline] = field(default_factory=list, repr=False)
+    fitted_fold_pipelines: list[Any] = field(default_factory=list, repr=False)
 
     def to_summary_dict(self) -> dict[str, Any]:
         """Serialize evaluation results (excluding DataFrame/pipelines) for JSON reports."""
@@ -220,7 +220,7 @@ class CVResult:
 
 
 def run_cross_validation(
-    pipeline: Pipeline,
+    pipeline: Any,
     X: pd.DataFrame,
     y: Sequence[Any] | pd.Series | np.ndarray,
     metadata_df: pd.DataFrame,
@@ -233,6 +233,7 @@ def run_cross_validation(
     random_state: int = RANDOM_STATE,
     decision_threshold: float = DEFAULT_DECISION_THRESHOLD,
     retain_fold_pipelines: bool = False,
+    fit_params_factory: Callable[[pd.DataFrame, np.ndarray], dict[str, Any]] | None = None,
 ) -> CVResult:
     """
     Execute stratified K-fold cross-validation and collect OOF predictions.
@@ -240,7 +241,8 @@ def run_cross_validation(
     Parameters
     ----------
     pipeline:
-        Unfitted scikit-learn `Pipeline` containing preprocessing and classifier.
+        Unfitted scikit-learn or imbalanced-learn `Pipeline` containing
+        preprocessing (and optional training-fold-only resampling) plus classifier.
     X:
         Feature matrix containing ONLY scenario-approved feature columns.
     y:
@@ -252,6 +254,10 @@ def run_cross_validation(
         Optional pre-computed `(train_idx, val_idx)` splits so multiple models
         and scenarios share the exact same fold assignments. Validated strictly
         before any model fitting starts.
+    fit_params_factory:
+        Optional callback `(X_train, y_train) -> dict[str, Any]` invoked strictly
+        inside each training fold to supply fold-local fit parameters (e.g.
+        `{"classifier__sample_weight": ...}`) without leaking validation data.
     """
     required_meta = {"subscription_id", "account_id"}
     missing_meta = sorted(required_meta - set(metadata_df.columns))
@@ -299,7 +305,7 @@ def run_cross_validation(
     prediction_counts = np.zeros(n_samples, dtype=int)
 
     fold_metrics: list[dict[str, Any]] = []
-    fitted_pipelines: list[Pipeline] = []
+    fitted_pipelines: list[Any] = []
 
     for fold_idx, (train_idx, val_idx) in enumerate(cv_splits):
         X_train = X.iloc[train_idx]
@@ -308,7 +314,12 @@ def run_cross_validation(
         y_val = y_arr[val_idx]
 
         fold_pipeline = clone(pipeline)
-        fold_pipeline.fit(X_train, y_train)
+        fit_params = (
+            fit_params_factory(X_train, y_train)
+            if fit_params_factory is not None
+            else {}
+        )
+        fold_pipeline.fit(X_train, y_train, **fit_params)
 
         proba = fold_pipeline.predict_proba(X_val)
         classes = list(fold_pipeline.classes_)

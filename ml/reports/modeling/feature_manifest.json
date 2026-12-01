@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "observation_date": "2024-12-31",
   "dataset_cutoff_date": "2025-12-31",
   "prediction_horizons": {
@@ -100,15 +100,6 @@
       "missing_value_policy": "Nullable Int64; 0 missing values in verified cohort."
     },
     {
-      "name": "account_created_at_missing_flag",
-      "data_type": "integer",
-      "temporal_reliability": "verified",
-      "source_table": "accounts",
-      "source_column": "created_at",
-      "description": "Binary indicator for missing account creation date (1 = missing, 0 = present).",
-      "missing_value_policy": "Derived indicator (0/1)."
-    },
-    {
       "name": "subscription_tenure_days_at_t0",
       "data_type": "integer",
       "temporal_reliability": "verified",
@@ -127,15 +118,6 @@
       "missing_value_policy": "Mandatory integer."
     },
     {
-      "name": "subscription_start_quarter",
-      "data_type": "integer",
-      "temporal_reliability": "verified",
-      "source_table": "subscriptions",
-      "source_column": "started_at",
-      "description": "Calendar quarter (1-4) of subscription start date.",
-      "missing_value_policy": "Mandatory integer."
-    },
-    {
       "name": "plan_name",
       "data_type": "string",
       "temporal_reliability": "assumed",
@@ -143,24 +125,6 @@
       "source_column": "plan_name",
       "description": "Subscribed pricing tier name (Starter, Growth, Scale, Enterprise). Assumed invariant across subscription lifecycle; historical plan change and upgrade/downgrade event logs are absent in source data.",
       "missing_value_policy": "Mandatory categorical, 0 missing values."
-    },
-    {
-      "name": "plan_monthly_price",
-      "data_type": "float",
-      "temporal_reliability": "assumed",
-      "source_table": "plans",
-      "source_column": "monthly_price",
-      "description": "Monthly list price of the subscribed plan from plans table. Assumed invariant across subscription period; historical pricing change logs or plan tier version records are absent in source data.",
-      "missing_value_policy": "Mandatory positive float."
-    },
-    {
-      "name": "plan_included_seats",
-      "data_type": "integer",
-      "temporal_reliability": "assumed",
-      "source_table": "plans",
-      "source_column": "included_seats",
-      "description": "Number of user seats included by default in the subscribed plan tier. Assumed invariant across subscription period; historical plan packaging or seat quota revision logs are absent in source data.",
-      "missing_value_policy": "Mandatory positive integer."
     }
   ],
   "target_columns": [
@@ -263,6 +227,26 @@
       "reason": "Cohort membership indicator. Excluded from baseline feature matrix."
     },
     {
+      "name": "account_created_at_missing_flag",
+      "category": "zero_variance_in_cohort",
+      "reason": "Constant 0 across all 1,242 rows in the current modeling cohort (0 missing created_at values). Must be re-evaluated if future data coverage changes."
+    },
+    {
+      "name": "subscription_start_quarter",
+      "category": "redundant_derived_feature",
+      "reason": "Deterministically derivable from subscription_start_month; excluded to remove redundant calendar representation."
+    },
+    {
+      "name": "plan_monthly_price",
+      "category": "redundant_catalog_attribute",
+      "reason": "Uniquely determined by plan_name in the current plan catalog (1:1 mapping). Excluded to avoid collinearity and redundant splits."
+    },
+    {
+      "name": "plan_included_seats",
+      "category": "redundant_catalog_attribute",
+      "reason": "Uniquely determined by plan_name in the current plan catalog (1:1 mapping). Excluded to avoid collinearity and redundant splits."
+    },
+    {
       "name": "account_id",
       "category": "identifier_metadata",
       "reason": "Record tracking identifier. Excluded from feature space to prevent arbitrary ID memorization."
@@ -273,10 +257,14 @@
       "reason": "Primary key identifier. Excluded from feature space to prevent arbitrary ID memorization."
     }
   ],
+  "feature_selection_notes": {
+    "ablation_decision": "Slim-No-Lag (8 features) selected over v1.0.0 (12 features) and Lag-Ablation.",
+    "account_to_subscription_lag_days": "Evaluated in feature ablation experiments but not added to the permanent pipeline because it underperformed the Slim-No-Lag feature set."
+  },
   "missing_value_policy": {
     "region": "Keep raw NULL (321 rows in cohort). Do not impute with mean/mode/synthetic categories. Indicator flag created.",
     "region_missing_flag": "1 when region is NULL, 0 otherwise.",
-    "created_at": "Keep raw date; flag created if missing. 0 missing in cohort.",
+    "created_at": "Keep raw date; 0 missing in current 1,242-row cohort. account_created_at_missing_flag excluded due to zero variance (re-evaluate if data coverage changes).",
     "categorical_handling": "String values preserved without one-hot or ordinal encoding."
   }
 }

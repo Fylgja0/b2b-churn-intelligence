@@ -376,22 +376,18 @@ class FeaturePipeline:
         """
         Derives point-in-time features from accounts and plans.
 
-        Safe features included (12 features):
+        Safe features included (8 features):
         Verified Historical Features:
         - acquisition_channel (invariant initial channel)
         - account_age_days_at_t0 (T0 - created_at)
-        - account_created_at_missing_flag (1/0)
         - subscription_tenure_days_at_t0 (T0 - started_at)
         - subscription_start_month (1..12)
-        - subscription_start_quarter (1..4)
 
         Assumed Time-Invariant Features:
         - region (raw, nulls preserved)
         - region_missing_flag (1/0)
         - segment (categorical, assumed invariant)
         - plan_name (categorical, assumed invariant)
-        - plan_monthly_price (float, assumed invariant catalog price)
-        - plan_included_seats (int, assumed invariant catalog seats)
         """
         df = cohort_df.copy()
         n_cohort = len(df)
@@ -401,19 +397,11 @@ class FeaturePipeline:
         if len(merged) != n_cohort:
             raise ValueError(f"Accounts join row fanout! Expected {n_cohort}, got {len(merged)}")
 
-        # Merge with plans (validate m:1)
-        plan_cols = ["plan_id", "plan_name", "monthly_price", "included_seats"]
+        # Merge with plans (validate m:1) — only plan_id and plan_name needed
+        plan_cols = ["plan_id", "plan_name"]
         merged = merged.merge(plans_df[plan_cols], on="plan_id", how="left", validate="m:1")
         if len(merged) != n_cohort:
             raise ValueError(f"Plans join row fanout! Expected {n_cohort}, got {len(merged)}")
-
-        # Rename plan columns as specified
-        merged = merged.rename(
-            columns={
-                "monthly_price": "plan_monthly_price",
-                "included_seats": "plan_included_seats",
-            }
-        )
 
         t0_ts = pd.to_datetime(self.observation_date)
         created_at_dt = pd.to_datetime(merged["created_at"], errors="coerce")
@@ -421,7 +409,6 @@ class FeaturePipeline:
 
         # Account features
         merged["region_missing_flag"] = merged["region"].isna().astype(int)
-        merged["account_created_at_missing_flag"] = merged["created_at"].isna().astype(int)
 
         # Age and tenure
         merged["account_age_days_at_t0"] = (t0_ts - created_at_dt).dt.days
@@ -443,9 +430,8 @@ class FeaturePipeline:
 
         # Calendar features
         merged["subscription_start_month"] = started_at_dt.dt.month.astype("int64")
-        merged["subscription_start_quarter"] = started_at_dt.dt.quarter.astype("int64")
 
-        # Final ordered columns (2 Metadata + 12 Features + 3 Targets = 17)
+        # Final ordered columns (2 Metadata + 8 Features + 3 Targets = 13)
         ordered_columns = [
             # Metadata
             "subscription_id",
@@ -456,13 +442,9 @@ class FeaturePipeline:
             "segment",
             "acquisition_channel",
             "account_age_days_at_t0",
-            "account_created_at_missing_flag",
             "subscription_tenure_days_at_t0",
             "subscription_start_month",
-            "subscription_start_quarter",
             "plan_name",
-            "plan_monthly_price",
-            "plan_included_seats",
             # Targets
             "target_churn_90d",
             "target_churn_180d",
@@ -490,7 +472,7 @@ class FeaturePipeline:
         )
 
         return {
-            "version": "1.0.0",
+            "version": "1.1.0",
             "observation_date": self.observation_date,
             "dataset_cutoff_date": self.cutoff_date,
             "prediction_horizons": {
@@ -574,15 +556,6 @@ class FeaturePipeline:
                     "missing_value_policy": "Nullable Int64; 0 missing values in verified cohort.",
                 },
                 {
-                    "name": "account_created_at_missing_flag",
-                    "data_type": "integer",
-                    "temporal_reliability": "verified",
-                    "source_table": "accounts",
-                    "source_column": "created_at",
-                    "description": "Binary indicator for missing account creation date (1 = missing, 0 = present).",
-                    "missing_value_policy": "Derived indicator (0/1).",
-                },
-                {
                     "name": "subscription_tenure_days_at_t0",
                     "data_type": "integer",
                     "temporal_reliability": "verified",
@@ -601,15 +574,6 @@ class FeaturePipeline:
                     "missing_value_policy": "Mandatory integer.",
                 },
                 {
-                    "name": "subscription_start_quarter",
-                    "data_type": "integer",
-                    "temporal_reliability": "verified",
-                    "source_table": "subscriptions",
-                    "source_column": "started_at",
-                    "description": "Calendar quarter (1-4) of subscription start date.",
-                    "missing_value_policy": "Mandatory integer.",
-                },
-                {
                     "name": "plan_name",
                     "data_type": "string",
                     "temporal_reliability": "assumed",
@@ -617,24 +581,6 @@ class FeaturePipeline:
                     "source_column": "plan_name",
                     "description": "Subscribed pricing tier name (Starter, Growth, Scale, Enterprise). Assumed invariant across subscription lifecycle; historical plan change and upgrade/downgrade event logs are absent in source data.",
                     "missing_value_policy": "Mandatory categorical, 0 missing values.",
-                },
-                {
-                    "name": "plan_monthly_price",
-                    "data_type": "float",
-                    "temporal_reliability": "assumed",
-                    "source_table": "plans",
-                    "source_column": "monthly_price",
-                    "description": "Monthly list price of the subscribed plan from plans table. Assumed invariant across subscription period; historical pricing change logs or plan tier version records are absent in source data.",
-                    "missing_value_policy": "Mandatory positive float.",
-                },
-                {
-                    "name": "plan_included_seats",
-                    "data_type": "integer",
-                    "temporal_reliability": "assumed",
-                    "source_table": "plans",
-                    "source_column": "included_seats",
-                    "description": "Number of user seats included by default in the subscribed plan tier. Assumed invariant across subscription period; historical plan packaging or seat quota revision logs are absent in source data.",
-                    "missing_value_policy": "Mandatory positive integer.",
                 },
             ],
             "target_columns": [
@@ -737,6 +683,26 @@ class FeaturePipeline:
                     "reason": "Cohort membership indicator. Excluded from baseline feature matrix.",
                 },
                 {
+                    "name": "account_created_at_missing_flag",
+                    "category": "zero_variance_in_cohort",
+                    "reason": "Constant 0 across all 1,242 rows in the current modeling cohort (0 missing created_at values). Must be re-evaluated if future data coverage changes.",
+                },
+                {
+                    "name": "subscription_start_quarter",
+                    "category": "redundant_derived_feature",
+                    "reason": "Deterministically derivable from subscription_start_month; excluded to remove redundant calendar representation.",
+                },
+                {
+                    "name": "plan_monthly_price",
+                    "category": "redundant_catalog_attribute",
+                    "reason": "Uniquely determined by plan_name in the current plan catalog (1:1 mapping). Excluded to avoid collinearity and redundant splits.",
+                },
+                {
+                    "name": "plan_included_seats",
+                    "category": "redundant_catalog_attribute",
+                    "reason": "Uniquely determined by plan_name in the current plan catalog (1:1 mapping). Excluded to avoid collinearity and redundant splits.",
+                },
+                {
                     "name": "account_id",
                     "category": "identifier_metadata",
                     "reason": "Record tracking identifier. Excluded from feature space to prevent arbitrary ID memorization.",
@@ -747,10 +713,17 @@ class FeaturePipeline:
                     "reason": "Primary key identifier. Excluded from feature space to prevent arbitrary ID memorization.",
                 },
             ],
+            "feature_selection_notes": {
+                "ablation_decision": "Slim-No-Lag (8 features) selected over v1.0.0 (12 features) and Lag-Ablation.",
+                "account_to_subscription_lag_days": (
+                    "Evaluated in feature ablation experiments but not added to the permanent pipeline "
+                    "because it underperformed the Slim-No-Lag feature set."
+                ),
+            },
             "missing_value_policy": {
                 "region": "Keep raw NULL (321 rows in cohort). Do not impute with mean/mode/synthetic categories. Indicator flag created.",
                 "region_missing_flag": "1 when region is NULL, 0 otherwise.",
-                "created_at": "Keep raw date; flag created if missing. 0 missing in cohort.",
+                "created_at": "Keep raw date; 0 missing in current 1,242-row cohort. account_created_at_missing_flag excluded due to zero variance (re-evaluate if data coverage changes).",
                 "categorical_handling": "String values preserved without one-hot or ordinal encoding.",
             },
         }
@@ -859,9 +832,9 @@ class FeaturePipeline:
             "",
             "---",
             "",
-            "## 5. Point-in-Time Özellikler (Feature Engineering)",
+            "## 5. Point-in-Time Özellikler (Feature Engineering v1.1.0)",
             "",
-            "Modelleme veri setine dahil edilen tüm öznitelikler $T_0$ anı itibarıyla dondurulmuştur:",
+            "Modelleme veri setine dahil edilen 8 öznitelik $T_0$ anı itibarıyla dondurulmuştur (Slim-No-Lag v1.1.0):",
             "",
             "| Özellik Adı | Tip | Kaynak | Zamansal Güvenilirlik | Açıklama |",
             "|---|:---:|:---:|:---:|---|",
@@ -870,13 +843,16 @@ class FeaturePipeline:
             "| `segment` | `string` | `accounts` | Assumed | Şirket ölçek segmenti (SMB, Mid-Market, Enterprise). |",
             "| `acquisition_channel` | `string` | `accounts` | Verified | İlk temas edinim kanalı (organic, paid, partner, referral, outbound). |",
             "| `account_age_days_at_t0` | `integer` | `accounts` | Verified | $T_0$ ile hesap açılış tarihi (`created_at`) arasındaki gün sayısı ($T_0 - \\text{created\\_at}$). |",
-            "| `account_created_at_missing_flag` | `integer` | `accounts` | Verified | Hesap açılış tarihi eksiklik bayrağı (1 = Eksik, 0 = Mevcut). |",
             "| `subscription_tenure_days_at_t0` | `integer` | `subscriptions` | Verified | $T_0$ anındaki abonelik kıdemi ($T_0 - \\text{started\\_at}$). Hedef sızıntısından arındırılmıştır. |",
             "| `subscription_start_month` | `integer` | `subscriptions` | Verified | Abonelik başlangıç ayı (1 - 12). Mevsimsellik göstergesi. |",
-            "| `subscription_start_quarter` | `integer` | `subscriptions` | Verified | Abonelik başlangıç çeyreği (1 - 4). |",
             "| `plan_name` | `string` | `plans` | Assumed | Abone olunan plan adı (Starter, Growth, Scale, Enterprise). Değişmediği varsayılmıştır. |",
-            "| `plan_monthly_price` | `float` | `plans` | Assumed | Planın aylık liste fiyatı (`monthly_price`). Fiyatın geçmişte değişmediği varsayılmıştır. |",
-            "| `plan_included_seats` | `integer` | `plans` | Assumed | Plan dahilindeki koltuk sayısı (`included_seats`). Paket kapsamının değişmediği varsayılmıştır. |",
+            "",
+            "> [!NOTE]",
+            "> **Özellik Eleme ve Ablation Kararı (v1.1.0)**:",
+            "> - `account_created_at_missing_flag`, mevcut 1.242 kişilik kohortun tamamında `0` olduğu için çıkarılmıştır (gelecekte veri kapsamı değişirse tekrar değerlendirilmelidir).",
+            "> - `subscription_start_quarter`, `subscription_start_month` üzerinden deterministik olarak türetilebildiği için çıkarılmıştır.",
+            "> - `plan_monthly_price` ve `plan_included_seats`, mevcut plan kataloğunda `plan_name` tarafından birebir belirlendiği için çıkarılmıştır.",
+            "> - `account_to_subscription_lag_days` özelliği deneylerde test edilmiş ancak Slim-No-Lag sürümünden daha düşük performans verdiği için kalıcı pipeline'a eklenmemiştir.",
             "",
             "---",
             "",
@@ -886,13 +862,13 @@ class FeaturePipeline:
             "",
             "1. **Doğrulanmış (Verified)**: Zamansal olarak sabit olduğu kesin olan veya doğrudan $T_0$ ile geçmiş tarihler arasındaki farktan hesaplanan özellikler:",
             "   - `acquisition_channel`: Müşterinin ilk edinim kanalı, tanımı gereği zamanla değişmeyen başlangıç olayıdır.",
-            "   - `account_age_days_at_t0`, `account_created_at_missing_flag`: $T_0$ ile `created_at` arasındaki matematiksel gün farkı.",
+            "   - `account_age_days_at_t0`: $T_0$ ile `created_at` arasındaki matematiksel gün farkı.",
             "   - `subscription_tenure_days_at_t0`: $T_0$ ile `started_at` arasındaki matematiksel gün farkı.",
-            "   - `subscription_start_month`, `subscription_start_quarter`: Başlangıç tarihinin takvim bileşenleri.",
+            "   - `subscription_start_month`: Başlangıç tarihinin takvim ayı bileşeni.",
             "2. **Varsayıma Dayalı (Assumed)**: Kaynak veride geçmiş logu veya versiyonlama tutulmayan ancak iş mantığı gereği abonelik boyunca değişmediği varsayılan özellikler:",
             "   - `region`, `region_missing_flag`: Müşteri şirket merkezinin abonelik süresince değişmediği varsayılmıştır.",
             "   - `segment`: Şirket ölçeğinin (SMB, Mid-Market, Enterprise) $T_0$ öncesinde değişmediği varsayılmıştır.",
-            "   - `plan_name`, `plan_monthly_price`, `plan_included_seats`: Kaynak veride plan versiyonlaması veya geçmiş fiyatlandırma kayıtları bulunmamaktadır. Güncel plan kataloğundaki liste fiyatı ve dahil koltuk adedinin abonelik dönemi boyunca sabit kaldığı varsayılmıştır; fiyatların veya paket kapsamının geçmişte değişmiş olma riski metodolojik bir sınırlılık olarak değerlendirilmelidir.",
+            "   - `plan_name`: Kaynak veride plan versiyonlaması veya geçmiş plan değişikliği kayıtları bulunmamaktadır. Abonelik dönemi boyunca plan paketinin sabit kaldığı varsayılmıştır; geçmişte upgrade/downgrade gerçekleşmiş olma riski metodolojik bir sınırlılık olarak değerlendirilmelidir.",
             "3. **Doğrulanamayan (Unverified)**: $T_0$ tarihindeki değerini geçmişe dönük olarak garanti edemediğimiz alanlar (`seats`, `mrr`, `additional_seats`). Bu alanlar model veri setinden **tamamen çıkarılmıştır**.",
             "",
             "---",
@@ -910,6 +886,10 @@ class FeaturePipeline:
             "| `seats` | Unverified Temporal | Satın alınan koltuk adedinin $T_0$ tarihindeki tarihsel değeri doğrulanamamıştır. |",
             "| `mrr` | Unverified Temporal | Sözleşmeli MRR değerinin $T_0$ öncesinde mi yoksa sonrasında mı değiştiğine dair log bulunmamaktadır. |",
             "| `additional_seats` | Unverified Temporal | `seats - included_seats` farkından türetildiği için koltuk adedi belirsizliğini taşır. |",
+            "| `account_created_at_missing_flag` | Zero Variance in Cohort | Mevcut 1.242 kişilik kohortun tamamında 0 değerindedir; veri kapsamı değişirse yeniden değerlendirilmelidir. |",
+            "| `subscription_start_quarter` | Redundant Derived Feature | `subscription_start_month` değişkeninden doğrudan türetilebildiği için çıkarılmıştır. |",
+            "| `plan_monthly_price` | Redundant Catalog Attribute | Mevcut plan kataloğunda `plan_name` tarafından birebir belirlendiği için çıkarılmıştır. |",
+            "| `plan_included_seats` | Redundant Catalog Attribute | Mevcut plan kataloğunda `plan_name` tarafından birebir belirlendiği için çıkarılmıştır. |",
             "| `subscription_id` | Identifier / Metadata | Kayıt takip amaçlı tutulmuştur, modele girdi olarak verilmemelidir. |",
             "| `account_id` | Identifier / Metadata | Kayıt takip amaçlı tutulmuştur, modele girdi olarak verilmemelidir. |",
             "",
@@ -936,7 +916,7 @@ class FeaturePipeline:
             "## 9. Eksik Değer Politikası",
             "",
             "- **`region` (321 eksik)**: Analitik tarafsızlığı korumak amacıyla eksik değerler mod/ortalama gibi yapay yöntemlerle doldurulmamış, `NULL` olarak bırakılmıştır. Birlikte `region_missing_flag` (1/0) bayrağı üretilmiştir.",
-            "- **`created_at` (Kohortta 0 eksik)**: Tüm kohort hesaplarında açılış tarihi eksiksizdir. Olası sentetik durumlara karşı `account_created_at_missing_flag` üretilmiştir.",
+            "- **`created_at` (Kohortta 0 eksik)**: Tüm kohort hesaplarında açılış tarihi eksiksizdir. `account_created_at_missing_flag` mevcut kohortta tamamı 0 olduğu için v1.1.0'da çıkarılmıştır; gelecekte veri kapsamı değişirse yeniden değerlendirilmelidir.",
             "- **Kategorik Değişkenler**: Kategorik alanlara (`region`, `segment`, `acquisition_channel`, `plan_name`) bu aşamada One-Hot Encoding veya Ordinal Encoding uygulanmamıştır. Ham kategorik değerler korunmuştur.",
             "",
             "---",
@@ -946,7 +926,7 @@ class FeaturePipeline:
             "1. **Sınıf Dengesizliği Mücadelesi**: Özellikle 90 günlük hedef (%4,51 pozitif) için maliyete duyarlı öğrenme (Cost-sensitive Learning) veya threshold tuning gerekecektir.",
             "2. **Ayrı Fatura Alt-Modeli Fırsatı**: Faturası bulunan ~80 aboneliklik alt küme üzerinde, ödeme başarısızlıklarının etkisini ölçen ayrı bir mikro-deney tasarlanabilir.",
             "3. **Metrik Önceliği**: Kurumsal değerlendirmede False Negative (churn edeceği öngörülemeyen müşteri) maliyeti False Positive maliyetinden çok daha yüksek olduğu için Recall ve PR-AUC hedeflenmelidir.",
-            "4. **Plan Fiyatlandırma Varsayımı**: Güncel fiyatlar baz alındığından, geçmişte fiyat artışı veya paket değişikliği yapılmışsa bu etkinin izlenemeyeceği göz önünde bulundurulmalıdır.",
+            "4. **Plan Değişikliği Varsayımı**: Güncel plan adı baz alındığından, geçmişte paket değişikliği yapılmışsa bu etkinin izlenemeyeceği göz önünde bulundurulmalıdır.",
         ]
 
         return "\n".join(md)
@@ -1001,7 +981,7 @@ class FeaturePipeline:
 
         # Step 9: Generate and save summary JSON
         summary_dict = {
-            "version": "1.0.0",
+            "version": "1.1.0",
             "observation_date": self.observation_date,
             "dataset_cutoff_date": self.cutoff_date,
             "source_coverage": asdict(coverage_report),
@@ -1013,7 +993,7 @@ class FeaturePipeline:
             "columns": list(modeling_dataset.columns),
             "feature_counts": {
                 "metadata_columns": 2,
-                "feature_columns": 12,
+                "feature_columns": 8,
                 "target_columns": 3,
                 "total_columns": len(modeling_dataset.columns),
             },
@@ -1056,7 +1036,7 @@ def main() -> None:
           f"({summary['source_coverage']['coverage_start_date']} to {summary['source_coverage']['coverage_end_date']})")
     print(f"Cohort Included Rows: {summary['cohort_statistics']['included_in_cohort']:,}")
     print(f"Total Columns: {summary['feature_counts']['total_columns']} "
-          f"(2 Metadata + 12 Features + 3 Targets)")
+          f"(2 Metadata + 8 Features + 3 Targets)")
     for t in summary["target_distributions"]:
         print(f"  - Target {t['horizon_days']}d (<= {t['window_end_date']}): "
               f"{t['positive_count']} positive ({t['positive_rate_pct']}%), {t['negative_count']} negative")

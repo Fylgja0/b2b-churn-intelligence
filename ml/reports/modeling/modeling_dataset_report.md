@@ -82,9 +82,9 @@ Modelleme kohortu üzerinde hesaplanan hedef değişken dağılımları:
 
 ---
 
-## 5. Point-in-Time Özellikler (Feature Engineering)
+## 5. Point-in-Time Özellikler (Feature Engineering v1.1.0)
 
-Modelleme veri setine dahil edilen tüm öznitelikler $T_0$ anı itibarıyla dondurulmuştur:
+Modelleme veri setine dahil edilen 8 öznitelik $T_0$ anı itibarıyla dondurulmuştur (Slim-No-Lag v1.1.0):
 
 | Özellik Adı | Tip | Kaynak | Zamansal Güvenilirlik | Açıklama |
 |---|:---:|:---:|:---:|---|
@@ -93,13 +93,16 @@ Modelleme veri setine dahil edilen tüm öznitelikler $T_0$ anı itibarıyla don
 | `segment` | `string` | `accounts` | Assumed | Şirket ölçek segmenti (SMB, Mid-Market, Enterprise). |
 | `acquisition_channel` | `string` | `accounts` | Verified | İlk temas edinim kanalı (organic, paid, partner, referral, outbound). |
 | `account_age_days_at_t0` | `integer` | `accounts` | Verified | $T_0$ ile hesap açılış tarihi (`created_at`) arasındaki gün sayısı ($T_0 - \text{created\_at}$). |
-| `account_created_at_missing_flag` | `integer` | `accounts` | Verified | Hesap açılış tarihi eksiklik bayrağı (1 = Eksik, 0 = Mevcut). |
 | `subscription_tenure_days_at_t0` | `integer` | `subscriptions` | Verified | $T_0$ anındaki abonelik kıdemi ($T_0 - \text{started\_at}$). Hedef sızıntısından arındırılmıştır. |
 | `subscription_start_month` | `integer` | `subscriptions` | Verified | Abonelik başlangıç ayı (1 - 12). Mevsimsellik göstergesi. |
-| `subscription_start_quarter` | `integer` | `subscriptions` | Verified | Abonelik başlangıç çeyreği (1 - 4). |
 | `plan_name` | `string` | `plans` | Assumed | Abone olunan plan adı (Starter, Growth, Scale, Enterprise). Değişmediği varsayılmıştır. |
-| `plan_monthly_price` | `float` | `plans` | Assumed | Planın aylık liste fiyatı (`monthly_price`). Fiyatın geçmişte değişmediği varsayılmıştır. |
-| `plan_included_seats` | `integer` | `plans` | Assumed | Plan dahilindeki koltuk sayısı (`included_seats`). Paket kapsamının değişmediği varsayılmıştır. |
+
+> [!NOTE]
+> **Özellik Eleme ve Ablation Kararı (v1.1.0)**:
+> - `account_created_at_missing_flag`, mevcut 1.242 kişilik kohortun tamamında `0` olduğu için çıkarılmıştır (gelecekte veri kapsamı değişirse tekrar değerlendirilmelidir).
+> - `subscription_start_quarter`, `subscription_start_month` üzerinden deterministik olarak türetilebildiği için çıkarılmıştır.
+> - `plan_monthly_price` ve `plan_included_seats`, mevcut plan kataloğunda `plan_name` tarafından birebir belirlendiği için çıkarılmıştır.
+> - `account_to_subscription_lag_days` özelliği deneylerde test edilmiş ancak Slim-No-Lag sürümünden daha düşük performans verdiği için kalıcı pipeline'a eklenmemiştir.
 
 ---
 
@@ -109,13 +112,13 @@ Kaynak dokümantasyon ve veri mimarisi incelemeleri sonucunda özelliklerin zama
 
 1. **Doğrulanmış (Verified)**: Zamansal olarak sabit olduğu kesin olan veya doğrudan $T_0$ ile geçmiş tarihler arasındaki farktan hesaplanan özellikler:
    - `acquisition_channel`: Müşterinin ilk edinim kanalı, tanımı gereği zamanla değişmeyen başlangıç olayıdır.
-   - `account_age_days_at_t0`, `account_created_at_missing_flag`: $T_0$ ile `created_at` arasındaki matematiksel gün farkı.
+   - `account_age_days_at_t0`: $T_0$ ile `created_at` arasındaki matematiksel gün farkı.
    - `subscription_tenure_days_at_t0`: $T_0$ ile `started_at` arasındaki matematiksel gün farkı.
-   - `subscription_start_month`, `subscription_start_quarter`: Başlangıç tarihinin takvim bileşenleri.
+   - `subscription_start_month`: Başlangıç tarihinin takvim ayı bileşeni.
 2. **Varsayıma Dayalı (Assumed)**: Kaynak veride geçmiş logu veya versiyonlama tutulmayan ancak iş mantığı gereği abonelik boyunca değişmediği varsayılan özellikler:
    - `region`, `region_missing_flag`: Müşteri şirket merkezinin abonelik süresince değişmediği varsayılmıştır.
    - `segment`: Şirket ölçeğinin (SMB, Mid-Market, Enterprise) $T_0$ öncesinde değişmediği varsayılmıştır.
-   - `plan_name`, `plan_monthly_price`, `plan_included_seats`: Kaynak veride plan versiyonlaması veya geçmiş fiyatlandırma kayıtları bulunmamaktadır. Güncel plan kataloğundaki liste fiyatı ve dahil koltuk adedinin abonelik dönemi boyunca sabit kaldığı varsayılmıştır; fiyatların veya paket kapsamının geçmişte değişmiş olma riski metodolojik bir sınırlılık olarak değerlendirilmelidir.
+   - `plan_name`: Kaynak veride plan versiyonlaması veya geçmiş plan değişikliği kayıtları bulunmamaktadır. Abonelik dönemi boyunca plan paketinin sabit kaldığı varsayılmıştır; geçmişte upgrade/downgrade gerçekleşmiş olma riski metodolojik bir sınırlılık olarak değerlendirilmelidir.
 3. **Doğrulanamayan (Unverified)**: $T_0$ tarihindeki değerini geçmişe dönük olarak garanti edemediğimiz alanlar (`seats`, `mrr`, `additional_seats`). Bu alanlar model veri setinden **tamamen çıkarılmıştır**.
 
 ---
@@ -133,6 +136,10 @@ Aşağıdaki alanlar modelleme feature matrix'ine **kesinlikle dahil edilmemişt
 | `seats` | Unverified Temporal | Satın alınan koltuk adedinin $T_0$ tarihindeki tarihsel değeri doğrulanamamıştır. |
 | `mrr` | Unverified Temporal | Sözleşmeli MRR değerinin $T_0$ öncesinde mi yoksa sonrasında mı değiştiğine dair log bulunmamaktadır. |
 | `additional_seats` | Unverified Temporal | `seats - included_seats` farkından türetildiği için koltuk adedi belirsizliğini taşır. |
+| `account_created_at_missing_flag` | Zero Variance in Cohort | Mevcut 1.242 kişilik kohortun tamamında 0 değerindedir; veri kapsamı değişirse yeniden değerlendirilmelidir. |
+| `subscription_start_quarter` | Redundant Derived Feature | `subscription_start_month` değişkeninden doğrudan türetilebildiği için çıkarılmıştır. |
+| `plan_monthly_price` | Redundant Catalog Attribute | Mevcut plan kataloğunda `plan_name` tarafından birebir belirlendiği için çıkarılmıştır. |
+| `plan_included_seats` | Redundant Catalog Attribute | Mevcut plan kataloğunda `plan_name` tarafından birebir belirlendiği için çıkarılmıştır. |
 | `subscription_id` | Identifier / Metadata | Kayıt takip amaçlı tutulmuştur, modele girdi olarak verilmemelidir. |
 | `account_id` | Identifier / Metadata | Kayıt takip amaçlı tutulmuştur, modele girdi olarak verilmemelidir. |
 
@@ -159,7 +166,7 @@ EDA aşamasında tespit edilen fatura ve ödeme verisi kapsamındaki kısıt, $T
 ## 9. Eksik Değer Politikası
 
 - **`region` (321 eksik)**: Analitik tarafsızlığı korumak amacıyla eksik değerler mod/ortalama gibi yapay yöntemlerle doldurulmamış, `NULL` olarak bırakılmıştır. Birlikte `region_missing_flag` (1/0) bayrağı üretilmiştir.
-- **`created_at` (Kohortta 0 eksik)**: Tüm kohort hesaplarında açılış tarihi eksiksizdir. Olası sentetik durumlara karşı `account_created_at_missing_flag` üretilmiştir.
+- **`created_at` (Kohortta 0 eksik)**: Tüm kohort hesaplarında açılış tarihi eksiksizdir. `account_created_at_missing_flag` mevcut kohortta tamamı 0 olduğu için v1.1.0'da çıkarılmıştır; gelecekte veri kapsamı değişirse yeniden değerlendirilmelidir.
 - **Kategorik Değişkenler**: Kategorik alanlara (`region`, `segment`, `acquisition_channel`, `plan_name`) bu aşamada One-Hot Encoding veya Ordinal Encoding uygulanmamıştır. Ham kategorik değerler korunmuştur.
 
 ---
@@ -169,4 +176,4 @@ EDA aşamasında tespit edilen fatura ve ödeme verisi kapsamındaki kısıt, $T
 1. **Sınıf Dengesizliği Mücadelesi**: Özellikle 90 günlük hedef (%4,51 pozitif) için maliyete duyarlı öğrenme (Cost-sensitive Learning) veya threshold tuning gerekecektir.
 2. **Ayrı Fatura Alt-Modeli Fırsatı**: Faturası bulunan ~80 aboneliklik alt küme üzerinde, ödeme başarısızlıklarının etkisini ölçen ayrı bir mikro-deney tasarlanabilir.
 3. **Metrik Önceliği**: Kurumsal değerlendirmede False Negative (churn edeceği öngörülemeyen müşteri) maliyeti False Positive maliyetinden çok daha yüksek olduğu için Recall ve PR-AUC hedeflenmelidir.
-4. **Plan Fiyatlandırma Varsayımı**: Güncel fiyatlar baz alındığından, geçmişte fiyat artışı veya paket değişikliği yapılmışsa bu etkinin izlenemeyeceği göz önünde bulundurulmalıdır.
+4. **Plan Değişikliği Varsayımı**: Güncel plan adı baz alındığından, geçmişte paket değişikliği yapılmışsa bu etkinin izlenemeyeceği göz önünde bulundurulmalıdır.

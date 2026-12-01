@@ -59,13 +59,10 @@ def make_synthetic_modeling_df(n_rows: int = 120, seed: int = 42) -> pd.DataFram
     segments = rng.choice(["SMB", "mid_market", "enterprise"], size=n_rows)
     channels = rng.choice(["organic", "paid_search", "partner", "referral", "outbound"], size=n_rows)
     plan_names = rng.choice(["Starter", "Growth", "Scale", "Enterprise"], size=n_rows)
-    price_map = {"Starter": 49.0, "Growth": 199.0, "Scale": 799.0, "Enterprise": 1999.0}
-    seats_map = {"Starter": 5, "Growth": 20, "Scale": 100, "Enterprise": 250}
 
     tenure = rng.integers(10, 700, size=n_rows)
     age = tenure + rng.integers(0, 60, size=n_rows)
     start_month = rng.integers(1, 13, size=n_rows)
-    start_quarter = ((start_month - 1) // 3) + 1
 
     # Construct hierarchical churn targets with enough positives for 5-fold CV
     # t90 <= t180 <= t365
@@ -95,13 +92,9 @@ def make_synthetic_modeling_df(n_rows: int = 120, seed: int = 42) -> pd.DataFram
             "segment": segments,
             "acquisition_channel": channels,
             "account_age_days_at_t0": age,
-            "account_created_at_missing_flag": np.zeros(n_rows, dtype=int),
             "subscription_tenure_days_at_t0": tenure,
             "subscription_start_month": start_month,
-            "subscription_start_quarter": start_quarter,
             "plan_name": plan_names,
-            "plan_monthly_price": [price_map[p] for p in plan_names],
-            "plan_included_seats": [seats_map[p] for p in plan_names],
             "target_churn_90d": t90,
             "target_churn_180d": t180,
             "target_churn_365d": t365,
@@ -187,7 +180,7 @@ def test_pipelines_built_with_correct_scaling_policy() -> None:
 def test_scenario_feature_selection_rules() -> None:
     """3, 4, 5. Scenario A includes `region` and drops `region_missing_flag`; Scenario B drops both."""
     schema = load_feature_schema(DEFAULT_MANIFEST_PATH)
-    assert len(schema.all_feature_columns) == 12
+    assert len(schema.all_feature_columns) == 8
     assert len(schema.metadata_columns) == 2
     assert len(schema.target_columns) == 3
 
@@ -197,7 +190,9 @@ def test_scenario_feature_selection_rules() -> None:
     assert "region" in cat_inc
     assert "region_missing_flag" not in sel_inc
     assert "region_missing_flag" not in num_inc
-    assert len(sel_inc) == 11
+    assert len(sel_inc) == 7
+    assert len(cat_inc) == 4
+    assert len(num_inc) == 3
 
     cfg_exc = build_experiment_config(SCENARIO_REGION_EXCLUDED)
     sel_exc, cat_exc, num_exc = cfg_exc.get_scenario_features()
@@ -205,7 +200,9 @@ def test_scenario_feature_selection_rules() -> None:
     assert "region" not in cat_exc
     assert "region_missing_flag" not in sel_exc
     assert "region_missing_flag" not in num_exc
-    assert len(sel_exc) == 10
+    assert len(sel_exc) == 6
+    assert len(cat_exc) == 3
+    assert len(num_exc) == 3
 
     # All non-region features must be identical across scenarios
     assert [c for c in sel_inc if c != "region"] == sel_exc
@@ -347,7 +344,7 @@ def test_preprocessing_does_not_leak_validation_fold_statistics() -> None:
     # Inject an extreme outlier and unseen category ONLY into fold 0 validation indices
     fold0_train_idx, fold0_val_idx = splits[0]
     X_perturbed = X.copy()
-    X_perturbed.iloc[fold0_val_idx, X_perturbed.columns.get_loc("plan_monthly_price")] = 1_000_000.0
+    X_perturbed.iloc[fold0_val_idx, X_perturbed.columns.get_loc("subscription_tenure_days_at_t0")] = 1_000_000.0
     X_perturbed.iloc[fold0_val_idx, X_perturbed.columns.get_loc("region")] = "ANTARCTICA_UNSEEN"
 
     registry = get_default_registry()
@@ -368,12 +365,12 @@ def test_preprocessing_does_not_leak_validation_fold_statistics() -> None:
     fold0_prep = res.fitted_fold_pipelines[0].named_steps["preprocessor"]
     num_pipe = fold0_prep.named_transformers_["numeric"]
     scaler = num_pipe.named_steps["scaler"]
-    price_idx = num.index("plan_monthly_price")
+    tenure_idx = num.index("subscription_tenure_days_at_t0")
 
     # Scaler mean for fold 0 must equal fold 0 training mean, NOT global mean with 1_000_000
-    expected_train_mean = float(X_perturbed.iloc[fold0_train_idx]["plan_monthly_price"].mean())
-    assert np.isclose(scaler.mean_[price_idx], expected_train_mean, atol=1e-6)
-    assert scaler.mean_[price_idx] < 10_000.0
+    expected_train_mean = float(X_perturbed.iloc[fold0_train_idx]["subscription_tenure_days_at_t0"].mean())
+    assert np.isclose(scaler.mean_[tenure_idx], expected_train_mean, atol=1e-6)
+    assert scaler.mean_[tenure_idx] < 10_000.0
 
     # Unseen category in validation fold must NOT appear in fold 0 encoder categories
     cat_pipe = fold0_prep.named_transformers_["categorical"]

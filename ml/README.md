@@ -45,7 +45,8 @@ ml/
 │   │   ├── cross_validation.py         # Deterministik StratifiedKFold ve OOF tahmin motoru
 │   │   ├── train.py                    # Tek ortak deney çalıştırıcı ve CLI
 │   │   ├── temporal_feature_ablation.py # Bağımsız zamansal özellik (age vs tenure) ablation deneyi
-│   │   └── class_imbalance_experiment.py # Sınıf dengesizliği (baseline, sample weight, SMOTENC) CV deneyi
+│   │   ├── class_imbalance_experiment.py # Sınıf dengesizliği (baseline, sample weight, SMOTENC) CV deneyi
+│   │   └── probability_calibration_experiment.py # İç içe (nested) CV olasılık kalibrasyonu deneyi
 │   └── evaluation/                     # Merkezi metrik, görselleştirme ve senaryo karşılaştırma
 │       ├── __init__.py
 │       ├── metrics.py                  # Önceliklendirilmiş ikili sınıflandırma metrikleri
@@ -90,19 +91,29 @@ ml/
 │           │   ├── fold_metrics.csv
 │           │   ├── paired_fold_comparisons.csv
 │           │   └── paired_summary.csv
-│           └── class_imbalance/
+│           ├── class_imbalance/
+│           │   ├── experiment_summary.json
+│           │   ├── experiment_report.md
+│           │   ├── summary_metrics.csv
+│           │   ├── fold_metrics.csv
+│           │   ├── oof_predictions.csv
+│           │   ├── paired_fold_comparisons.csv
+│           │   └── paired_summary.csv
+│           └── probability_calibration/
 │               ├── experiment_summary.json
 │               ├── experiment_report.md
 │               ├── summary_metrics.csv
 │               ├── fold_metrics.csv
 │               ├── oof_predictions.csv
 │               ├── paired_fold_comparisons.csv
-│               └── paired_summary.csv
+│               ├── paired_summary.csv
+│               ├── reliability_bins.csv
+│               └── reliability_diagram.png
 ├── artifacts/
 │   └── models/                         # Eğitilen .joblib modeller için çıktı alanı
 │       ├── region_included/
 │       └── region_excluded/
-└── tests/                              # Pytest test paketi (110 adet pozitif ve negatif test)
+└── tests/                              # Pytest test paketi (117 adet pozitif ve negatif test)
     ├── test_preprocess.py              # Ham veri varlığı, temizlik, tekilleştirme ve tip testleri (5 test)
     ├── test_validation.py              # 39 doğrulama kontrolü, dinamik kardinalite ve 18 negatif test (28 test)
     ├── test_build_dataset.py           # 2 aşamalı birleştirme ve tane seviyesi testleri (4 test)
@@ -112,6 +123,7 @@ ml/
     ├── test_models.py                  # Model registry, senaryo ayrımı, leakage ve CV/OOF testleri (18 test)
     ├── test_temporal_feature_ablation.py # Zamansal özellik ablation, paired fold ve değişmezlik testleri (2 test)
     ├── test_class_imbalance_experiment.py # Sample weight, SMOTENC, CV/OOF ve paired fold testleri (5 test)
+    ├── test_probability_calibration_experiment.py # Nested kalibrasyon, wrapper, leakage koruması ve OOF testleri (7 test)
     └── test_evaluation.py              # Metrik doğruluğu, sınıf dağılımı, grafik ve karşılaştırma testleri (13 test)
 ```
 
@@ -192,7 +204,7 @@ python -m ml.src.features.build_features
 *Çıktılar*: `ml/data/processed/modeling/churn_modeling_dataset.csv`, `ml/reports/modeling/modeling_dataset_report.md`, `ml/reports/modeling/modeling_dataset_summary.json`, `ml/reports/modeling/feature_manifest.json`
 
 ### Adım 6: Otomatik Testlerin Çalıştırılması (Testing)
-Veri işleme, bütünlük ve birleştirme kurallarının yanı sıra EDA varsayım kontrolleri, zaman noktası tabanlı özellik mühendisliği, vize dashboard tutarlılığı ve ML modelleme / değerlendirme altyapısını `pytest` ile test eder. Test paketi pozitif ve negatif kontroller, dinamik kardinalite testleri, Cochran varsayım denetimleri, kohort sınır koşulları, leakage izolasyon testleri, senaryo konfigürasyonu, CV/OOF determinizmi ve metrik doğrulamasını içerir (**Toplam 110 test**).
+Veri işleme, bütünlük ve birleştirme kurallarının yanı sıra EDA varsayım kontrolleri, zaman noktası tabanlı özellik mühendisliği, vize dashboard tutarlılığı ve ML modelleme / değerlendirme altyapısını `pytest` ile test eder. Test paketi pozitif ve negatif kontroller, dinamik kardinalite testleri, Cochran varsayım denetimleri, kohort sınır koşulları, leakage izolasyon testleri, senaryo konfigürasyonu, CV/OOF determinizmi ve metrik doğrulamasını içerir (**Toplam 117 test**).
 
 ```bash
 pytest ml/tests -v
@@ -242,7 +254,10 @@ pytest ml/tests -v
 >   - `Balanced` Gradient Boosting + `region_excluded` ortalama AP değeri **0.1907** olarak gözlenmiştir (aynı baseline modelin ortalama AP değeri: **0.1774**).
 >   - `Balanced` yöntemde Brier Score kötüleşmiştir (genel olasılık tahmin hatası artmıştır).
 >   - `SMOTENC` (`0.5` ve `1.0`) tutarlı bir AP iyileşmesi göstermemiştir.
-> - **Nihai model henüz seçilmemiştir**; kalibrasyon, karar eşiği (threshold) optimizasyonu ve hiperparametre optimizasyonu sonraki aşamada değerlendirilecektir.
+> - **Probability Calibration Deneyi** (`4` temel model konfigürasyonu × `3` kalibrasyon yöntemi [`none`, `sigmoid`, `isotonic`] = `12` koşul, `5-fold` dış Stratified CV × `5-fold` iç Stratified CV = `60` dış fold değerlendirmesi; `CalibratedClassifierCV(..., ensemble=False, n_jobs=1)`) tamamlanmıştır (detaylar için bkz. [`experiments/probability_calibration/experiment_report.md`](reports/modeling/experiments/probability_calibration/experiment_report.md)):
+>   - Sigmoid kalibrasyonu, özellikle balanced Gradient Boosting konfigürasyonunda Brier Score ve Log Loss değerlerini önemli ölçüde iyileştirmiştir.
+>   - AP ve ROC-AUC değerleri korunmuştur.
+>   - Nihai model henüz seçilmemiştir; karar eşiği (threshold) optimizasyonu ve hiperparametre optimizasyonu sonraki aşamada değerlendirilecektir.
 
 ### 6.1. Tek Ortak Mimari ve Manifest Kaynağı
 - Tüm özellik, metadata, hedef ve hariç tutulan (leakage/unverified) sütun tanımları tek kaynak olan `ml/reports/modeling/feature_manifest.json` dosyasından dinamik olarak okunur (`ml/src/models/experiment_config.py`).
@@ -282,7 +297,7 @@ pytest ml/tests -v
 5. **F1-score** (`0.5` karar eşiğinde — optimize edilmemiş baseline eşiği)
 6. **Brier Score** (genel olasılık tahmin hatası; düşük olması daha iyidir)
 
-Accuracy, sınıf dengesizliği nedeniyle model seçim kriteri olarak kullanılmaz. Baseline ve class imbalance deneylerini çalıştırmak için kullanılan CLI komutları:
+Accuracy, sınıf dengesizliği nedeniyle model seçim kriteri olarak kullanılmaz. Baseline, class imbalance ve probability calibration deneylerini çalıştırmak için kullanılan CLI komutları:
 
 ```bash
 # Tek senaryo çalıştırma
@@ -294,6 +309,9 @@ python -m ml.src.models.train --scenario all --compare
 
 # Class imbalance deneyini çalıştırma
 python -m ml.src.models.class_imbalance_experiment
+
+# Probability calibration deneyini çalıştırma
+python -m ml.src.models.probability_calibration_experiment
 ```
 
 ---
@@ -301,9 +319,10 @@ python -m ml.src.models.class_imbalance_experiment
 ## 7. Kapsam Dışı Bırakılan Unsurlar (Sonraki Aşamalar)
 
 Bu fazda kasıtlı olarak kapsam dışı bırakılan ve sonraki adımlarda yürütülecek çalışmalar:
-- Nihai model seçimi ve karar eşiği (threshold) / kalibrasyon optimizasyonu
+- Nihai model ve kalibrasyon stratejisinin seçimi
+- Karar eşiği (threshold) optimizasyonu
 - Hiperparametre optimizasyonu deneyleri
-- Ek gradient boosting kütüphaneleri (XGBoost, LightGBM, CatBoost)
+- Ek model aileleri (XGBoost, LightGBM, CatBoost vb.)
 - Model tahmin API'si
 - C# / ASP.NET Core Web API backend servisi
 - Next.js kullanıcı arayüzü (frontend)

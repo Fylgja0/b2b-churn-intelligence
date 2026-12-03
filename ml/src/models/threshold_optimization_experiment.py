@@ -1054,6 +1054,7 @@ def _render_experiment_markdown(
             "3. **F1-Optimal Eşiğin Rolü**: `f1_optimal` stratejisi yalnızca istatistiksel bir referans olarak değerlendirilmelidir; yanlış pozitif ve yanlış negatif maliyetlerinin eşit olmadığı B2B SaaS ortamında nihai iş kararı yerine geçmez.",
             "4. **5-Fold Örneklem Büyüklüğü ve Varyans**: 1.242 gözlem (182 pozitif; fold başına ~36–37 pozitif) üzerinde 5 dış fold ile hesaplanan `Mean ± Std` değerleri güven aralığı veya istatistiksel anlamlılık kanıtı değildir. Fold'lar arasında seçilen F1 eşiklerinin değişkenlik göstermesi bu sınırlı örneklem yapısının doğal sonucudur.",
             "5. **Tek Kalibrasyon Yöntemi ve Sabit Model Parametreleri**: Bu deney yalnızca Sigmoid kalibrasyonu ve mevcut sabit model parametreleri üzerinde yürütülmüştür; hiperparametre optimizasyonu ve nihai model seçimi bu aşamanın kapsamı dışındadır.",
+            "6. **Top-K Politikalarının Fold Bazlı Uygulanması**: Top-K politikaları her outer validation fold'unda bağımsız olarak uygulanmıştır. Birleştirilmiş OOF sonuçları, her fold'da ayrı kapasite kotası uygulanmasının toplamını temsil eder; tek bir nihai modelin tüm 1.242 müşteriyi tek seferde sıralayarak oluşturduğu global müdahale listesiyle birebir eşdeğer değildir. Üretim ortamındaki tek bir müşteri portföyünde kapasite politikası ayrıca değerlendirilmelidir.",
         ]
     )
 

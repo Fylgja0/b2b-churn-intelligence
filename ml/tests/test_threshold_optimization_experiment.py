@@ -463,3 +463,8 @@ def test_run_threshold_optimization_experiment_end_to_end_and_invariants(tmp_pat
             assert np.allclose(vals, vals[0], atol=1e-12), (
                 f"{prob_metric} changed across strategies for {(config_key, fold_idx)}"
             )
+
+    report_text = (out_dir / "experiment_report.md").read_text(encoding="utf-8")
+    assert "## 13. Metodolojik Sınırlılıklar" in report_text
+    assert "Top-K Politikalarının Fold Bazlı Uygulanması" in report_text
+    assert "her outer validation fold'unda bağımsız olarak uygulanmıştır" in report_text

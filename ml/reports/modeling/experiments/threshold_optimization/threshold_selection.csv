@@ -1,0 +1,21 @@
+config_key,config_label,model,scenario,imbalance_method,calibration_method,fold,selected_threshold,inner_oof_f1,inner_oof_sample_count,inner_oof_positive_count
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,0,0.1314714744749463,0.29772727272727273,993,145
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,1,0.13320558377006064,0.28963795255930086,993,145
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,2,0.14952558182036482,0.2875,994,146
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,3,0.13599764541636464,0.29043683589138136,994,146
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,4,0.1427932497634788,0.3114754098360656,994,146
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,0,0.12114542532024286,0.2914466737064414,993,145
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,1,0.1357215872348359,0.30144167758846657,993,145
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,2,0.13936573030567231,0.2937720329024677,994,146
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,3,0.12241858107468556,0.28900523560209423,994,146
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,4,0.1399676243392667,0.3104325699745547,994,146
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,0,0.11789106289432305,0.2893347412882788,993,145
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,1,0.13076981743343202,0.2893081761006289,993,145
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,2,0.14050652721909052,0.29453681710213775,994,146
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,3,0.11224576583532608,0.2883435582822086,994,146
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,4,0.1523353975038407,0.29780564263322884,994,146
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,0,0.12242042573606496,0.27225130890052357,993,145
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,1,0.14046068321515365,0.2842377260981912,993,145
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,2,0.1485439591593914,0.29411764705882354,994,146
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,3,0.1337454998342563,0.2662037037037037,994,146
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,4,0.1433863443216736,0.2833562585969739,994,146

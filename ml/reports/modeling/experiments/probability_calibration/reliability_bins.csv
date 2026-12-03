@@ -1,0 +1,118 @@
+config_key,config_label,model,scenario,imbalance_method,calibration_method,calibration_label,bin_index,prob_pred,prob_true
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,none,None (Uncalibrated),0,0.014435611847722504,0.048
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,none,None (Uncalibrated),1,0.03167781877419573,0.07258064516129033
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,none,None (Uncalibrated),2,0.06633634137703616,0.14516129032258066
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,none,None (Uncalibrated),3,0.09469768429456096,0.1774193548387097
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,none,None (Uncalibrated),4,0.11681117116737968,0.16129032258064516
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,none,None (Uncalibrated),5,0.14319239212803989,0.1693548387096774
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,none,None (Uncalibrated),6,0.16727139036926963,0.1693548387096774
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,none,None (Uncalibrated),7,0.19614721952069358,0.18548387096774194
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,none,None (Uncalibrated),8,0.2421318934316304,0.16
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,none,None (Uncalibrated),9,0.4209302597569151,0.1774193548387097
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,Sigmoid (Platt Scaling),0,0.07685694950716652,0.056
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,Sigmoid (Platt Scaling),1,0.10980037826599617,0.08064516129032258
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,Sigmoid (Platt Scaling),2,0.1260840675550815,0.10483870967741936
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,Sigmoid (Platt Scaling),3,0.13951751987473332,0.20967741935483872
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,Sigmoid (Platt Scaling),4,0.1470021872284571,0.1532258064516129
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,Sigmoid (Platt Scaling),5,0.15481122965495925,0.13709677419354838
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,Sigmoid (Platt Scaling),6,0.1599033392268583,0.192
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,Sigmoid (Platt Scaling),7,0.1675037261542471,0.2032520325203252
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,Sigmoid (Platt Scaling),8,0.18247340513469135,0.1693548387096774
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,sigmoid,Sigmoid (Platt Scaling),9,0.23239483537488126,0.16
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,isotonic,Isotonic Calibration,0,0.02750543803261905,0.05223880597014925
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,isotonic,Isotonic Calibration,1,0.08521028931313156,0.0703125
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,isotonic,Isotonic Calibration,2,0.13946112132155547,0.13533834586466165
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,isotonic,Isotonic Calibration,3,0.16013081594118464,0.2
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,isotonic,Isotonic Calibration,4,0.1689452160493824,0.1640625
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,isotonic,Isotonic Calibration,5,0.1737654883381922,0.17857142857142858
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,isotonic,Isotonic Calibration,6,0.17673716012084648,0.17751479289940827
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,isotonic,Isotonic Calibration,7,0.1789577102358176,0.17412935323383086
+baseline_gb_region_included,Baseline GB (region_included),gradient_boosting,region_included,baseline,isotonic,Isotonic Calibration,8,0.2418991812162252,0.1557377049180328
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,none,None (Uncalibrated),0,0.015024822313556147,0.032
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,none,None (Uncalibrated),1,0.03274233679098094,0.06451612903225806
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,none,None (Uncalibrated),2,0.06665696610424206,0.16129032258064516
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,none,None (Uncalibrated),3,0.09796519312668404,0.184
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,none,None (Uncalibrated),4,0.11541304978939126,0.1951219512195122
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,none,None (Uncalibrated),5,0.1352162325526177,0.1774193548387097
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,none,None (Uncalibrated),6,0.16255766033152183,0.14516129032258066
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,none,None (Uncalibrated),7,0.19445553800176602,0.1774193548387097
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,none,None (Uncalibrated),8,0.24590523445462123,0.1693548387096774
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,none,None (Uncalibrated),9,0.4110071689596246,0.16
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),0,0.07723659041955518,0.048
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),1,0.10792414038170403,0.04838709677419355
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),2,0.12707281999007577,0.104
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),3,0.13931461542087287,0.2601626016260163
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),4,0.14618737307434568,0.14516129032258066
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),5,0.1520432759540094,0.1935483870967742
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),6,0.15801011892459219,0.1693548387096774
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),7,0.16622525779072425,0.18548387096774194
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),8,0.18318355927792712,0.16129032258064516
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),9,0.23176827514246084,0.152
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,isotonic,Isotonic Calibration,0,0.021712588213984974,0.03007518796992481
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,isotonic,Isotonic Calibration,1,0.08744755007232331,0.06557377049180328
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,isotonic,Isotonic Calibration,2,0.1469145963740747,0.1686046511627907
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,isotonic,Isotonic Calibration,3,0.16598028979602253,0.19626168224299065
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,isotonic,Isotonic Calibration,4,0.1686046511627911,0.16379310344827586
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,isotonic,Isotonic Calibration,5,0.17057291666666713,0.17989417989417988
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,isotonic,Isotonic Calibration,6,0.17301448003510328,0.1650943396226415
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,isotonic,Isotonic Calibration,7,0.19379180701998183,0.1810344827586207
+baseline_gb_region_excluded,Baseline GB (region_excluded),gradient_boosting,region_excluded,baseline,isotonic,Isotonic Calibration,8,0.2482574525745258,0.14666666666666667
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,none,None (Uncalibrated),0,0.039353392378872955,0.024
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,none,None (Uncalibrated),1,0.11112346926113194,0.0967741935483871
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,none,None (Uncalibrated),2,0.2123146544280946,0.12096774193548387
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,none,None (Uncalibrated),3,0.30963697625287306,0.1532258064516129
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,none,None (Uncalibrated),4,0.38262771888042674,0.1774193548387097
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,none,None (Uncalibrated),5,0.4382438782127582,0.1774193548387097
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,none,None (Uncalibrated),6,0.5004629520532933,0.23387096774193547
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,none,None (Uncalibrated),7,0.5552173346163652,0.11290322580645161
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,none,None (Uncalibrated),8,0.6139899799068427,0.1774193548387097
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,none,None (Uncalibrated),9,0.7043284017608901,0.192
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,Sigmoid (Platt Scaling),0,0.07562262563544522,0.04
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,Sigmoid (Platt Scaling),1,0.10248903635529673,0.08064516129032258
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,Sigmoid (Platt Scaling),2,0.12326410149578185,0.12903225806451613
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,Sigmoid (Platt Scaling),3,0.13944093679831052,0.13709677419354838
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,Sigmoid (Platt Scaling),4,0.15085918432754092,0.1935483870967742
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,Sigmoid (Platt Scaling),5,0.15893862680478615,0.1774193548387097
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,Sigmoid (Platt Scaling),6,0.16823154436819376,0.18548387096774194
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,Sigmoid (Platt Scaling),7,0.1762538181226307,0.1693548387096774
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,Sigmoid (Platt Scaling),8,0.18744578450401445,0.1532258064516129
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,sigmoid,Sigmoid (Platt Scaling),9,0.21505136270390723,0.2
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,isotonic,Isotonic Calibration,0,0.026121576761778408,0.022222222222222223
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,isotonic,Isotonic Calibration,1,0.10539954473144027,0.112
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,isotonic,Isotonic Calibration,2,0.1433013431431171,0.14166666666666666
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,isotonic,Isotonic Calibration,3,0.16530344571801717,0.18433179723502305
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,isotonic,Isotonic Calibration,4,0.1681957186544344,0.18888888888888888
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,isotonic,Isotonic Calibration,5,0.17165149544863503,0.16243654822335024
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,isotonic,Isotonic Calibration,6,0.1722222222222216,0.1751412429378531
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,isotonic,Isotonic Calibration,7,0.18332818192978215,0.1553398058252427
+balanced_gb_region_excluded,Balanced GB (region_excluded),gradient_boosting,region_excluded,balanced_sample_weight,isotonic,Isotonic Calibration,8,0.2423701843675838,0.15384615384615385
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,none,None (Uncalibrated),0,0.07410411008813694,0.12
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,none,None (Uncalibrated),1,0.08872339715827067,0.08064516129032258
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,none,None (Uncalibrated),2,0.10371612742247124,0.0967741935483871
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,none,None (Uncalibrated),3,0.11957147403203716,0.12903225806451613
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,none,None (Uncalibrated),4,0.13633391562261127,0.1532258064516129
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,none,None (Uncalibrated),5,0.1515520567289314,0.1693548387096774
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,none,None (Uncalibrated),6,0.16746562938907544,0.22580645161290322
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,none,None (Uncalibrated),7,0.18757055654888405,0.16129032258064516
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,none,None (Uncalibrated),8,0.20629964734439968,0.1693548387096774
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,none,None (Uncalibrated),9,0.23776648824413343,0.16
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),0,0.10035624538802342,0.096
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),1,0.1184075734358444,0.14516129032258066
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),2,0.12774797261349852,0.08870967741935484
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),3,0.1357715627147397,0.0967741935483871
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),4,0.14348068167710967,0.16129032258064516
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),5,0.15072720846254908,0.18548387096774194
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),6,0.15703172588949968,0.1774193548387097
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),7,0.1644035441308466,0.1935483870967742
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),8,0.17474925749694287,0.12096774193548387
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,sigmoid,Sigmoid (Platt Scaling),9,0.19981743929294776,0.2
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,isotonic,Isotonic Calibration,0,0.08627039656172673,0.10810810810810811
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,isotonic,Isotonic Calibration,1,0.09699070897715398,0.07042253521126761
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,isotonic,Isotonic Calibration,2,0.12100875245895619,0.15454545454545454
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,isotonic,Isotonic Calibration,3,0.13469149005272685,0.11711711711711711
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,isotonic,Isotonic Calibration,4,0.15624463016480505,0.1881720430107527
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,isotonic,Isotonic Calibration,5,0.16017316017316005,0.1452991452991453
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,isotonic,Isotonic Calibration,6,0.16199376947040536,0.1686746987951807
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,isotonic,Isotonic Calibration,7,0.17032967032967042,0.225
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,isotonic,Isotonic Calibration,8,0.18761960788240642,0.16083916083916083
+baseline_lr_region_excluded,Baseline LR (region_excluded),logistic_regression,region_excluded,baseline,isotonic,Isotonic Calibration,9,0.26149898836975644,0.17721518987341772

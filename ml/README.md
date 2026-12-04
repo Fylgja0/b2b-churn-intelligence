@@ -47,7 +47,8 @@ ml/
 │   │   ├── temporal_feature_ablation.py # Bağımsız zamansal özellik (age vs tenure) ablation deneyi
 │   │   ├── class_imbalance_experiment.py # Sınıf dengesizliği (baseline, sample weight, SMOTENC) CV deneyi
 │   │   ├── probability_calibration_experiment.py # İç içe (nested) CV olasılık kalibrasyonu deneyi
-│   │   └── threshold_optimization_experiment.py # İç içe (nested) CV karar eşiği ve Top-K optimizasyonu deneyi
+│   │   ├── threshold_optimization_experiment.py # İç içe (nested) CV karar eşiği ve Top-K optimizasyonu deneyi
+│   │   └── hyperparameter_optimization_experiment.py # İç içe (nested) CV Gradient Boosting hiperparametre optimizasyonu deneyi
 │   └── evaluation/                     # Merkezi metrik, görselleştirme ve senaryo karşılaştırma
 │       ├── __init__.py
 │       ├── metrics.py                  # Önceliklendirilmiş ikili sınıflandırma metrikleri
@@ -110,20 +111,29 @@ ml/
 │           │   ├── paired_summary.csv
 │           │   ├── reliability_bins.csv
 │           │   └── reliability_diagram.png
-│           └── threshold_optimization/
+│           ├── threshold_optimization/
+│           │   ├── experiment_summary.json
+│           │   ├── experiment_report.md
+│           │   ├── summary_metrics.csv
+│           │   ├── fold_metrics.csv
+│           │   ├── oof_predictions.csv
+│           │   ├── decision_predictions.csv
+│           │   ├── threshold_selection.csv
+│           │   └── decision_strategy_comparison.png
+│           └── hyperparameter_optimization/
 │               ├── experiment_summary.json
 │               ├── experiment_report.md
-│               ├── summary_metrics.csv
+│               ├── search_results.csv
 │               ├── fold_metrics.csv
 │               ├── oof_predictions.csv
-│               ├── decision_predictions.csv
-│               ├── threshold_selection.csv
-│               └── decision_strategy_comparison.png
+│               ├── summary_metrics.csv
+│               ├── paired_comparisons.csv
+│               └── hyperparameter_comparison.png
 ├── artifacts/
 │   └── models/                         # Eğitilen .joblib modeller için çıktı alanı
 │       ├── region_included/
 │       └── region_excluded/
-└── tests/                              # Pytest test paketi (132 adet pozitif ve negatif test)
+└── tests/                              # Pytest test paketi (140 adet pozitif ve negatif test)
     ├── test_preprocess.py              # Ham veri varlığı, temizlik, tekilleştirme ve tip testleri (5 test)
     ├── test_validation.py              # 39 doğrulama kontrolü, dinamik kardinalite ve 18 negatif test (28 test)
     ├── test_build_dataset.py           # 2 aşamalı birleştirme ve tane seviyesi testleri (4 test)
@@ -135,6 +145,7 @@ ml/
     ├── test_class_imbalance_experiment.py # Sample weight, SMOTENC, CV/OOF ve paired fold testleri (5 test)
     ├── test_probability_calibration_experiment.py # Nested kalibrasyon, wrapper, leakage koruması ve OOF testleri (7 test)
     ├── test_threshold_optimization_experiment.py # Nested F1 eşiği, Top-K politikası, leakage ve OOF testleri (15 test)
+    ├── test_hyperparameter_optimization_experiment.py # Nested GridSearchCV, 17 aday, leakage ve OOF testleri (8 test)
     └── test_evaluation.py              # Metrik doğruluğu, sınıf dağılımı, grafik ve karşılaştırma testleri (13 test)
 ```
 
@@ -215,7 +226,7 @@ python -m ml.src.features.build_features
 *Çıktılar*: `ml/data/processed/modeling/churn_modeling_dataset.csv`, `ml/reports/modeling/modeling_dataset_report.md`, `ml/reports/modeling/modeling_dataset_summary.json`, `ml/reports/modeling/feature_manifest.json`
 
 ### Adım 6: Otomatik Testlerin Çalıştırılması (Testing)
-Veri işleme, bütünlük ve birleştirme kurallarının yanı sıra EDA varsayım kontrolleri, zaman noktası tabanlı özellik mühendisliği, vize dashboard tutarlılığı ve ML modelleme / değerlendirme altyapısını `pytest` ile test eder. Test paketi pozitif ve negatif kontroller, dinamik kardinalite testleri, Cochran varsayım denetimleri, kohort sınır koşulları, leakage izolasyon testleri, senaryo konfigürasyonu, CV/OOF determinizmi ve metrik doğrulamasını içerir (**Toplam 132 test**).
+Veri işleme, bütünlük ve birleştirme kurallarının yanı sıra EDA varsayım kontrolleri, zaman noktası tabanlı özellik mühendisliği, vize dashboard tutarlılığı ve ML modelleme / değerlendirme altyapısını `pytest` ile test eder. Test paketi pozitif ve negatif kontroller, dinamik kardinalite testleri, Cochran varsayım denetimleri, kohort sınır koşulları, leakage izolasyon testleri, senaryo konfigürasyonu, CV/OOF determinizmi ve metrik doğrulamasını içerir (**Toplam 140 test**).
 
 ```bash
 pytest ml/tests -v
@@ -272,7 +283,10 @@ pytest ml/tests -v
 >   - Inner 5-fold CV, her outer fold'un eğitim verisinden F1-optimal eşiği öğrenmek için kullanılır; `120` fold metrik satırının hesaplama çarpanı değildir.
 >   - Kalibre edilmiş olasılıklarda sabit `0.5` eşiği hiçbir gözlemi pozitif seçmezken (`Recall = 0.00`), nested `f1_optimal` eşiği yalnızca istatistiksel referans olarak Recall ve F1 değerlerini yükseltmiştir.
 >   - Top-K kapasite simülasyonlarında `balanced_gb_region_excluded` Top `%5`, `%10` ve `%20` dilimlerinde Recall ve Precision Lift açısından öne çıkmaktadır; Top `%15` diliminde ise `baseline_gb_region_included` çok küçük farkla daha yüksek Recall (`0.187087` vs `0.186937`) ve Precision Lift (`1.255742` vs `1.254882`) üretmiş olup iki model bu dilimde pratik olarak birbirine çok yakındır.
->   - Nihai model ve iş kararı eşiği henüz seçilmemiştir; hiperparametre optimizasyonu sonraki aşamada değerlendirilecektir.
+> - **Nested Hyperparameter Optimization Deneyi** (`4` Gradient Boosting konfigürasyonu [`baseline_gb_region_included`, `baseline_gb_region_excluded`, `balanced_gb_region_included`, `balanced_gb_region_excluded`] × `17` aday [`1` baseline + `16` grid], `5-fold` outer CV ve `5-fold` inner CV; toplam **`340` search result satırı** ve **`40` outer fold değerlendirme satırı**) tamamlanmıştır (detaylar için bkz. [`experiments/hyperparameter_optimization/experiment_report.md`](reports/modeling/experiments/hyperparameter_optimization/experiment_report.md); çıktılar: `experiment_summary.json`, `experiment_report.md`, `search_results.csv`, `fold_metrics.csv`, `oof_predictions.csv`, `summary_metrics.csv`, `paired_comparisons.csv`, `hyperparameter_comparison.png`):
+>   - Hiçbir konfigürasyonda `tuned` modelin outer-fold ortalama AP değeri `baseline` değerini aşmamıştır; deney, aranan hiperparametre uzayında AP iyileşmesi sağlamamıştır.
+>   - En yüksek gözlenen baseline AP `balanced_gb_region_excluded` konfigürasyonunda **`0.1907 ± 0.0154`** olarak ölçülmüştür (`tuned` AP: **`0.1771 ± 0.0146`**, paired AP farkı: **`-0.0136 ± 0.0155`**, fold sonucu: **`1` iyileşen / `4` kötüleşen / `0` eşit**).
+>   - **Karar ve Sınır**: Mevcut `balanced_gb_region_excluded` baseline konfigürasyonu korunmuştur; ancak bu sonuç bağımsız bir hold-out test seti ile doğrulanmış nihai production modeli anlamına gelmez.
 
 ### 6.1. Tek Ortak Mimari ve Manifest Kaynağı
 - Tüm özellik, metadata, hedef ve hariç tutulan (leakage/unverified) sütun tanımları tek kaynak olan `ml/reports/modeling/feature_manifest.json` dosyasından dinamik olarak okunur (`ml/src/models/experiment_config.py`).
@@ -330,6 +344,9 @@ python -m ml.src.models.probability_calibration_experiment
 
 # Decision threshold optimization deneyini çalıştırma
 python -m ml.src.models.threshold_optimization_experiment
+
+# Nested hyperparameter optimization deneyini çalıştırma
+python -m ml.src.models.hyperparameter_optimization_experiment
 ```
 
 ---
@@ -338,7 +355,6 @@ python -m ml.src.models.threshold_optimization_experiment
 
 Bu fazda kasıtlı olarak kapsam dışı bırakılan ve sonraki adımlarda yürütülecek çalışmalar:
 - Nihai model, kalibrasyon ve iş maliyeti tabanlı karar politikasının seçimi
-- Hiperparametre optimizasyonu deneyleri
 - Ek model aileleri (XGBoost, LightGBM, CatBoost vb.)
 - Model tahmin API'si
 - C# / ASP.NET Core Web API backend servisi

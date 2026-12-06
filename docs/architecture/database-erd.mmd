@@ -106,8 +106,6 @@ erDiagram
         uuid tenant_id FK
         uuid prediction_run_id FK
         uuid subscription_id FK
-        uuid account_id FK
-        uuid model_version_id FK
         numeric churn_probability
         integer rank_position
         jsonb input_features
@@ -130,8 +128,6 @@ erDiagram
         uuid id PK
         uuid tenant_id FK
         uuid churn_prediction_id FK
-        uuid subscription_id FK
-        uuid account_id FK
         uuid assigned_to_user_id FK
         text recommendation_type
         text rule_code
@@ -170,20 +166,16 @@ erDiagram
 
     prediction_runs ||--o{ churn_predictions : "produces_predictions"
     subscriptions ||--o{ churn_predictions : "scored_in"
-    accounts ||--o{ churn_predictions : "account_scored"
-    model_versions ||--o{ churn_predictions : "version_snapshot"
     tenants ||--o{ churn_predictions : "scopes_predictions"
 
     churn_predictions ||--o| prediction_outcomes : "evaluated_by_outcome"
     tenants ||--o{ prediction_outcomes : "scopes_outcomes"
 
     churn_predictions ||--o{ intervention_recommendations : "triggers_recommendations"
-    subscriptions ||--o{ intervention_recommendations : "target_subscription"
-    accounts ||--o{ intervention_recommendations : "target_account"
     tenant_members ||--o{ intervention_recommendations : "assigned_to_member"
     tenants ||--o{ intervention_recommendations : "scopes_recommendations"
 
-    intervention_recommendations ||--o{ intervention_events : "tracks_events"
-    subscriptions ||--o{ intervention_events : "subscription_history"
-    tenant_members ||--o{ intervention_events : "performed_by_member"
+    intervention_recommendations |o--o{ intervention_events : "tracks_events"
+    subscriptions |o--o{ intervention_events : "ad_hoc_history"
+    tenant_members |o--o{ intervention_events : "performed_by_member"
     tenants ||--o{ intervention_events : "scopes_events"

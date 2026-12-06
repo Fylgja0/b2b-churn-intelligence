@@ -321,7 +321,10 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 
 ### 5.8. `churn_predictions` (Entity: `ChurnPrediction`)
 
-**İş Amacı**: Bir `prediction_runs` çalıştırması kapsamında her abonelik/müşteri için üretilen kalibre churn olasılığını (`churn_probability`), çalıştırma içi sıralamayı (`rank_position`) ve modele gönderilen gerçek 6 özelliği (`input_features`) saklar. Sabit risk seviyesi etiketi tutulmaz.
+**İş Amacı**: Bir `prediction_runs` çalıştırması kapsamında her abonelik için üretilen kalibre churn olasılığını (`churn_probability`), çalıştırma içi sıralamayı (`rank_position`) ve modele gönderilen gerçek 6 özelliği (`input_features`) saklar. Sabit risk seviyesi etiketi tutulmaz.
+
+> [!NOTE]
+> **Normalizasyon Kararı**: `account_id` ve `model_version_id` kolonları bu tabloda **tutulmaz**. Müşteri hesabına `subscription_id -> subscriptions.account_id` üzerinden, kullanılan model sürümüne ise `prediction_run_id -> prediction_runs.model_version_id` üzerinden ulaşılır. Böylece bir tahmin kaydının aboneliğinden farklı bir hesabı veya çalıştırmasından farklı bir model sürümünü göstermesi veri tabanı düzeyinde engellenir.
 
 | Alan Adı | PostgreSQL Veri Tipi | Nullable | PK / FK | Açıklama |
 |---|---|---|---|---|
@@ -329,8 +332,6 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 | `tenant_id` | `uuid` | `NOT NULL` | FK | Kiracı kimliği |
 | `prediction_run_id` | `uuid` | `NOT NULL` | FK | Bağlı çalıştırma kimliği |
 | `subscription_id` | `uuid` | `NOT NULL` | FK | Tahmin üretilen abonelik |
-| `account_id` | `uuid` | `NOT NULL` | FK | İlgili hesap kimliği (sorgu ve izolasyon bütünlüğü için) |
-| `model_version_id` | `uuid` | `NOT NULL` | FK | Tahmini üreten model sürümü |
 | `churn_probability` | `numeric(9, 6)` | `NOT NULL` | — | Kalibre edilmiş churn olasılığı (`0.000000` – `1.000000`) |
 | `rank_position` | `integer` | `NOT NULL` | — | Çalıştırma içi risk sıralaması (`1` = en yüksek olasılık) |
 | `input_features` | `jsonb` | `NOT NULL` | — | Modele verilen gerçek 6 özelliğin anlık görüntüsü |
@@ -342,8 +343,6 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
   - `fk_churn_predictions_tenant`: `(tenant_id) REFERENCES tenants(id) ON DELETE CASCADE`
   - `fk_churn_predictions_run`: `(tenant_id, prediction_run_id) REFERENCES prediction_runs(tenant_id, id) ON DELETE CASCADE`
   - `fk_churn_predictions_subscription`: `(tenant_id, subscription_id) REFERENCES subscriptions(tenant_id, id) ON DELETE RESTRICT`
-  - `fk_churn_predictions_account`: `(tenant_id, account_id) REFERENCES accounts(tenant_id, id) ON DELETE RESTRICT`
-  - `fk_churn_predictions_model_version`: `(model_version_id) REFERENCES model_versions(id) ON DELETE RESTRICT`
 - **Unique Constraints**:
   - `uq_churn_predictions_tenant_id`: `(tenant_id, id)` *(alt tablo bileşik FK izolasyonu için)*
   - `uq_churn_predictions_run_sub`: `(tenant_id, prediction_run_id, subscription_id)` *(bir çalıştırmada aynı abonelik en fazla bir kez skorlanır)*
@@ -362,11 +361,15 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 
 ### 5.9. `prediction_outcomes` (Entity: `PredictionOutcome`)
 
-**İş Amacı**: Üretilen bir `churn_predictions` kaydını gerçekleşen churn sonucu (`observed_churn`) ile karşılaştırmak amacıyla kullanılır. Gerçekleşen sonuç henüz bilinmiyorsa `prediction_outcomes` kaydı oluşturulmayabilir.
+**İş Amacı**: Üretilen bir `churn_predictions` kaydını gerçekleşen churn sonucu (`observed_churn`) ile karşılaştırmak amacıyla kullanılır. Gerçekleşen sonuç henüz bilinmiyorsa `prediction_outcomes` kaydı oluşturulmaz.
 
 > [!IMPORTANT]
 > - Gerçekleşen churn bilgisi (`observed_churn`) **hiçbir zaman model inference girdisine dahil edilmez**.
-> - **Tarihsel Veri Seti (`target_churn_365d`) Aktarımı**: `churn_modeling_dataset.csv` içindeki tarihsel kohort ayrı, tekrarlanabilir import işlemi ile aktarıldığında; ilgili çalıştırmanın `churn_predictions` kayıtları için `target_churn_365d` değeri `observed_churn` (`1 -> true`, `0 -> false`) olarak yazılır, `outcome_source = 'historical_dataset_365d'` atanır, `outcome_date` churn gerçekleşen abonelikler için `subscriptions.subscription_end_date` (veya gözlem penceresi sonu `2025-12-31`), churn olmayanlar için `NULL` (veya pencere kapanış tarihi) olarak kaydedilir ve `observed_at` import/doğrulama zamanını tutar.
+> - **Gözlem Penceresi ve Tarih Semantiği**:
+>   - `observed_churn = true` ise `outcome_date` **gerçek churn tarihi (`NOT NULL`)** olmalıdır.
+>   - `observed_churn = false` ise `outcome_date` **`NULL`** olmalıdır (churn olmayan kayıtlar için `outcome_date` alanına cutoff tarihi yazılmaz).
+>   - 365 günlük gözlem penceresi tamamlanmadan `observed_churn = false` kaydı **oluşturulmamalıdır**.
+> - **Tarihsel Veri Seti (`target_churn_365d`) Aktarımı**: `churn_modeling_dataset.csv` içindeki tarihsel kohort (`T0 = 2024-12-31`, `cutoff = 2025-12-31`) ayrı, tekrarlanabilir import işlemi ile aktarıldığında; ilgili çalıştırmanın `churn_predictions` kayıtları için `target_churn_365d` değeri `observed_churn` (`1 -> true`, `0 -> false`) olarak yazılır, `outcome_source = 'historical_dataset_365d'` atanır, `outcome_date` yalnızca `observed_churn = true` olan abonelikler için `subscriptions.subscription_end_date` (gerçek churn tarihi) olarak kaydedilir, `observed_churn = false` olanlarda `NULL` bırakılır ve `observed_at` import/doğrulama zamanını tutar.
 
 | Alan Adı | PostgreSQL Veri Tipi | Nullable | PK / FK | Açıklama |
 |---|---|---|---|---|
@@ -374,7 +377,7 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 | `tenant_id` | `uuid` | `NOT NULL` | FK | Kiracı kimliği |
 | `churn_prediction_id` | `uuid` | `NOT NULL` | FK | Değerlendirilen tahmin kaydı |
 | `observed_churn` | `boolean` | `NOT NULL` | — | Gözlemlenen gerçek churn sonucu (`true` / `false`) |
-| `outcome_date` | `date` | `NULL` | — | Gerçekleşen churn/kapanış iş tarihi (bilinmiyorsa veya churn olmadıysa `NULL` olabilir) |
+| `outcome_date` | `date` | `NULL` | — | Gerçek churn tarihi (`observed_churn = true` iken zorunlu; `false` iken `NULL`) |
 | `observed_at` | `timestamptz` | `NOT NULL` | — | Sonucun sisteme işlenme/gözlemlenme zamanı (UTC) |
 | `outcome_source` | `varchar(64)` | `NOT NULL` | — | Sonuç kaynağı (örn. `historical_dataset_365d`, `crm_sync`, `manual_review`) |
 | `created_at` | `timestamptz` | `NOT NULL` | — | Kayıt oluşturulma zamanı (UTC) |
@@ -387,6 +390,7 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
   - `uq_prediction_outcomes_tenant_prediction`: `(tenant_id, churn_prediction_id)` *(her tahmin kaydı için en fazla bir gerçekleşen sonuç kaydı bulunur)*
 - **Check Constraints**:
   - `ck_prediction_outcomes_source_nonempty`: `char_length(btrim(outcome_source)) > 0`
+  - `ck_prediction_outcomes_date_consistency`: `(observed_churn = true AND outcome_date IS NOT NULL) OR (observed_churn = false AND outcome_date IS NULL)`
 - **İndeksler**:
   - `uq_prediction_outcomes_tenant_prediction` (unique B-tree on `(tenant_id, churn_prediction_id)`)
   - `ix_prediction_outcomes_tenant_observed` (B-tree on `(tenant_id, observed_churn, outcome_date)`)
@@ -397,13 +401,16 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 
 **İş Amacı**: C# Application katmanındaki iş kuralları (örn. Top-K kapasite dilimi, plan/MRR önceliği) tarafından `churn_predictions` sonuçları üzerinden üretilen müşteri müdahale önerilerini saklar. İsteğe bağlı atanan kullanıcı (`assigned_to_user_id`), `tenant_members` bileşik FK'sı ile kiracıya bağlıdır.
 
+> [!NOTE]
+> **Normalizasyon ve Silme Politikası**:
+> - `account_id` ve `subscription_id` kolonları `intervention_recommendations` tablosunda **tutulmaz**; hedef abonelik ve hesap bilgisine `churn_prediction_id -> churn_predictions.subscription_id -> subscriptions.account_id` üzerinden ulaşılır. Böylece bir önerinin tahmin kaydından farklı bir abonelik veya hesaba işaret etmesi engellenir.
+> - `(tenant_id, assigned_to_user_id)` bileşik FK'sında `ON DELETE RESTRICT` kullanılır (PostgreSQL'de kolon listesi olmadan bileşik FK üzerinde `ON DELETE SET NULL`, `tenant_id` kolonunu da `NULL` yapmaya çalışacağından `NOT NULL` ihlali verir). Tenant üyeleri silinmek yerine `status = 'disabled'` olarak pasifleştirilir; atama kaldırılacaksa uygulama açıkça `assigned_to_user_id = NULL` günceller. `intervention_recommendations` kayıtları da silinmek yerine `status` üzerinden yönetilir.
+
 | Alan Adı | PostgreSQL Veri Tipi | Nullable | PK / FK | Açıklama |
 |---|---|---|---|---|
 | `id` | `uuid` | `NOT NULL` | PK | Öneri birincil anahtarı |
 | `tenant_id` | `uuid` | `NOT NULL` | FK | Kiracı kimliği |
 | `churn_prediction_id` | `uuid` | `NOT NULL` | FK | Öneriyi tetikleyen tahmin kaydı |
-| `subscription_id` | `uuid` | `NOT NULL` | FK | Hedef abonelik |
-| `account_id` | `uuid` | `NOT NULL` | FK | Hedef hesap |
 | `assigned_to_user_id` | `uuid` | `NULL` | FK | Önerinin atandığı tenant üyesi (`tenant_members` üzerinden; atanmadıysa `NULL`) |
 | `recommendation_type` | `text` | `NOT NULL` | — | Öneri tipi (örn. `csm_outreach`, `executive_review`, `plan_review`) |
 | `rule_code` | `text` | `NOT NULL` | — | C# Application kural kodu (örn. `TOP_10_PCT_HIGH_MRR`) |
@@ -418,9 +425,7 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 - **Foreign Keys**:
   - `fk_recommendations_tenant`: `(tenant_id) REFERENCES tenants(id) ON DELETE CASCADE`
   - `fk_recommendations_prediction`: `(tenant_id, churn_prediction_id) REFERENCES churn_predictions(tenant_id, id) ON DELETE CASCADE`
-  - `fk_recommendations_subscription`: `(tenant_id, subscription_id) REFERENCES subscriptions(tenant_id, id) ON DELETE RESTRICT`
-  - `fk_recommendations_account`: `(tenant_id, account_id) REFERENCES accounts(tenant_id, id) ON DELETE RESTRICT`
-  - `fk_recommendations_assignee`: `(tenant_id, assigned_to_user_id) REFERENCES tenant_members(tenant_id, user_id) ON DELETE SET NULL` *(nullable FK: `assigned_to_user_id IS NULL` iken `MATCH SIMPLE` ile izin verilir)*
+  - `fk_recommendations_assignee`: `(tenant_id, assigned_to_user_id) REFERENCES tenant_members(tenant_id, user_id) ON DELETE RESTRICT` *(nullable FK: `assigned_to_user_id IS NULL` iken `MATCH SIMPLE` ile izin verilir)*
 - **Unique Constraints**:
   - `uq_recommendations_tenant_id`: `(tenant_id, id)` *(alt tablo bileşik FK izolasyonu için)*
   - `uq_recommendations_pred_rule`: `(tenant_id, churn_prediction_id, rule_code)`
@@ -430,7 +435,6 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
   - `ck_recommendations_status`: `status IN ('pending', 'in_progress', 'completed', 'dismissed')`
 - **İndeksler**:
   - `ix_recommendations_tenant_status_priority` (B-tree on `(tenant_id, status, priority_rank ASC)`)
-  - `ix_recommendations_tenant_subscription` (B-tree on `(tenant_id, subscription_id, recommended_at DESC)`)
   - `ix_recommendations_tenant_assigned` (B-tree on `(tenant_id, assigned_to_user_id, status)`)
 
 ---
@@ -440,14 +444,19 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 **İş Amacı**: Müdahale önerileri veya doğrudan abonelikler üzerinde gerçekleştirilen aksiyonların ve sonuçların (**müdahale geçmişinin**) kronolojik olay günlüğünü tutar.
 
 > [!IMPORTANT]
-> **Append-Only Garanti Politikası**: `intervention_events` tablosunun append-only davranışı yalnızca dokümantasyon ile garanti edilmez; **C# Application katmanında mevcut event kayıtları için `UPDATE` ve `DELETE` işlemleri açıkça engellenecektir**. Gerekli görülürse sonraki fazda PostgreSQL rol yetkilendirmesi (`REVOKE UPDATE, DELETE`) veya `BEFORE UPDATE OR DELETE` trigger'ı ile veritabanı düzeyinde ek güvence sağlanacaktır.
+> **Append-Only Garanti Politikası, Silme Davranışı ve Hedef Bütünlüğü**:
+> - `intervention_events` tablosunun append-only davranışı yalnızca dokümantasyon ile garanti edilmez; **C# Application katmanında mevcut event kayıtları için `UPDATE` ve `DELETE` işlemleri açıkça engellenecektir**. Gerekli görülürse sonraki fazda PostgreSQL rol yetkilendirmesi (`REVOKE UPDATE, DELETE`) veya `BEFORE UPDATE OR DELETE` trigger'ı ile veritabanı düzeyinde ek güvence sağlanacaktır.
+> - `(tenant_id, recommendation_id)` ve `(tenant_id, subscription_id)` bileşik FK'larında `ON DELETE RESTRICT` kullanılır (hem PostgreSQL'de kolon listesi olmadan `ON DELETE SET NULL` işleminin `tenant_id` kolonunu `NULL` yapmaya çalışıp başarısız olması hem de öneri silinmesi nedeniyle append-only event geçmişinin değiştirilmemesi için). Öneriler silinmez, `status` üzerinden yönetilir.
+> - **İki Olay Türü ve Veri Bütünlüğü Gerekçesi (`ck_intervention_events_target_consistency`)**: Bir müdahale olayının aynı anda hem `recommendation_id` hem `subscription_id` taşıması, önerinin bağlı olduğu abonelik ile event üzerindeki aboneliğin birbirinden sapmasına (tutarsız referans anomalisine) yol açabilir. Bu nedenle iki ayrık olay türü `CHECK` kısıtı ile zorunlu tutulur:
+>   1. **Öneriye bağlı olay**: `recommendation_id IS NOT NULL` ve `subscription_id IS NULL`. İlgili aboneliğe `recommendation_id -> churn_prediction_id -> subscription_id` üzerinden ulaşılır.
+>   2. **Ad-hoc olay**: `recommendation_id IS NULL` ve `subscription_id IS NOT NULL`. Olay doğrudan ilgili aboneliğe bağlanır.
 
 | Alan Adı | PostgreSQL Veri Tipi | Nullable | PK / FK | Açıklama |
 |---|---|---|---|---|
 | `id` | `uuid` | `NOT NULL` | PK | Olay kaydı birincil anahtarı |
 | `tenant_id` | `uuid` | `NOT NULL` | FK | Kiracı kimliği |
-| `recommendation_id` | `uuid` | `NULL` | FK | İlişkili müdahale önerisi (öneri dışı/ad-hoc aksiyonda `NULL` olabilir) |
-| `subscription_id` | `uuid` | `NOT NULL` | FK | Müdahale yapılan abonelik |
+| `recommendation_id` | `uuid` | `NULL` | FK | İlişkili müdahale önerisi (ad-hoc olayda `NULL`; öneriye bağlı olayda `NOT NULL`) |
+| `subscription_id` | `uuid` | `NULL` | FK | Doğrudan hedeflenen abonelik (öneriye bağlı olayda `NULL`; ad-hoc olayda `NOT NULL`) |
 | `actor_user_id` | `uuid` | `NULL` | FK | Aksiyonu gerçekleştiren tenant üyesi (`tenant_members` üzerinden; sistem olayı ise `NULL`) |
 | `event_type` | `text` | `NOT NULL` | — | Olay tipi (`created`, `assigned`, `contacted`, `offer_sent`, `dismissed`, `completed`, `outcome_recorded`) |
 | `channel` | `text` | `NULL` | — | İletişim/müdahale kanalı (`email`, `call`, `meeting`, `in_app`, `system`) |
@@ -459,11 +468,12 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 - **Primary Key**: `pk_intervention_events (id)`
 - **Foreign Keys**:
   - `fk_intervention_events_tenant`: `(tenant_id) REFERENCES tenants(id) ON DELETE CASCADE`
-  - `fk_intervention_events_recommendation`: `(tenant_id, recommendation_id) REFERENCES intervention_recommendations(tenant_id, id) ON DELETE SET NULL`
+  - `fk_intervention_events_recommendation`: `(tenant_id, recommendation_id) REFERENCES intervention_recommendations(tenant_id, id) ON DELETE RESTRICT`
   - `fk_intervention_events_subscription`: `(tenant_id, subscription_id) REFERENCES subscriptions(tenant_id, id) ON DELETE RESTRICT`
   - `fk_intervention_events_actor`: `(tenant_id, actor_user_id) REFERENCES tenant_members(tenant_id, user_id) ON DELETE RESTRICT`
 - **Unique Constraints**: Yok (append-only olay tablosu)
 - **Check Constraints**:
+  - `ck_intervention_events_target_consistency`: `(recommendation_id IS NOT NULL AND subscription_id IS NULL) OR (recommendation_id IS NULL AND subscription_id IS NOT NULL)`
   - `ck_intervention_events_type`: `event_type IN ('created', 'assigned', 'contacted', 'offer_sent', 'dismissed', 'completed', 'outcome_recorded')`
   - `ck_intervention_events_channel`: `channel IS NULL OR channel IN ('email', 'call', 'meeting', 'in_app', 'system')`
 - **İndeksler**:

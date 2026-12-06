@@ -1,0 +1,181 @@
+erDiagram
+    tenants {
+        uuid id PK
+        text name
+        text slug UK
+        text status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    asp_net_users {
+        uuid id PK
+        varchar user_name
+        varchar normalized_user_name UK
+        varchar email
+        varchar normalized_email
+        boolean email_confirmed
+        text password_hash
+        text security_stamp
+        text concurrency_stamp
+        text phone_number
+        boolean phone_number_confirmed
+        boolean two_factor_enabled
+        timestamptz lockout_end
+        boolean lockout_enabled
+        integer access_failed_count
+        timestamptz created_at
+    }
+
+    tenant_members {
+        uuid tenant_id PK,FK
+        uuid user_id PK,FK
+        text role
+        text status
+        timestamptz joined_at
+        timestamptz updated_at
+    }
+
+    accounts {
+        uuid id PK
+        uuid tenant_id FK
+        text external_account_id
+        text account_name
+        text segment
+        text acquisition_channel
+        text region
+        date account_created_date
+        jsonb metadata
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    subscriptions {
+        uuid id PK
+        uuid tenant_id FK
+        uuid account_id FK
+        text external_subscription_id
+        text plan_name
+        text status
+        numeric mrr_amount
+        integer seats
+        date subscription_start_date
+        date subscription_end_date
+        jsonb metadata
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    model_versions {
+        uuid id PK
+        text model_version UK
+        text model_name
+        text configuration_key
+        text target_name
+        text calibration_method
+        text scenario
+        text artifact_location
+        text artifact_sha256
+        date observation_date
+        date dataset_cutoff_date
+        text validation_status
+        boolean is_active
+        jsonb feature_schema
+        jsonb model_parameters
+        timestamptz created_at
+    }
+
+    prediction_runs {
+        uuid id PK
+        uuid tenant_id FK
+        uuid model_version_id FK
+        uuid initiated_by_user_id FK
+        text run_type
+        date observation_date
+        text status
+        integer total_scored
+        jsonb run_config
+        text error_message
+        timestamptz started_at
+        timestamptz completed_at
+        timestamptz created_at
+    }
+
+    churn_predictions {
+        uuid id PK
+        uuid tenant_id FK
+        uuid prediction_run_id FK
+        uuid subscription_id FK
+        numeric churn_probability
+        integer rank_position
+        jsonb input_features
+        timestamptz scored_at
+        timestamptz created_at
+    }
+
+    prediction_outcomes {
+        uuid id PK
+        uuid tenant_id FK
+        uuid churn_prediction_id FK
+        boolean observed_churn
+        date outcome_date
+        timestamptz observed_at
+        varchar outcome_source
+        timestamptz created_at
+    }
+
+    intervention_recommendations {
+        uuid id PK
+        uuid tenant_id FK
+        uuid churn_prediction_id FK
+        uuid assigned_to_user_id FK
+        text recommendation_type
+        text rule_code
+        integer priority_rank
+        numeric top_k_cutoff_pct
+        text status
+        jsonb rule_context
+        timestamptz recommended_at
+        timestamptz updated_at
+    }
+
+    intervention_events {
+        uuid id PK
+        uuid tenant_id FK
+        uuid recommendation_id FK
+        uuid subscription_id FK
+        uuid actor_user_id FK
+        text event_type
+        text channel
+        text notes
+        jsonb event_payload
+        timestamptz occurred_at
+        timestamptz created_at
+    }
+
+    tenants ||--o{ tenant_members : "has_members"
+    asp_net_users ||--o{ tenant_members : "belongs_to_tenants"
+
+    tenants ||--o{ accounts : "owns_accounts"
+    accounts ||--o{ subscriptions : "has_subscriptions"
+    tenants ||--o{ subscriptions : "scopes_subscriptions"
+
+    model_versions ||--o{ prediction_runs : "used_by_runs"
+    tenants ||--o{ prediction_runs : "owns_runs"
+    tenant_members ||--o{ prediction_runs : "initiates_runs"
+
+    prediction_runs ||--o{ churn_predictions : "produces_predictions"
+    subscriptions ||--o{ churn_predictions : "scored_in"
+    tenants ||--o{ churn_predictions : "scopes_predictions"
+
+    churn_predictions ||--o| prediction_outcomes : "evaluated_by_outcome"
+    tenants ||--o{ prediction_outcomes : "scopes_outcomes"
+
+    churn_predictions ||--o{ intervention_recommendations : "triggers_recommendations"
+    tenant_members ||--o{ intervention_recommendations : "assigned_to_member"
+    tenants ||--o{ intervention_recommendations : "scopes_recommendations"
+
+    intervention_recommendations |o--o{ intervention_events : "tracks_events"
+    subscriptions |o--o{ intervention_events : "ad_hoc_history"
+    tenant_members |o--o{ intervention_events : "performed_by_member"
+    tenants ||--o{ intervention_events : "scopes_events"

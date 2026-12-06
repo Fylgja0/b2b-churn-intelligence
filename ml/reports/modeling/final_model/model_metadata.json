@@ -1,0 +1,67 @@
+{
+  "model_version": "1.0.0-prototype",
+  "model_name": "gradient_boosting",
+  "configuration_key": "balanced_gb_region_excluded",
+  "imbalance_method": "balanced_sample_weight",
+  "scenario": "region_excluded",
+  "target": "target_churn_365d",
+  "calibration_method": "sigmoid",
+  "model_parameters": {
+    "n_estimators": 100,
+    "learning_rate": 0.1,
+    "max_depth": 3,
+    "min_samples_leaf": 1,
+    "random_state": 42
+  },
+  "selected_features": [
+    "segment",
+    "acquisition_channel",
+    "account_age_days_at_t0",
+    "subscription_tenure_days_at_t0",
+    "subscription_start_month",
+    "plan_name"
+  ],
+  "categorical_features": [
+    "segment",
+    "acquisition_channel",
+    "plan_name"
+  ],
+  "numeric_features": [
+    "account_age_days_at_t0",
+    "subscription_tenure_days_at_t0",
+    "subscription_start_month"
+  ],
+  "feature_types": {
+    "segment": "categorical",
+    "acquisition_channel": "categorical",
+    "account_age_days_at_t0": "numeric",
+    "subscription_tenure_days_at_t0": "numeric",
+    "subscription_start_month": "numeric",
+    "plan_name": "categorical"
+  },
+  "manifest_version": "1.1.0",
+  "observation_date": "2024-12-31",
+  "dataset_cutoff_date": "2025-12-31",
+  "dataset_fingerprint": "06834bedfca4671bee5b1bcc02562cacdccc544117f99da945db77c41b8e9537",
+  "training_row_count": 1242,
+  "training_positive_count": 182,
+  "training_negative_count": 1060,
+  "training_positive_rate_pct": 14.65,
+  "cv_configuration": {
+    "strategy": "StratifiedKFold",
+    "n_splits": 5,
+    "shuffle": true,
+    "random_state": 42,
+    "ensemble": false,
+    "calibration_mechanism": "5-fold OOF via CalibratedClassifierCV(ensemble=False)"
+  },
+  "random_state": 42,
+  "runtime_versions": {
+    "python": "3.12.3",
+    "scikit_learn": "1.9.1",
+    "joblib": "1.6.0"
+  },
+  "artifact_relative_path": "ml/artifacts/models/final/target_churn_365d_balanced_gb_region_excluded_sigmoid.joblib",
+  "validation_status": "prototype_historical_demo_candidate",
+  "prototype_notice": "Historical prototype candidate trained on T0=2024-12-31, cutoff=2025-12-31 cohort. Not validated on an independent hold-out test set or current production customer data."
+}

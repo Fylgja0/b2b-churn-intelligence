@@ -48,7 +48,9 @@ ml/
 │   │   ├── class_imbalance_experiment.py # Sınıf dengesizliği (baseline, sample weight, SMOTENC) CV deneyi
 │   │   ├── probability_calibration_experiment.py # İç içe (nested) CV olasılık kalibrasyonu deneyi
 │   │   ├── threshold_optimization_experiment.py # İç içe (nested) CV karar eşiği ve Top-K optimizasyonu deneyi
-│   │   └── hyperparameter_optimization_experiment.py # İç içe (nested) CV Gradient Boosting hiperparametre optimizasyonu deneyi
+│   │   ├── hyperparameter_optimization_experiment.py # İç içe (nested) CV Gradient Boosting hiperparametre optimizasyonu deneyi
+│   │   ├── build_final_model.py        # Final prototip model artifact ve metadata üreticisi
+│   │   └── inference.py                # Giriş doğrulama, tekli ve batch predict_proba inference sözleşmesi
 │   └── evaluation/                     # Merkezi metrik, görselleştirme ve senaryo karşılaştırma
 │       ├── __init__.py
 │       ├── metrics.py                  # Önceliklendirilmiş ikili sınıflandırma metrikleri
@@ -83,6 +85,9 @@ ml/
 │       ├── feature_manifest.json
 │       ├── feature_ablation_experiment_report.md
 │       ├── temporal_feature_ablation_report.md
+│       ├── final_model/                # Final prototip model metadata ve model card çıktıları
+│       │   ├── model_metadata.json
+│       │   └── model_card.md
 │       └── experiments/                # Deney çıktıları ve senaryo karşılaştırma alanı
 │           ├── region_included/
 │           ├── region_excluded/
@@ -130,10 +135,11 @@ ml/
 │               ├── paired_comparisons.csv
 │               └── hyperparameter_comparison.png
 ├── artifacts/
-│   └── models/                         # Eğitilen .joblib modeller için çıktı alanı
+│   └── models/                         # Eğitilen .joblib modeller için yerel çıktı alanı (.gitignore ile Git dışında tutulur)
 │       ├── region_included/
-│       └── region_excluded/
-└── tests/                              # Pytest test paketi (140 adet pozitif ve negatif test)
+│       ├── region_excluded/
+│       └── final/                      # Final prototip .joblib artifact'ı (yerel, Git dışında)
+└── tests/                              # Pytest test paketi (145 adet pozitif ve negatif test)
     ├── test_preprocess.py              # Ham veri varlığı, temizlik, tekilleştirme ve tip testleri (5 test)
     ├── test_validation.py              # 39 doğrulama kontrolü, dinamik kardinalite ve 18 negatif test (28 test)
     ├── test_build_dataset.py           # 2 aşamalı birleştirme ve tane seviyesi testleri (4 test)
@@ -146,6 +152,7 @@ ml/
     ├── test_probability_calibration_experiment.py # Nested kalibrasyon, wrapper, leakage koruması ve OOF testleri (7 test)
     ├── test_threshold_optimization_experiment.py # Nested F1 eşiği, Top-K politikası, leakage ve OOF testleri (15 test)
     ├── test_hyperparameter_optimization_experiment.py # Nested GridSearchCV, 17 aday, leakage ve OOF testleri (8 test)
+    ├── test_build_final_model.py       # Final model artifact, metadata ve inference sözleşmesi testleri (5 test)
     └── test_evaluation.py              # Metrik doğruluğu, sınıf dağılımı, grafik ve karşılaştırma testleri (13 test)
 ```
 
@@ -226,7 +233,7 @@ python -m ml.src.features.build_features
 *Çıktılar*: `ml/data/processed/modeling/churn_modeling_dataset.csv`, `ml/reports/modeling/modeling_dataset_report.md`, `ml/reports/modeling/modeling_dataset_summary.json`, `ml/reports/modeling/feature_manifest.json`
 
 ### Adım 6: Otomatik Testlerin Çalıştırılması (Testing)
-Veri işleme, bütünlük ve birleştirme kurallarının yanı sıra EDA varsayım kontrolleri, zaman noktası tabanlı özellik mühendisliği, vize dashboard tutarlılığı ve ML modelleme / değerlendirme altyapısını `pytest` ile test eder. Test paketi pozitif ve negatif kontroller, dinamik kardinalite testleri, Cochran varsayım denetimleri, kohort sınır koşulları, leakage izolasyon testleri, senaryo konfigürasyonu, CV/OOF determinizmi ve metrik doğrulamasını içerir (**Toplam 140 test**).
+Veri işleme, bütünlük ve birleştirme kurallarının yanı sıra EDA varsayım kontrolleri, zaman noktası tabanlı özellik mühendisliği, vize dashboard tutarlılığı ve ML modelleme / değerlendirme altyapısını `pytest` ile test eder. Test paketi pozitif ve negatif kontroller, dinamik kardinalite testleri, Cochran varsayım denetimleri, kohort sınır koşulları, leakage izolasyon testleri, senaryo konfigürasyonu, CV/OOF determinizmi ve metrik doğrulamasını içerir (**Toplam 145 test**).
 
 ```bash
 pytest ml/tests -v
@@ -348,6 +355,34 @@ python -m ml.src.models.threshold_optimization_experiment
 # Nested hyperparameter optimization deneyini çalıştırma
 python -m ml.src.models.hyperparameter_optimization_experiment
 ```
+
+### 6.7. Final Prototip Model Artifact ve Inference Sözleşmesi (`build_final_model.py`, `inference.py`)
+MVP prototip aşaması için seçilen model adayı (`target_churn_365d` hedefi) aşağıdaki yapılandırma ile paketlenmiştir:
+- **Model Konfigürasyonu**: `balanced_gb_region_excluded` (`GradientBoostingClassifier`: `n_estimators=100`, `learning_rate=0.1`, `max_depth=3`, `min_samples_leaf=1`, `random_state=42`)
+- **Dengesizlik Yönetimi**: `BalancedSampleWeightClassifier` (her eğitim katmanında fold-local balanced sample weighting)
+- **Kalibrasyon**: `Sigmoid` (Platt scaling), 5-fold `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` OOF tahminleri üzerinden `CalibratedClassifierCV(ensemble=False)` ile eğitilir ve ardından temel estimator tüm uygun veri üzerinde fit edilir.
+- **Model Version**: `1.0.0-prototype`
+- **Giriş Özellikleri (6 özellik, kesin sıra)**: `segment`, `acquisition_channel`, `account_age_days_at_t0`, `subscription_tenure_days_at_t0`, `subscription_start_month`, `plan_name`. (`subscription_id`, `account_id`, `region`, `region_missing_flag` ve hedef sütunları model girdisinde yer almaz.)
+
+Artifact, metadata (`ml/reports/modeling/final_model/model_metadata.json`) ve model card (`ml/reports/modeling/final_model/model_card.md`) oluşturma komutu:
+
+```bash
+python -m ml.src.models.build_final_model
+```
+
+> [!NOTE]
+> Üretilen `.joblib` binary dosyası (`ml/artifacts/models/final/target_churn_365d_balanced_gb_region_excluded_sigmoid.joblib`) `.gitignore` kuralları gereği Git dışında tutulur; yalnızca takip edilebilir `model_metadata.json` ve `model_card.md` dosyaları repoda saklanır.
+
+- **Inference Helper (`ml/src/models/inference.py` — `FinalChurnPredictor`)**:
+  - Kayıtlı `.joblib` artifact'ını ve `model_version` bilgisini yükler (`from_artifact`).
+  - Giriş sütunlarını doğrular (`subscription_id`, `account_id` ve hedef sütunlarını reddeder; eksik veya beklenmeyen sütunlarda hata verir) ve 6 özelliği beklenen sıraya hizalar.
+  - Hem **tekli (`predict_single`)** hem de **batch (`predict_batch` / `predict_proba`)** tahmin desteği sunar; üretilen olasılıkların finite ve `[0.0, 1.0]` aralığında olduğunu denetleyerek ham kalibre olasılık ile `model_version` bilgisini döndürür (Top-K iş kuralı uygulanmaz).
+
+#### Modelin Sınırlılıkları (Tarihsel Prototip Uyarısı)
+> [!WARNING]
+> - **Tarihsel Kohort**: `T0 = 2024-12-31`, veri cutoff tarihi `2025-12-31`.
+> - **Eğitim Verisi**: `1.242` eğitim gözlemi, `182` pozitif churn örneği.
+> - **Doğrulama Sınırı**: Bağımsız bir hold-out test seti bulunmamaktadır; model güncel gerçek müşteri verisinde doğrulanmış bir production modeli değildir ve yalnızca tarihsel prototip / demo adayı olarak değerlendirilmelidir.
 
 ---
 

@@ -1,3 +1,4 @@
+using ChurnIntelligence.Api.Authorization;
 using ChurnIntelligence.Api.Tenancy;
 using ChurnIntelligence.Application.Abstractions.Tenancy;
 using Microsoft.AspNetCore.Authorization;
@@ -6,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace ChurnIntelligence.Api.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Policy = TenantPolicies.TenantRead)]
 [RequireTenant]
 [Route("api/tenancy")]
 public sealed class TenancyController(ITenantContext tenantContext) : ControllerBase

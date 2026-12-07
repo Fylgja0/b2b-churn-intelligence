@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ChurnIntelligence.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ChurnIntelligence.Domain\ChurnIntelligence.Domain.csproj" />
     <ProjectReference Include="..\ChurnIntelligence.Application\ChurnIntelligence.Application.csproj" />
   </ItemGroup>

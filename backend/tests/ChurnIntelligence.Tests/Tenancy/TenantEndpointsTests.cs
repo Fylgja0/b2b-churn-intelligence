@@ -122,70 +122,42 @@ public sealed class TenantEndpointsTests
             .Content.ReadFromJsonAsync<CreateTenantResponse>();
         Assert.NotNull(activeTenant);
 
-        // Seed additional edge-case tenants/memberships: disabled membership, suspended tenant, other user's tenant.
+        // Seed additional edge-case tenants/memberships using provisioning and tenant-scoped write isolation.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var provisioning = scope.ServiceProvider.GetRequiredService<ChurnIntelligence.Application.Abstractions.Tenancy.ITenantProvisioningService>();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tenantContext = scope.ServiceProvider.GetRequiredService<ChurnIntelligence.Infrastructure.Tenancy.TenantContext>();
+            var now = DateTimeOffset.UtcNow;
+
+            var disabledMembershipTenant = await provisioning.CreateTenantAsync(
+                new(user2.User.Id, "Disabled Membership Tenant", "disabled-membership-tenant"));
+            var suspendedTenant = await provisioning.CreateTenantAsync(
+                new(user1.User.Id, "Suspended Tenant", "suspended-tenant"));
+            await provisioning.CreateTenantAsync(
+                new(user2.User.Id, "Other User Tenant", "other-user-tenant"));
+
+            // Add disabled membership for user1 inside disabledMembershipTenant's scope.
+            tenantContext.SetTenant(disabledMembershipTenant.Tenant!.TenantId, ChurnIntelligence.Domain.Tenancy.TenantRoles.Owner);
+            db.TenantMembers.Add(new TenantMember
+            {
+                TenantId = disabledMembershipTenant.Tenant.TenantId,
+                UserId = user1.User.Id,
+                Role = "analyst",
+                Status = "disabled",
+                JoinedAt = now,
+                UpdatedAt = now
+            });
+            await db.SaveChangesAsync();
+        }
+
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var now = DateTimeOffset.UtcNow;
-
-            var disabledMembershipTenant = new Tenant
-            {
-                Id = Guid.CreateVersion7(),
-                Name = "Disabled Membership Tenant",
-                Slug = "disabled-membership-tenant",
-                Status = "active",
-                CreatedAt = now,
-                UpdatedAt = now
-            };
-            var suspendedTenant = new Tenant
-            {
-                Id = Guid.CreateVersion7(),
-                Name = "Suspended Tenant",
-                Slug = "suspended-tenant",
-                Status = "suspended",
-                CreatedAt = now,
-                UpdatedAt = now
-            };
-            var otherUserTenant = new Tenant
-            {
-                Id = Guid.CreateVersion7(),
-                Name = "Other User Tenant",
-                Slug = "other-user-tenant",
-                Status = "active",
-                CreatedAt = now,
-                UpdatedAt = now
-            };
-
-            db.Tenants.AddRange(disabledMembershipTenant, suspendedTenant, otherUserTenant);
-            db.TenantMembers.AddRange(
-                new TenantMember
-                {
-                    TenantId = disabledMembershipTenant.Id,
-                    UserId = user1.User.Id,
-                    Role = "analyst",
-                    Status = "disabled",
-                    JoinedAt = now,
-                    UpdatedAt = now
-                },
-                new TenantMember
-                {
-                    TenantId = suspendedTenant.Id,
-                    UserId = user1.User.Id,
-                    Role = "owner",
-                    Status = "active",
-                    JoinedAt = now,
-                    UpdatedAt = now
-                },
-                new TenantMember
-                {
-                    TenantId = otherUserTenant.Id,
-                    UserId = user2.User.Id,
-                    Role = "owner",
-                    Status = "active",
-                    JoinedAt = now,
-                    UpdatedAt = now
-                });
-
+            var tenantContext = scope.ServiceProvider.GetRequiredService<ChurnIntelligence.Infrastructure.Tenancy.TenantContext>();
+            var suspended = await db.Tenants.IgnoreQueryFilters().SingleAsync(t => t.Slug == "suspended-tenant");
+            tenantContext.SetTenant(suspended.Id, ChurnIntelligence.Domain.Tenancy.TenantRoles.Owner);
+            suspended.Status = "suspended";
             await db.SaveChangesAsync();
         }
 
@@ -260,51 +232,39 @@ public sealed class TenantEndpointsTests
         Guid suspendedTenantId;
         using (var scope = factory.Services.CreateScope())
         {
+            var provisioning = scope.ServiceProvider.GetRequiredService<ChurnIntelligence.Application.Abstractions.Tenancy.ITenantProvisioningService>();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tenantContext = scope.ServiceProvider.GetRequiredService<ChurnIntelligence.Infrastructure.Tenancy.TenantContext>();
             var now = DateTimeOffset.UtcNow;
 
-            var disabledTenant = new Tenant
-            {
-                Id = Guid.CreateVersion7(),
-                Name = "Disabled Membership",
-                Slug = "disabled-membership",
-                Status = "active",
-                CreatedAt = now,
-                UpdatedAt = now
-            };
-            var suspendedTenant = new Tenant
-            {
-                Id = Guid.CreateVersion7(),
-                Name = "Suspended",
-                Slug = "suspended",
-                Status = "suspended",
-                CreatedAt = now,
-                UpdatedAt = now
-            };
-            disabledTenantId = disabledTenant.Id;
-            suspendedTenantId = suspendedTenant.Id;
+            var disabledTenant = await provisioning.CreateTenantAsync(
+                new(user2.User.Id, "Disabled Membership", "disabled-membership"));
+            var suspendedTenant = await provisioning.CreateTenantAsync(
+                new(user1.User.Id, "Suspended", "suspended"));
 
-            db.Tenants.AddRange(disabledTenant, suspendedTenant);
-            db.TenantMembers.AddRange(
-                new TenantMember
-                {
-                    TenantId = disabledTenant.Id,
-                    UserId = user1.User.Id,
-                    Role = "viewer",
-                    Status = "disabled",
-                    JoinedAt = now,
-                    UpdatedAt = now
-                },
-                new TenantMember
-                {
-                    TenantId = suspendedTenant.Id,
-                    UserId = user1.User.Id,
-                    Role = "owner",
-                    Status = "active",
-                    JoinedAt = now,
-                    UpdatedAt = now
-                });
+            disabledTenantId = disabledTenant.Tenant!.TenantId;
+            suspendedTenantId = suspendedTenant.Tenant!.TenantId;
 
+            tenantContext.SetTenant(disabledTenantId, ChurnIntelligence.Domain.Tenancy.TenantRoles.Owner);
+            db.TenantMembers.Add(new TenantMember
+            {
+                TenantId = disabledTenantId,
+                UserId = user1.User.Id,
+                Role = "viewer",
+                Status = "disabled",
+                JoinedAt = now,
+                UpdatedAt = now
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tenantContext = scope.ServiceProvider.GetRequiredService<ChurnIntelligence.Infrastructure.Tenancy.TenantContext>();
+            var suspended = await db.Tenants.IgnoreQueryFilters().SingleAsync(t => t.Id == suspendedTenantId);
+            tenantContext.SetTenant(suspendedTenantId, ChurnIntelligence.Domain.Tenancy.TenantRoles.Owner);
+            suspended.Status = "suspended";
             await db.SaveChangesAsync();
         }
 

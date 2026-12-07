@@ -1,6 +1,6 @@
 namespace ChurnIntelligence.Domain.Entities;
 
-public sealed class ChurnPrediction
+public sealed class ChurnPrediction : ITenantScopedEntity
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid TenantId { get; set; }

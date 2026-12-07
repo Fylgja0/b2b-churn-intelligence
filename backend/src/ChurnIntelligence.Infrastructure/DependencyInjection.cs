@@ -41,6 +41,8 @@ public static class DependencyInjection
 
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
+        services.AddScoped<ITenantContextSetter>(sp => sp.GetRequiredService<TenantContext>());
+        services.AddScoped<ITenantProvisioningService, TenantProvisioningService>();
 
         services.AddDbContext<AppDbContext>(options =>
             options

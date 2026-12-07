@@ -1,7 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using ChurnIntelligence.Application.Abstractions.Tenancy;
 using ChurnIntelligence.Infrastructure.Persistence;
-using ChurnIntelligence.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +14,7 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next)
     public async Task InvokeAsync(
         HttpContext context,
         AppDbContext dbContext,
-        TenantContext tenantContext)
+        ITenantContextSetter tenantContextSetter)
     {
         var endpoint = context.GetEndpoint();
         if (endpoint?.Metadata.GetMetadata<RequireTenantAttribute>() is null)
@@ -98,7 +98,7 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next)
             return;
         }
 
-        tenantContext.SetTenant(membership.TenantId, membership.Role);
+        tenantContextSetter.SetTenant(membership.TenantId, membership.Role);
 
         await next(context);
     }

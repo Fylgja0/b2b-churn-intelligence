@@ -23,6 +23,8 @@ public sealed class AppUserConfiguration : IEntityTypeConfiguration<AppUser>
             .HasDatabaseName("ix_asp_net_users_normalized_user_name");
 
         builder.HasIndex(u => u.NormalizedEmail)
+            .IsUnique()
+            .HasFilter("normalized_email IS NOT NULL")
             .HasDatabaseName("ix_asp_net_users_normalized_email");
     }
 }

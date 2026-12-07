@@ -1,8 +1,12 @@
+using ChurnIntelligence.Application.Abstractions.Accounts;
 using ChurnIntelligence.Application.Abstractions.Authentication;
+using ChurnIntelligence.Application.Abstractions.Subscriptions;
 using ChurnIntelligence.Application.Abstractions.Tenancy;
+using ChurnIntelligence.Infrastructure.Accounts;
 using ChurnIntelligence.Infrastructure.Authentication;
 using ChurnIntelligence.Infrastructure.Identity;
 using ChurnIntelligence.Infrastructure.Persistence;
+using ChurnIntelligence.Infrastructure.Subscriptions;
 using ChurnIntelligence.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -43,6 +47,8 @@ public static class DependencyInjection
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<ITenantContextSetter>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<ITenantProvisioningService, TenantProvisioningService>();
+        services.AddScoped<IAccountService, AccountService>();
+        services.AddScoped<ISubscriptionService, SubscriptionService>();
 
         services.AddDbContext<AppDbContext>(options =>
             options

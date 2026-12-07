@@ -10,12 +10,21 @@ internal static class PersistenceHelpers
         DbUpdateException exception,
         string sqlState,
         params string[] constraintNames)
+        => IsPostgresConstraintViolation(exception, [sqlState], constraintNames);
+
+    public static bool IsPostgresConstraintViolation(
+        DbUpdateException exception,
+        IReadOnlyCollection<string> sqlStates,
+        params string[] constraintNames)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)
         {
             if (current is PostgresException pgException)
             {
-                if (!string.Equals(pgException.SqlState, sqlState, StringComparison.Ordinal))
+                var matchesSqlState = sqlStates.Any(sqlState =>
+                    string.Equals(pgException.SqlState, sqlState, StringComparison.Ordinal));
+
+                if (!matchesSqlState)
                 {
                     return false;
                 }

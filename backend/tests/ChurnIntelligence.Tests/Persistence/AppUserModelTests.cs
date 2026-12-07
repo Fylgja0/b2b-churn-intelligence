@@ -36,5 +36,6 @@ public sealed class AppUserModelTests
     private sealed class NullTenantContext : ITenantContext
     {
         public Guid? TenantId => null;
+        public string? Role => null;
     }
 }

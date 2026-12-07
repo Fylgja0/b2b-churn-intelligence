@@ -1,4 +1,6 @@
+using ChurnIntelligence.Api.Authorization;
 using ChurnIntelligence.Api.Tenancy;
+using ChurnIntelligence.Domain.Tenancy;
 using ChurnIntelligence.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -13,7 +15,31 @@ builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer();
 
+builder.Services.AddScoped<IAuthorizationHandler, TenantRoleAuthorizationHandler>();
+
 builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(TenantPolicies.TenantRead, policy => policy
+        .RequireAuthenticatedUser()
+        .AddRequirements(new TenantRoleRequirement(
+            TenantRoles.Owner,
+            TenantRoles.Admin,
+            TenantRoles.Analyst,
+            TenantRoles.Viewer)))
+    .AddPolicy(TenantPolicies.TenantWrite, policy => policy
+        .RequireAuthenticatedUser()
+        .AddRequirements(new TenantRoleRequirement(
+            TenantRoles.Owner,
+            TenantRoles.Admin,
+            TenantRoles.Analyst)))
+    .AddPolicy(TenantPolicies.TenantManageMembers, policy => policy
+        .RequireAuthenticatedUser()
+        .AddRequirements(new TenantRoleRequirement(
+            TenantRoles.Owner,
+            TenantRoles.Admin)))
+    .AddPolicy(TenantPolicies.TenantOwner, policy => policy
+        .RequireAuthenticatedUser()
+        .AddRequirements(new TenantRoleRequirement(
+            TenantRoles.Owner)))
     .SetFallbackPolicy(new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
         .Build());

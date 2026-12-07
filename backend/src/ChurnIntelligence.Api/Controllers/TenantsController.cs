@@ -2,12 +2,11 @@ using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
-using ChurnIntelligence.Domain.Entities;
+using ChurnIntelligence.Application.Abstractions.Tenancy;
 using ChurnIntelligence.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace ChurnIntelligence.Api.Controllers;
 
@@ -16,7 +15,7 @@ namespace ChurnIntelligence.Api.Controllers;
 [Route("api/tenants")]
 public sealed partial class TenantsController(
     AppDbContext dbContext,
-    TimeProvider timeProvider) : ControllerBase
+    ITenantProvisioningService tenantProvisioningService) : ControllerBase
 {
     private const int MinSlugLength = 2;
     private const int MaxSlugLength = 64;
@@ -55,50 +54,11 @@ public sealed partial class TenantsController(
             return ValidationProblem(ModelState);
         }
 
-        // TenantContext is unset during provisioning, so query filters are bypassed and slug uniqueness is checked globally.
-        var slugExists = await dbContext.Tenants
-            .IgnoreQueryFilters()
-            .AnyAsync(t => t.Slug == normalizedSlug, cancellationToken);
+        var result = await tenantProvisioningService.CreateTenantAsync(
+            new CreateTenantCommand(userId, name, normalizedSlug),
+            cancellationToken);
 
-        if (slugExists)
-        {
-            return Conflict(new ProblemDetails
-            {
-                Status = StatusCodes.Status409Conflict,
-                Title = "Tenant creation failed.",
-                Detail = "A tenant with this slug already exists."
-            });
-        }
-
-        var now = timeProvider.GetUtcNow();
-        var tenant = new Tenant
-        {
-            Id = Guid.CreateVersion7(),
-            Name = name,
-            Slug = normalizedSlug,
-            Status = "active",
-            CreatedAt = now,
-            UpdatedAt = now
-        };
-
-        var ownerMembership = new TenantMember
-        {
-            TenantId = tenant.Id,
-            UserId = userId,
-            Role = "owner",
-            Status = "active",
-            JoinedAt = now,
-            UpdatedAt = now
-        };
-
-        dbContext.Tenants.Add(tenant);
-        dbContext.TenantMembers.Add(ownerMembership);
-
-        try
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException ex) when (IsDuplicateSlugUniqueViolation(ex))
+        if (result.IsDuplicateSlug || result.Tenant is null)
         {
             return Conflict(new ProblemDetails
             {
@@ -109,11 +69,11 @@ public sealed partial class TenantsController(
         }
 
         var response = new CreateTenantResponse(
-            tenant.Id,
-            tenant.Name,
-            tenant.Slug,
-            ownerMembership.Role,
-            tenant.CreatedAt);
+            result.Tenant.TenantId,
+            result.Tenant.Name,
+            result.Tenant.Slug,
+            result.Tenant.Role,
+            result.Tenant.CreatedAt);
 
         return StatusCode(StatusCodes.Status201Created, response);
     }
@@ -156,26 +116,6 @@ public sealed partial class TenantsController(
     {
         var subjectClaim = User.FindFirstValue(JwtRegisteredClaimNames.Sub);
         return Guid.TryParse(subjectClaim, out userId) && userId != Guid.Empty;
-    }
-
-    private static bool IsDuplicateSlugUniqueViolation(DbUpdateException exception)
-    {
-        for (Exception? current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is PostgresException pgException)
-            {
-                return string.Equals(
-                           pgException.SqlState,
-                           PostgresErrorCodes.UniqueViolation,
-                           StringComparison.Ordinal) &&
-                       string.Equals(
-                           pgException.ConstraintName,
-                           "uq_tenants_slug",
-                           StringComparison.OrdinalIgnoreCase);
-            }
-        }
-
-        return false;
     }
 
     [GeneratedRegex("^[a-z0-9]+(?:-[a-z0-9]+)*$", RegexOptions.CultureInvariant)]

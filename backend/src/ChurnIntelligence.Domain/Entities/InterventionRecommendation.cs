@@ -1,6 +1,6 @@
 namespace ChurnIntelligence.Domain.Entities;
 
-public sealed class InterventionRecommendation
+public sealed class InterventionRecommendation : ITenantScopedEntity
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid TenantId { get; set; }

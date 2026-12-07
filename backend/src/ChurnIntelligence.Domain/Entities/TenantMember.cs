@@ -1,6 +1,6 @@
 namespace ChurnIntelligence.Domain.Entities;
 
-public sealed class TenantMember
+public sealed class TenantMember : ITenantScopedEntity
 {
     public Guid TenantId { get; set; }
     public Guid UserId { get; set; }

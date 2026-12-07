@@ -1,4 +1,5 @@
 using ChurnIntelligence.Domain.Entities;
+using ChurnIntelligence.Domain.Tenancy;
 using ChurnIntelligence.Infrastructure.Persistence;
 using ChurnIntelligence.Infrastructure.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -16,53 +17,56 @@ public sealed class TenantQueryFilterTests
             .UseInMemoryDatabase(dbName)
             .Options;
 
-        var tenantA = new Tenant
-        {
-            Id = Guid.CreateVersion7(),
-            Name = "Tenant A",
-            Slug = "tenant-a",
-            Status = "active",
-            CreatedAt = DateTimeOffset.UtcNow,
-            UpdatedAt = DateTimeOffset.UtcNow
-        };
-        var tenantB = new Tenant
-        {
-            Id = Guid.CreateVersion7(),
-            Name = "Tenant B",
-            Slug = "tenant-b",
-            Status = "active",
-            CreatedAt = DateTimeOffset.UtcNow,
-            UpdatedAt = DateTimeOffset.UtcNow
-        };
-
-        var accountA = new Account
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenantA.Id,
-            ExternalAccountId = "A001",
-            Segment = "SMB",
-            AcquisitionChannel = "organic",
-            AccountCreatedDate = new DateOnly(2024, 1, 1),
-            CreatedAt = DateTimeOffset.UtcNow,
-            UpdatedAt = DateTimeOffset.UtcNow
-        };
-        var accountB = new Account
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenantB.Id,
-            ExternalAccountId = "B001",
-            Segment = "Enterprise",
-            AcquisitionChannel = "paid",
-            AccountCreatedDate = new DateOnly(2024, 1, 1),
-            CreatedAt = DateTimeOffset.UtcNow,
-            UpdatedAt = DateTimeOffset.UtcNow
-        };
+        var ownerId = Guid.CreateVersion7();
+        Guid tenantAId;
+        Guid tenantBId;
+        Guid accountAId;
 
         await using (var seedContext = new AppDbContext(options, new TenantContext()))
         {
-            seedContext.Tenants.AddRange(tenantA, tenantB);
-            seedContext.Accounts.AddRange(accountA, accountB);
-            await seedContext.SaveChangesAsync();
+            var provisioning = new TenantProvisioningService(seedContext, TimeProvider.System);
+            var resA = await provisioning.CreateTenantAsync(new(ownerId, "Tenant A", "tenant-a"));
+            var resB = await provisioning.CreateTenantAsync(new(ownerId, "Tenant B", "tenant-b"));
+            tenantAId = resA.Tenant!.TenantId;
+            tenantBId = resB.Tenant!.TenantId;
+        }
+
+        var ctxA = new TenantContext();
+        ctxA.SetTenant(tenantAId, TenantRoles.Owner);
+        await using (var dbA = new AppDbContext(options, ctxA))
+        {
+            var accountA = new Account
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantAId,
+                ExternalAccountId = "A001",
+                Segment = "SMB",
+                AcquisitionChannel = "organic",
+                AccountCreatedDate = new DateOnly(2024, 1, 1),
+                CreatedAt = DateTimeOffset.UtcNow,
+                UpdatedAt = DateTimeOffset.UtcNow
+            };
+            accountAId = accountA.Id;
+            dbA.Accounts.Add(accountA);
+            await dbA.SaveChangesAsync();
+        }
+
+        var ctxB = new TenantContext();
+        ctxB.SetTenant(tenantBId, TenantRoles.Owner);
+        await using (var dbB = new AppDbContext(options, ctxB))
+        {
+            dbB.Accounts.Add(new Account
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantBId,
+                ExternalAccountId = "B001",
+                Segment = "Enterprise",
+                AcquisitionChannel = "paid",
+                AccountCreatedDate = new DateOnly(2024, 1, 1),
+                CreatedAt = DateTimeOffset.UtcNow,
+                UpdatedAt = DateTimeOffset.UtcNow
+            });
+            await dbB.SaveChangesAsync();
         }
 
         // Unset TenantContext must return 0 tenant-scoped rows.
@@ -74,7 +78,7 @@ public sealed class TenantQueryFilterTests
 
         // Verified TenantContext for Tenant A must return only Tenant A data.
         var tenantAContext = new TenantContext();
-        tenantAContext.SetTenant(tenantA.Id, "owner");
+        tenantAContext.SetTenant(tenantAId, TenantRoles.Owner);
 
         await using (var scopedContext = new AppDbContext(options, tenantAContext))
         {
@@ -82,10 +86,10 @@ public sealed class TenantQueryFilterTests
             var accounts = await scopedContext.Accounts.ToListAsync();
 
             Assert.Single(tenants);
-            Assert.Equal(tenantA.Id, tenants[0].Id);
+            Assert.Equal(tenantAId, tenants[0].Id);
 
             Assert.Single(accounts);
-            Assert.Equal(accountA.Id, accounts[0].Id);
+            Assert.Equal(accountAId, accounts[0].Id);
         }
     }
 }

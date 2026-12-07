@@ -2,12 +2,14 @@ using ChurnIntelligence.Application.Abstractions.Tenancy;
 
 namespace ChurnIntelligence.Infrastructure.Tenancy;
 
-public sealed class TenantContext : ITenantContext
+public sealed class TenantContext : ITenantContext, ITenantContextSetter
 {
     public Guid? TenantId { get; private set; }
     public string? Role { get; private set; }
 
-    public void SetTenant(Guid tenantId, string role)
+    void ITenantContextSetter.SetTenant(Guid tenantId, string role) => SetTenant(tenantId, role);
+
+    internal void SetTenant(Guid tenantId, string role)
     {
         if (tenantId == Guid.Empty)
         {

@@ -1,0 +1,6 @@
+@ChurnIntelligence.Api_HostAddress = http://localhost:5277
+
+GET {{ChurnIntelligence.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

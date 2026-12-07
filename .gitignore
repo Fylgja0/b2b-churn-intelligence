@@ -78,3 +78,13 @@ ml/artifacts/models/**/*.pickle
 !ml/requirements.txt
 !ml/README.md
 !LICENSE*
+
+# .NET build outputs
+[Bb]in/
+[Oo]bj/
+.vs/
+**/TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates

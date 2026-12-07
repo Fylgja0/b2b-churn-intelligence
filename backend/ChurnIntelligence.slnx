@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ChurnIntelligence.Api/ChurnIntelligence.Api.csproj" />
+    <Project Path="src/ChurnIntelligence.Application/ChurnIntelligence.Application.csproj" />
+    <Project Path="src/ChurnIntelligence.Domain/ChurnIntelligence.Domain.csproj" />
+    <Project Path="src/ChurnIntelligence.Infrastructure/ChurnIntelligence.Infrastructure.csproj" />
+  </Folder>
+</Solution>

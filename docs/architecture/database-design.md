@@ -19,7 +19,8 @@ Bu doküman, **B2B Churn Intelligence** platformunun ilk aşamadaki **tarihsel c
 ## 2. Temel Tasarım Kuralları
 
 1. **İsimlendirme Standardı (`snake_case`)**:
-   - ASP.NET Core Identity tabloları ve kolonları dahil **tüm veritabanı nesnelerinde** (tablolar, kolonlar, indeksler, kısıtlar) tutarlı **`snake_case`** isimlendirme standardı uygulanır.
+   - ASP.NET Core Identity tabloları/kolonları ve EF Core migration geçmişi tablosu (`ef_migrations_history`) dahil **tüm veritabanı nesnelerinde** (tablolar, kolonlar, indeksler, kısıtlar) tutarlı **`snake_case`** isimlendirme standardı uygulanır.
+   - `ef_migrations_history`, EF Core tarafından yönetilen teknik bir tablodur (`migration_id`, `product_version`); 10 domain + 7 Identity tablosundan oluşan **17 uygulama tablosu** sayımına ve domain ERD diyagramına dahil değildir.
 2. **Primary Key Stratejisi (`uuid` / `Guid`)**:
    - `tenant_members` hariç tüm tablolarda tekil **`uuid`** primary key kullanılır (`.NET 10` `Guid.CreateVersion7()` veya PostgreSQL `gen_random_uuid()` uyumlu).
    - ASP.NET Core Identity kullanıcı anahtarı **`Guid`** tipindedir (`IdentityUser<Guid>`, PostgreSQL `uuid`).
@@ -54,7 +55,7 @@ Bu doküman, **B2B Churn Intelligence** platformunun ilk aşamadaki **tarihsel c
 3. **Kullanıcı Referansları (`tenant_members` Üzerinden)**:
    - Tenant kapsamındaki tüm kullanıcı referanslarında (`prediction_runs.initiated_by_user_id`, `intervention_recommendations.assigned_to_user_id`, `intervention_events.actor_user_id`) doğrudan `asp_net_users(id)` FK yerine **`tenant_members(tenant_id, user_id)`** bileşik foreign key ilişkisi kullanılır. Bu sayede yalnızca ilgili tenant'ın üyesi olan kullanıcılar işlem başlatabilir, öneriye atanabilir veya müdahale kaydı oluşturabilir.
 4. **Uygulama Katmanı İzolasyonu**:
-   - EF Core `DbContext` üzerinde `tenant_id` tabanlı Global Query Filter zorunlu tutulacaktır.
+   - EF Core `AppDbContext` üzerinde `tenant_id` tabanlı Global Query Filter yapılandırılmıştır (`ModelVersion` ve Identity tabloları hariç).
 
 ---
 
@@ -115,7 +116,7 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 **İş Amacı**: ASP.NET Core Identity tarafından yönetilen global kullanıcı kimlik doğrulama tablosudur. Uygulama yapılandırmasında **`IdentityUser<Guid>`** ve **`Guid` tabanlı `IdentityDbContext`** kullanılır; `asp_net_users.id` alanı PostgreSQL `uuid` tipindedir.
 
 > [!NOTE]
-> Identity'nin diğer standart tabloları (`asp_net_roles`, `asp_net_user_roles`, `asp_net_user_claims`, `asp_net_user_logins`, `asp_net_user_tokens`, `asp_net_role_claims`) da aynı **`snake_case`** isimlendirme standardı ve `uuid` (`Guid`) anahtar tipiyle yapılandırılacaktır.
+> Identity'nin diğer standart tabloları (`asp_net_roles`, `asp_net_user_roles`, `asp_net_user_claims`, `asp_net_user_logins`, `asp_net_user_tokens`, `asp_net_role_claims`) da aynı **`snake_case`** isimlendirme standardı ve `uuid` (`Guid`) anahtar tipiyle açıkça eşleştirilmiştir; `asp_net_roles` üzerindeki `normalized_name` unique indeksi `ix_asp_net_roles_normalized_name` olarak adlandırılmıştır.
 
 | Alan Adı | PostgreSQL Veri Tipi | Nullable | PK / FK | Açıklama |
 |---|---|---|---|---|
@@ -346,14 +347,13 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 - **Unique Constraints**:
   - `uq_churn_predictions_tenant_id`: `(tenant_id, id)` *(alt tablo bileşik FK izolasyonu için)*
   - `uq_churn_predictions_run_sub`: `(tenant_id, prediction_run_id, subscription_id)` *(bir çalıştırmada aynı abonelik en fazla bir kez skorlanır)*
-  - `uq_churn_predictions_run_rank`: `(tenant_id, prediction_run_id, rank_position)` *(her çalıştırmada deterministik tekil sıralama)*
+  - `uq_churn_predictions_run_rank`: `(tenant_id, prediction_run_id, rank_position)` *(her çalıştırmada deterministik tekil sıralama; unique B-tree indeksi çalıştırma içi `rank_position ASC` sorgularını da destekler)*
 - **Check Constraints**:
   - `ck_churn_predictions_prob_range`: `churn_probability >= 0 AND churn_probability <= 1`
   - `ck_churn_predictions_rank_positive`: `rank_position >= 1`
   - `ck_churn_predictions_features_object`: `jsonb_typeof(input_features) = 'object'`
   - `ck_churn_predictions_required_features`: `input_features ?& array['segment', 'acquisition_channel', 'account_age_days_at_t0', 'subscription_tenure_days_at_t0', 'subscription_start_month', 'plan_name']`
 - **İndeksler**:
-  - `ix_churn_predictions_run_rank` (B-tree on `(tenant_id, prediction_run_id, rank_position ASC)`)
   - `ix_churn_predictions_run_prob` (B-tree on `(tenant_id, prediction_run_id, churn_probability DESC)`)
   - `ix_churn_predictions_sub_scored` (B-tree on `(tenant_id, subscription_id, scored_at DESC)`)
 
@@ -491,7 +491,7 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 
 ## 7. Kesinleşmiş Tasarım Kararları
 
-1. **Identity Tablo ve Kolonlarında `snake_case`**: ASP.NET Core Identity (`IdentityUser<Guid>` / `Guid` tabanlı `IdentityDbContext`) dahil tüm tablo ve kolon isimleri (`asp_net_users`, `asp_net_roles`, `asp_net_user_roles` vb.) `snake_case` standardıyla yapılandırılacaktır.
+1. **Identity Tablo/Kolonları ve Migration Geçmişinde `snake_case`**: ASP.NET Core Identity (`IdentityUser<Guid>` / `Guid` tabanlı `IdentityDbContext`) tabloları (`asp_net_users`, `asp_net_roles`, `asp_net_user_roles`, `asp_net_user_claims`, `asp_net_user_logins`, `asp_net_user_tokens`, `asp_net_role_claims`), tüm kolonlar/indeksler ve EF Core migration geçmişi tablosu (`ef_migrations_history`) `snake_case` standardıyla yapılandırılmıştır.
 2. **PostgreSQL Row-Level Security (RLS) Sonraki Faza Ertelendi**: İlk sürümde çok kiracılı izolasyon bileşik foreign key kısıtları, `tenant_members` tabanlı kullanıcı referansları ve EF Core Global Query Filter ile sağlanacaktır; RLS sonraki fazda değerlendirilecektir.
 3. **Top-K Yönetimi Merkezi Varsayılanlarla Yapılacak**: Top-K kapasite ve eşik politikaları ilk sürümde C# Application katmanında merkezi varsayılanlarla yönetilecek ve her `prediction_runs` kaydının `run_config` (`jsonb`) alanında izlenebilir şekilde saklanacaktır.
 4. **Tarihsel Veri Aktarımı Tekrarlanabilir Import ile Yapılacak**: `churn_modeling_dataset.csv` ve kaynak tablolardaki tarihsel kohort verisi (ve `target_churn_365d` çıktıları) ayrı, tekrarlanabilir (idempotent) bir import işlemi ile aktarılacaktır.

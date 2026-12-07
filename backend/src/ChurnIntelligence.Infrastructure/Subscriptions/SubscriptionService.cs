@@ -16,6 +16,12 @@ public sealed class SubscriptionService(
 {
     private const decimal MaxMrrAmount = 9_999_999_999.99m;
 
+    private static readonly string[] DeleteConflictSqlStates =
+    [
+        PostgresErrorCodes.ForeignKeyViolation,
+        PostgresErrorCodes.RestrictViolation
+    ];
+
     public async Task<PagedResult<SubscriptionDto>> ListAsync(
         ListSubscriptionsQuery query,
         CancellationToken cancellationToken = default)
@@ -285,7 +291,7 @@ public sealed class SubscriptionService(
         }
         catch (DbUpdateException ex) when (PersistenceHelpers.IsPostgresConstraintViolation(
             ex,
-            PostgresErrorCodes.ForeignKeyViolation,
+            DeleteConflictSqlStates,
             "fk_churn_predictions_subscription",
             "fk_intervention_events_subscription"))
         {

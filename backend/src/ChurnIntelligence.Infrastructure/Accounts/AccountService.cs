@@ -13,6 +13,11 @@ public sealed class AccountService(
     ITenantContext tenantContext,
     TimeProvider timeProvider) : IAccountService
 {
+    private static readonly string[] DeleteConflictSqlStates =
+    [
+        PostgresErrorCodes.ForeignKeyViolation,
+        PostgresErrorCodes.RestrictViolation
+    ];
     public async Task<PagedResult<AccountDto>> ListAsync(
         ListAccountsQuery query,
         CancellationToken cancellationToken = default)
@@ -245,7 +250,7 @@ public sealed class AccountService(
         }
         catch (DbUpdateException ex) when (PersistenceHelpers.IsPostgresConstraintViolation(
             ex,
-            PostgresErrorCodes.ForeignKeyViolation,
+            DeleteConflictSqlStates,
             "fk_subscriptions_account"))
         {
             return AccountDeleteStatus.ConflictHasSubscriptions;

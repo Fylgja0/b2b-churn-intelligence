@@ -2,6 +2,7 @@ using ChurnIntelligence.Application.Abstractions.Accounts;
 using ChurnIntelligence.Application.Abstractions.Authentication;
 using ChurnIntelligence.Application.Abstractions.ChurnPredictions;
 using ChurnIntelligence.Application.Abstractions.ModelVersions;
+using ChurnIntelligence.Application.Abstractions.PredictionOutcomes;
 using ChurnIntelligence.Application.Abstractions.PredictionRuns;
 using ChurnIntelligence.Application.Abstractions.Subscriptions;
 using ChurnIntelligence.Application.Abstractions.Tenancy;
@@ -11,6 +12,7 @@ using ChurnIntelligence.Infrastructure.ChurnPredictions;
 using ChurnIntelligence.Infrastructure.Identity;
 using ChurnIntelligence.Infrastructure.ModelVersions;
 using ChurnIntelligence.Infrastructure.Persistence;
+using ChurnIntelligence.Infrastructure.PredictionOutcomes;
 using ChurnIntelligence.Infrastructure.PredictionRuns;
 using ChurnIntelligence.Infrastructure.Subscriptions;
 using ChurnIntelligence.Infrastructure.Tenancy;
@@ -58,6 +60,7 @@ public static class DependencyInjection
         services.AddScoped<IModelVersionService, ModelVersionService>();
         services.AddScoped<IPredictionRunService, PredictionRunService>();
         services.AddScoped<IChurnPredictionService, ChurnPredictionService>();
+        services.AddScoped<IPredictionOutcomeService, PredictionOutcomeService>();
 
         services.AddDbContext<AppDbContext>(options =>
             options

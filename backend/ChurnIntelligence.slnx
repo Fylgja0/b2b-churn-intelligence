@@ -8,4 +8,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/ChurnIntelligence.Tests/ChurnIntelligence.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ChurnIntelligence.HistoricalImport/ChurnIntelligence.HistoricalImport.csproj" />
+  </Folder>
 </Solution>

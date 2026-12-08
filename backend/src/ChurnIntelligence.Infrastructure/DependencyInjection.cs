@@ -1,10 +1,12 @@
 using ChurnIntelligence.Application.Abstractions.Accounts;
 using ChurnIntelligence.Application.Abstractions.Authentication;
+using ChurnIntelligence.Application.Abstractions.ModelVersions;
 using ChurnIntelligence.Application.Abstractions.Subscriptions;
 using ChurnIntelligence.Application.Abstractions.Tenancy;
 using ChurnIntelligence.Infrastructure.Accounts;
 using ChurnIntelligence.Infrastructure.Authentication;
 using ChurnIntelligence.Infrastructure.Identity;
+using ChurnIntelligence.Infrastructure.ModelVersions;
 using ChurnIntelligence.Infrastructure.Persistence;
 using ChurnIntelligence.Infrastructure.Subscriptions;
 using ChurnIntelligence.Infrastructure.Tenancy;
@@ -49,6 +51,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantProvisioningService, TenantProvisioningService>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<ISubscriptionService, SubscriptionService>();
+        services.AddScoped<IModelVersionService, ModelVersionService>();
 
         services.AddDbContext<AppDbContext>(options =>
             options

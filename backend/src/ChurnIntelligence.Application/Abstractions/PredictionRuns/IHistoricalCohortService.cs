@@ -30,6 +30,7 @@ public sealed record HistoricalCohortPreparationResult(
     bool Succeeded,
     HistoricalCohortFailureReason FailureReason,
     string? ErrorMessage,
+    Guid? ModelVersionId,
     HistoricalCohortSummaryDto? Summary,
     IReadOnlyList<HistoricalCohortFeatureRecord> Records);
 

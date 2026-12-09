@@ -21,6 +21,7 @@ public sealed class HistoricalCohortService(
             .Where(mv => mv.IsActive)
             .Select(mv => new
             {
+                mv.Id,
                 mv.Version,
                 mv.ObservationDate,
                 mv.DatasetCutoffDate
@@ -33,6 +34,7 @@ public sealed class HistoricalCohortService(
                 Succeeded: false,
                 FailureReason: HistoricalCohortFailureReason.ActiveModelNotFound,
                 ErrorMessage: "No active model version was found.",
+                ModelVersionId: null,
                 Summary: null,
                 Records: []);
         }
@@ -43,6 +45,7 @@ public sealed class HistoricalCohortService(
                 Succeeded: false,
                 FailureReason: HistoricalCohortFailureReason.MultipleActiveModelsFound,
                 ErrorMessage: $"Expected a single active model version, but found {activeModels.Count}.",
+                ModelVersionId: null,
                 Summary: null,
                 Records: []);
         }
@@ -149,6 +152,7 @@ public sealed class HistoricalCohortService(
             Succeeded: true,
             FailureReason: HistoricalCohortFailureReason.None,
             ErrorMessage: null,
+            ModelVersionId: activeModel.Id,
             Summary: summary,
             Records: records);
     }

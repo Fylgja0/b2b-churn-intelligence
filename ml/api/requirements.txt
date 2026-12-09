@@ -1,0 +1,11 @@
+# Runtime-only dependencies for the FastAPI ML Inference Service.
+# Training/EDA/test packages (matplotlib, seaborn, imbalanced-learn, pytest, httpx)
+# are intentionally excluded. scikit-learn and joblib are pinned to match
+# ml/reports/modeling/final_model/model_metadata.json runtime_versions.
+fastapi>=0.115.0,<1.0.0
+uvicorn>=0.30.0,<1.0.0
+numpy>=1.26.0,<3.0.0
+pandas>=2.2.0,<3.0.0
+scipy>=1.12.0,<2.0.0
+scikit-learn==1.9.1
+joblib==1.6.0

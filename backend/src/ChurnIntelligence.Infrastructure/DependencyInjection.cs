@@ -2,6 +2,7 @@ using ChurnIntelligence.Application.Abstractions.Accounts;
 using ChurnIntelligence.Application.Abstractions.Authentication;
 using ChurnIntelligence.Application.Abstractions.ChurnPredictions;
 using ChurnIntelligence.Application.Abstractions.Interventions;
+using ChurnIntelligence.Application.Abstractions.MlInference;
 using ChurnIntelligence.Application.Abstractions.ModelVersions;
 using ChurnIntelligence.Application.Abstractions.PredictionOutcomes;
 using ChurnIntelligence.Application.Abstractions.PredictionRuns;
@@ -12,6 +13,7 @@ using ChurnIntelligence.Infrastructure.Authentication;
 using ChurnIntelligence.Infrastructure.ChurnPredictions;
 using ChurnIntelligence.Infrastructure.Identity;
 using ChurnIntelligence.Infrastructure.Interventions;
+using ChurnIntelligence.Infrastructure.MlInference;
 using ChurnIntelligence.Infrastructure.ModelVersions;
 using ChurnIntelligence.Infrastructure.Persistence;
 using ChurnIntelligence.Infrastructure.PredictionOutcomes;
@@ -65,6 +67,17 @@ public static class DependencyInjection
         services.AddScoped<IChurnPredictionService, ChurnPredictionService>();
         services.AddScoped<IPredictionOutcomeService, PredictionOutcomeService>();
         services.AddScoped<IInterventionRecommendationService, InterventionRecommendationService>();
+
+        services.AddOptions<MlInferenceOptions>()
+            .Bind(configuration.GetSection(MlInferenceOptions.SectionName));
+        services.AddSingleton<IValidateOptions<MlInferenceOptions>, MlInferenceOptionsValidator>();
+
+        services.AddHttpClient<IChurnInferenceClient, ChurnInferenceHttpClient>((sp, client) =>
+        {
+            var options = sp.GetRequiredService<IOptions<MlInferenceOptions>>().Value;
+            client.BaseAddress = new Uri(options.BaseAddress, UriKind.Absolute);
+            client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        });
 
         services.AddDbContext<AppDbContext>(options =>
             options

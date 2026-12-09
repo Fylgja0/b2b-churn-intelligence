@@ -11,6 +11,7 @@ using ChurnIntelligence.Application.Abstractions.Tenancy;
 using ChurnIntelligence.Infrastructure.Accounts;
 using ChurnIntelligence.Infrastructure.Authentication;
 using ChurnIntelligence.Infrastructure.ChurnPredictions;
+using ChurnIntelligence.Infrastructure.Health;
 using ChurnIntelligence.Infrastructure.Identity;
 using ChurnIntelligence.Infrastructure.Interventions;
 using ChurnIntelligence.Infrastructure.MlInference;
@@ -81,6 +82,21 @@ public static class DependencyInjection
             client.BaseAddress = new Uri(options.BaseAddress, UriKind.Absolute);
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
         });
+
+        services.AddHttpClient(MlInferenceReadinessHealthCheck.HttpClientName, client =>
+        {
+            client.Timeout = MlInferenceReadinessHealthCheck.CheckTimeout;
+        });
+
+        services.AddHealthChecks()
+            .AddCheck<PostgreSqlReadinessHealthCheck>(
+                "postgresql",
+                failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy,
+                tags: ["ready"])
+            .AddCheck<MlInferenceReadinessHealthCheck>(
+                "ml_inference",
+                failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy,
+                tags: ["ready"]);
 
         services.AddDbContext<AppDbContext>(options =>
             options

@@ -1,0 +1,35 @@
+name: Docker CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build .NET API Docker image
+        run: docker build --file backend/Dockerfile --tag churn-intelligence-api:ci ./backend
+
+      - name: Build ML Inference Docker image
+        run: docker build --file ml/api/Dockerfile --tag churn-intelligence-ml:ci .
+
+      - name: Validate Docker Compose configuration
+        env:
+          ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=ci_placeholder;Username=ci;Password=ci;SSL Mode=Disable
+          Jwt__Issuer: https://auth.churn-intelligence.ci
+          Jwt__Audience: churn-intelligence-api
+          Jwt__SigningKey: Y2ktcGxhY2Vob2xkZXIta2V5LWZvci1jb21wb3NlLXZhbGlkYXRpb24tb25seQ==
+          Jwt__AccessTokenMinutes: "15"
+          MlInference__BaseAddress: http://ml-inference:8000
+          MlInference__TimeoutSeconds: "30"
+        run: docker compose config --quiet

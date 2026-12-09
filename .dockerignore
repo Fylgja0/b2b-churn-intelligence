@@ -1,0 +1,36 @@
+# Root Docker build context ignore (used by ml/api/Dockerfile)
+.git
+.gitignore
+.github
+.venv
+venv
+ENV
+env
+.env
+.env.*
+backend
+docs
+README.md
+
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+**/bin
+**/obj
+**/TestResults
+
+# Exclude datasets, tests, reports, and model binaries from ML image
+ml/data
+ml/tests
+ml/api/tests
+ml/artifacts/models/**/*.joblib
+ml/artifacts/models/**/*.pkl
+ml/artifacts/models/**/*.pickle
+ml/reports/cleaning
+ml/reports/eda
+ml/reports/vize
+ml/reports/modeling/experiments

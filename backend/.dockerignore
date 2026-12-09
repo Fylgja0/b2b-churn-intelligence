@@ -1,0 +1,12 @@
+# Backend Docker build context ignore (used by backend/Dockerfile)
+**/bin
+**/obj
+**/TestResults
+.vs
+*.user
+*.suo
+*.userosscache
+.env
+.env.*
+tests
+tools

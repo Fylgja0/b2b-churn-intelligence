@@ -1,0 +1,54 @@
+services:
+  ml-inference:
+    build:
+      context: .
+      dockerfile: ml/api/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      CHURN_MODEL_ARTIFACT_PATH: /app/ml/artifacts/models/final/target_churn_365d_balanced_gb_region_excluded_sigmoid.joblib
+      CHURN_MODEL_METADATA_PATH: /app/ml/reports/modeling/final_model/model_metadata.json
+    volumes:
+      - ./ml/artifacts/models:/app/ml/artifacts/models:ro
+    networks:
+      - churn-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection:?ConnectionStrings__DefaultConnection must be set}
+      Jwt__Issuer: ${Jwt__Issuer:?Jwt__Issuer must be set}
+      Jwt__Audience: ${Jwt__Audience:?Jwt__Audience must be set}
+      Jwt__SigningKey: ${Jwt__SigningKey:?Jwt__SigningKey must be set}
+      Jwt__AccessTokenMinutes: ${Jwt__AccessTokenMinutes:-15}
+      MlInference__BaseAddress: ${MlInference__BaseAddress:-http://ml-inference:8000}
+      MlInference__TimeoutSeconds: ${MlInference__TimeoutSeconds:-30}
+    depends_on:
+      ml-inference:
+        condition: service_healthy
+    networks:
+      - churn-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health/ready"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+networks:
+  churn-net:
+    driver: bridge

@@ -68,6 +68,7 @@ public sealed class PredictionRunService(
                     run.ObservationDate,
                     run.Status,
                     run.TotalScored,
+                    run.ErrorMessage,
                     run.StartedAt,
                     run.CompletedAt,
                     run.CreatedAt))
@@ -106,6 +107,7 @@ public sealed class PredictionRunService(
                     run.ObservationDate,
                     run.Status,
                     run.TotalScored,
+                    run.ErrorMessage,
                     run.StartedAt,
                     run.CompletedAt,
                     run.CreatedAt))

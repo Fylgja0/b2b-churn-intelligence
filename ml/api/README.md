@@ -120,3 +120,4 @@ Tüm ML ve API testlerini birlikte çalıştırmak için:
 - **Batch sınırı:** Tek bir `/v1/predict` isteğinde en fazla `1000` kayıt (`MAX_BATCH_SIZE = 1000`) kabul edilir; boş batch (`[]`) reddedilir.
 - **Katı şema:** Eksik alan, bilinmeyen ek alan veya `subscription_id`, `account_id`, `target_churn_365d` gibi kimlik/hedef alanları `422 Unprocessable Entity` ile reddedilir.
 - **Sorumluluk sınırı:** Servis yalnızca ham kalibre churn olasılığı ve `model_version` üretir; kimlik doğrulama, yetkilendirme, tenant izolasyonu, kalıcı kayıt (`PredictionRun`/`ChurnPrediction`) ve aksiyon önerileri .NET tarafında yönetilir.
+- **.NET API entegrasyonu:** .NET API tarafında tarihsel simülasyon çalıştırma (`POST /api/prediction-runs/historical-simulation`), `MlInference__BaseAddress` yapılandırması ve sonuçların `GET` endpoint'lerinden okunması için bkz. [`docs/operations/historical-prediction-execution.md`](../../docs/operations/historical-prediction-execution.md).

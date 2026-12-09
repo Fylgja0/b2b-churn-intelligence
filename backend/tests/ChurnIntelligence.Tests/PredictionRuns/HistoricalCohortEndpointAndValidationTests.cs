@@ -205,9 +205,10 @@ public sealed class HistoricalCohortEndpointAndValidationTests
         Assert.Equal(1, root.GetProperty("excludedEndedOnOrBeforeObservationDate").GetInt32());
         Assert.Equal(1, root.GetProperty("preparedRecordCount").GetInt32());
 
-        // Must NOT expose customer-level records or subscriptionId
+        // Must NOT expose customer-level records, subscriptionId, or internal modelVersionId
         Assert.False(root.TryGetProperty("records", out _));
         Assert.False(root.TryGetProperty("subscriptionId", out _));
+        Assert.False(root.TryGetProperty("modelVersionId", out _));
     }
 
     [Fact]

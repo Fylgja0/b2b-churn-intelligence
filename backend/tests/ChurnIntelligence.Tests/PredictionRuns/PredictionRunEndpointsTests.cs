@@ -25,7 +25,6 @@ public sealed class PredictionRunEndpointsTests
     private static readonly string[] ForbiddenRunFields =
     [
         "runConfig",
-        "errorMessage",
         "initiatedByUserId"
     ];
 
@@ -353,6 +352,7 @@ public sealed class PredictionRunEndpointsTests
         Assert.Equal(run.ObservationDate, dto.ObservationDate);
         Assert.Equal(run.Status, dto.Status);
         Assert.Equal(run.TotalScored, dto.TotalScored);
+        Assert.Null(dto.ErrorMessage);
         Assert.Equal(run.StartedAt, dto.StartedAt);
         Assert.Equal(run.CompletedAt, dto.CompletedAt);
         Assert.Equal(run.CreatedAt, dto.CreatedAt);
@@ -583,6 +583,7 @@ public sealed class PredictionRunEndpointsTests
             var items = listJson.RootElement.GetProperty("items");
             Assert.Equal(1, items.GetArrayLength());
             AssertNoForbiddenFields(items[0]);
+            Assert.Equal(run.ErrorMessage, items[0].GetProperty("errorMessage").GetString());
         }
 
         using var detailReq = CreateTenantRequestMessage(
@@ -596,6 +597,7 @@ public sealed class PredictionRunEndpointsTests
         using (var detailJson = JsonDocument.Parse(await detailRes.Content.ReadAsStringAsync()))
         {
             AssertNoForbiddenFields(detailJson.RootElement);
+            Assert.Equal(run.ErrorMessage, detailJson.RootElement.GetProperty("errorMessage").GetString());
         }
     }
 

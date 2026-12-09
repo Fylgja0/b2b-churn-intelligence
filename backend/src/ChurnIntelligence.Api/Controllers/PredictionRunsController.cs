@@ -1,3 +1,5 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using ChurnIntelligence.Api.Authorization;
 using ChurnIntelligence.Api.Tenancy;
 using ChurnIntelligence.Application.Abstractions.Common;
@@ -90,5 +92,60 @@ public sealed class PredictionRunsController(
         }
 
         return Ok(result.Summary);
+    }
+
+    [HttpPost("historical-simulation")]
+    [Authorize(Policy = TenantPolicies.TenantWrite)]
+    [ProducesResponseType<PredictionRunDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ExecuteHistoricalSimulation(
+        [FromServices] IPredictionRunExecutionService predictionRunExecutionService,
+        CancellationToken cancellationToken)
+    {
+        var subjectClaim = User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        if (!Guid.TryParse(subjectClaim, out var userId) || userId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        var executionResult = await predictionRunExecutionService.ExecuteHistoricalSimulationAsync(
+            new ExecuteHistoricalSimulationCommand(userId),
+            cancellationToken);
+
+        if (!executionResult.RunCreated)
+        {
+            return executionResult.PreparationFailureReason switch
+            {
+                HistoricalCohortFailureReason.ActiveModelNotFound => Problem(
+                    title: "Active model version not found.",
+                    detail: executionResult.ErrorMessage,
+                    statusCode: StatusCodes.Status404NotFound),
+                HistoricalCohortFailureReason.MultipleActiveModelsFound => Problem(
+                    title: "Multiple active model versions found.",
+                    detail: executionResult.ErrorMessage,
+                    statusCode: StatusCodes.Status409Conflict),
+                _ => Problem(
+                    title: "Historical simulation failed.",
+                    detail: executionResult.ErrorMessage,
+                    statusCode: StatusCodes.Status500InternalServerError)
+            };
+        }
+
+        var predictionRun = await predictionRunService.GetByIdAsync(
+            executionResult.PredictionRunId!.Value,
+            cancellationToken);
+
+        if (predictionRun is null)
+        {
+            throw new InvalidOperationException(
+                $"Created prediction run '{executionResult.PredictionRunId}' could not be loaded.");
+        }
+
+        return CreatedAtAction(
+            nameof(GetById),
+            new { id = predictionRun.Id },
+            predictionRun);
     }
 }

@@ -21,6 +21,7 @@ public sealed record PredictionRunDto(
     DateOnly ObservationDate,
     string Status,
     int TotalScored,
+    string? ErrorMessage,
     DateTimeOffset? StartedAt,
     DateTimeOffset? CompletedAt,
     DateTimeOffset CreatedAt);

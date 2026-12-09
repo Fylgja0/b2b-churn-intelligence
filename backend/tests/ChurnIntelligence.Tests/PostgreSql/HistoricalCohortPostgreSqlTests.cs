@@ -59,6 +59,7 @@ public sealed class HistoricalCohortPostgreSqlTests(PostgreSqlContainerFixture f
     {
         Guid tenantAId;
         Guid tenantBId;
+        Guid activeModelId;
 
         Guid subStartOnT0Id;
         Guid subCancelledAfterT0Id;
@@ -74,7 +75,9 @@ public sealed class HistoricalCohortPostgreSqlTests(PostgreSqlContainerFixture f
             tenantAId = tenantA.TenantId;
             tenantBId = tenantB.TenantId;
 
-            setupDb.ModelVersions.Add(BuildModelVersion("1.0.0-prototype", isActive: true));
+            var activeModel = BuildModelVersion("1.0.0-prototype", isActive: true);
+            activeModelId = activeModel.Id;
+            setupDb.ModelVersions.Add(activeModel);
             await setupDb.SaveChangesAsync();
         }
 
@@ -238,6 +241,7 @@ public sealed class HistoricalCohortPostgreSqlTests(PostgreSqlContainerFixture f
         Assert.True(result.Succeeded);
         Assert.Equal(HistoricalCohortFailureReason.None, result.FailureReason);
         Assert.Null(result.ErrorMessage);
+        Assert.Equal(activeModelId, result.ModelVersionId);
         Assert.NotNull(result.Summary);
 
         Assert.Equal("1.0.0-prototype", result.Summary.ModelVersion);
@@ -311,6 +315,7 @@ public sealed class HistoricalCohortPostgreSqlTests(PostgreSqlContainerFixture f
 
             Assert.False(noActiveResult.Succeeded);
             Assert.Equal(HistoricalCohortFailureReason.ActiveModelNotFound, noActiveResult.FailureReason);
+            Assert.Null(noActiveResult.ModelVersionId);
             Assert.Null(noActiveResult.Summary);
             Assert.Empty(noActiveResult.Records);
         }
@@ -330,6 +335,7 @@ public sealed class HistoricalCohortPostgreSqlTests(PostgreSqlContainerFixture f
 
             Assert.False(multipleActiveResult.Succeeded);
             Assert.Equal(HistoricalCohortFailureReason.MultipleActiveModelsFound, multipleActiveResult.FailureReason);
+            Assert.Null(multipleActiveResult.ModelVersionId);
             Assert.Null(multipleActiveResult.Summary);
             Assert.Empty(multipleActiveResult.Records);
         }

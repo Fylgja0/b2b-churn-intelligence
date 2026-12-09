@@ -68,6 +68,8 @@ public static class DependencyInjection
         services.AddScoped<IChurnPredictionService, ChurnPredictionService>();
         services.AddScoped<IPredictionOutcomeService, PredictionOutcomeService>();
         services.AddScoped<IInterventionRecommendationService, InterventionRecommendationService>();
+        services.AddScoped<IInterventionDecisionService, InterventionDecisionService>();
+        services.AddScoped<IInterventionEventService, InterventionEventService>();
 
         services.AddOptions<MlInferenceOptions>()
             .Bind(configuration.GetSection(MlInferenceOptions.SectionName));

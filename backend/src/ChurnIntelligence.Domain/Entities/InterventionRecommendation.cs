@@ -12,6 +12,7 @@ public sealed class InterventionRecommendation : ITenantScopedEntity
     public decimal? TopKCutoffPct { get; set; }
     public string Status { get; set; } = string.Empty;
     public string? RuleContext { get; set; }
+    public long ConcurrencyVersion { get; set; } = 1;
     public DateTimeOffset RecommendedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }

@@ -240,7 +240,7 @@ namespace ChurnIntelligence.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_intervention_events_target_consistency", "(recommendation_id IS NOT NULL AND subscription_id IS NULL) OR (recommendation_id IS NULL AND subscription_id IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_intervention_events_type", "event_type IN ('created', 'assigned', 'contacted', 'offer_sent', 'dismissed', 'completed', 'outcome_recorded')");
+                            t.HasCheckConstraint("ck_intervention_events_type", "event_type IN ('created', 'assigned', 'status_changed', 'contacted', 'offer_sent', 'dismissed', 'completed', 'outcome_recorded')");
                         });
                 });
 
@@ -258,6 +258,13 @@ namespace ChurnIntelligence.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ChurnPredictionId")
                         .HasColumnType("uuid")
                         .HasColumnName("churn_prediction_id");
+
+                    b.Property<long>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("concurrency_version");
 
                     b.Property<int>("PriorityRank")
                         .HasColumnType("integer")

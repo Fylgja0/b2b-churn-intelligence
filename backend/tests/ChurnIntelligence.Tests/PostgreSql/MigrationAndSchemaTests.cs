@@ -28,6 +28,8 @@ public sealed class MigrationAndSchemaTests(PostgreSqlContainerFixture fixture) 
 
         Assert.Contains("20261207170902_InitialSchema", appliedMigrations);
         Assert.Contains("20261207180645_EnforceUniqueNormalizedEmail", appliedMigrations);
+        Assert.Contains("20261209162641_AddInterventionEventStatusChangedType", appliedMigrations);
+        Assert.Contains("20261209165201_AddInterventionRecommendationConcurrencyVersion", appliedMigrations);
 
         await using var connection = new NpgsqlConnection(_testDb.ConnectionString);
         await connection.OpenAsync();

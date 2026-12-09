@@ -418,6 +418,7 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 | `top_k_cutoff_pct` | `numeric(5, 2)` | `NULL` | — | Karar politikasındaki Top-K dilimi (örn. `10.00` = Top %10) |
 | `status` | `text` | `NOT NULL` | — | Öneri durumu (`pending`, `in_progress`, `completed`, `dismissed`) |
 | `rule_context` | `jsonb` | `NULL` | — | C# kural motorunun karar gerekçesi ve eşik parametreleri |
+| `concurrency_version` | `bigint` | `NOT NULL` | — | Optimistic concurrency token sürümü (`DEFAULT 1`; gerçek atama/durum güncellemelerinde `1` artırılır) |
 | `recommended_at` | `timestamptz` | `NOT NULL` | — | Önerinin üretilme zamanı (UTC) |
 | `updated_at` | `timestamptz` | `NOT NULL` | — | Son güncelleme zamanı (UTC) |
 
@@ -458,7 +459,7 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 | `recommendation_id` | `uuid` | `NULL` | FK | İlişkili müdahale önerisi (ad-hoc olayda `NULL`; öneriye bağlı olayda `NOT NULL`) |
 | `subscription_id` | `uuid` | `NULL` | FK | Doğrudan hedeflenen abonelik (öneriye bağlı olayda `NULL`; ad-hoc olayda `NOT NULL`) |
 | `actor_user_id` | `uuid` | `NULL` | FK | Aksiyonu gerçekleştiren tenant üyesi (`tenant_members` üzerinden; sistem olayı ise `NULL`) |
-| `event_type` | `text` | `NOT NULL` | — | Olay tipi (`created`, `assigned`, `contacted`, `offer_sent`, `dismissed`, `completed`, `outcome_recorded`) |
+| `event_type` | `text` | `NOT NULL` | — | Olay tipi (`created`, `assigned`, `status_changed`, `contacted`, `offer_sent`, `dismissed`, `completed`, `outcome_recorded`) |
 | `channel` | `text` | `NULL` | — | İletişim/müdahale kanalı (`email`, `call`, `meeting`, `in_app`, `system`) |
 | `notes` | `text` | `NULL` | — | İnsan tarafından girilen aksiyon notu |
 | `event_payload` | `jsonb` | `NULL` | — | Yapılandırılmış ek olay verisi (örn. önceki/sonraki durum, sonuç etiketi) |
@@ -474,7 +475,7 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 - **Unique Constraints**: Yok (append-only olay tablosu)
 - **Check Constraints**:
   - `ck_intervention_events_target_consistency`: `(recommendation_id IS NOT NULL AND subscription_id IS NULL) OR (recommendation_id IS NULL AND subscription_id IS NOT NULL)`
-  - `ck_intervention_events_type`: `event_type IN ('created', 'assigned', 'contacted', 'offer_sent', 'dismissed', 'completed', 'outcome_recorded')`
+  - `ck_intervention_events_type`: `event_type IN ('created', 'assigned', 'status_changed', 'contacted', 'offer_sent', 'dismissed', 'completed', 'outcome_recorded')`
   - `ck_intervention_events_channel`: `channel IS NULL OR channel IN ('email', 'call', 'meeting', 'in_app', 'system')`
 - **İndeksler**:
   - `ix_intervention_events_tenant_sub_occurred` (B-tree on `(tenant_id, subscription_id, occurred_at DESC)`)

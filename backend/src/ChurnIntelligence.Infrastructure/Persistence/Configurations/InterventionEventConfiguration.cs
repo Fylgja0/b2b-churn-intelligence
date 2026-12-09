@@ -15,7 +15,7 @@ public sealed class InterventionEventConfiguration : IEntityTypeConfiguration<In
                 "(recommendation_id IS NOT NULL AND subscription_id IS NULL) OR (recommendation_id IS NULL AND subscription_id IS NOT NULL)");
             t.HasCheckConstraint(
                 "ck_intervention_events_type",
-                "event_type IN ('created', 'assigned', 'contacted', 'offer_sent', 'dismissed', 'completed', 'outcome_recorded')");
+                "event_type IN ('created', 'assigned', 'status_changed', 'contacted', 'offer_sent', 'dismissed', 'completed', 'outcome_recorded')");
             t.HasCheckConstraint(
                 "ck_intervention_events_channel",
                 "channel IS NULL OR channel IN ('email', 'call', 'meeting', 'in_app', 'system')");

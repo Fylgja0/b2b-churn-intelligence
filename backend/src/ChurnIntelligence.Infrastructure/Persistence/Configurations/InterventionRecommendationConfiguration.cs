@@ -31,6 +31,7 @@ public sealed class InterventionRecommendationConfiguration : IEntityTypeConfigu
         builder.Property(x => x.TopKCutoffPct).HasColumnType("numeric(5, 2)");
         builder.Property(x => x.Status).IsRequired();
         builder.Property(x => x.RuleContext).HasColumnType("jsonb");
+        builder.Property(x => x.ConcurrencyVersion).HasDefaultValue(1L).IsRequired().IsConcurrencyToken();
         builder.Property(x => x.RecommendedAt).IsRequired();
         builder.Property(x => x.UpdatedAt).IsRequired();
 

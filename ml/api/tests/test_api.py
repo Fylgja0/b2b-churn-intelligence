@@ -29,8 +29,8 @@ from ml.src.models.inference import (
 
 def _valid_record() -> dict[str, Any]:
     return {
-        "segment": "Enterprise",
-        "acquisition_channel": "Referral",
+        "segment": "enterprise",
+        "acquisition_channel": "referral",
         "account_age_days_at_t0": 730,
         "subscription_tenure_days_at_t0": 450,
         "subscription_start_month": 3,
@@ -105,7 +105,7 @@ def test_predict_batch_multiple_records() -> None:
         "subscription_start_month": 11,
         "subscription_tenure_days_at_t0": 120,
         "account_age_days_at_t0": 200,
-        "acquisition_channel": "Organic",
+        "acquisition_channel": "organic",
         "segment": "SMB",
     }
     response = client.post("/v1/predict", json={"records": [_valid_record(), second_record]})

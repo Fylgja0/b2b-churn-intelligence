@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -20,6 +19,8 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 from xml.sax.saxutils import escape
+
+from pypdf import PdfReader
 
 # Yollar
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -560,12 +561,9 @@ def verify_report_numbers_against_json(content: Dict[str, Any], m: Dict[str, Any
 
 
 def verify_pdf_single_page(pdf_path: Path) -> int:
-    """pdfinfo ile PDF'in tam olarak 1 sayfa olduğunu doğrular."""
-    res = subprocess.run(["pdfinfo", str(pdf_path)], capture_output=True, text=True, check=True)
-    match = re.search(r"^Pages:\s+(\d+)", res.stdout, flags=re.MULTILINE)
-    if not match:
-        raise RuntimeError("pdfinfo çıktısında sayfa sayısı okunamadı!")
-    pages = int(match.group(1))
+    """pypdf ile PDF'in tam olarak 1 sayfa olduğunu doğrular."""
+    reader = PdfReader(str(pdf_path))
+    pages = len(reader.pages)
     if pages != 1:
         raise ValueError(f"Sayfa sınırı hatası: bulgu_raporu.pdf 1 sayfa olmalı, bulunan: {pages} sayfa!")
     return pages

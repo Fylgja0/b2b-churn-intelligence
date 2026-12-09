@@ -10,7 +10,9 @@ namespace ChurnIntelligence.Api.Controllers;
 [ApiController]
 [RequireTenant]
 [Route("api/prediction-runs")]
-public sealed class PredictionRunsController(IPredictionRunService predictionRunService) : ControllerBase
+public sealed class PredictionRunsController(
+    IPredictionRunService predictionRunService,
+    IHistoricalCohortService historicalCohortService) : ControllerBase
 {
     private const int DefaultPageSize = 20;
     private const int MaxPageSize = 100;
@@ -57,5 +59,36 @@ public sealed class PredictionRunsController(IPredictionRunService predictionRun
     {
         var predictionRun = await predictionRunService.GetByIdAsync(id, cancellationToken);
         return predictionRun is null ? NotFound() : Ok(predictionRun);
+    }
+
+    [HttpGet("historical-cohort/preview")]
+    [Authorize(Policy = TenantPolicies.TenantRead)]
+    [ProducesResponseType<HistoricalCohortSummaryDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> PreviewHistoricalCohort(CancellationToken cancellationToken)
+    {
+        var result = await historicalCohortService.PrepareHistoricalCohortAsync(cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return result.FailureReason switch
+            {
+                HistoricalCohortFailureReason.ActiveModelNotFound => Problem(
+                    title: "Active model version not found.",
+                    detail: result.ErrorMessage,
+                    statusCode: StatusCodes.Status404NotFound),
+                HistoricalCohortFailureReason.MultipleActiveModelsFound => Problem(
+                    title: "Multiple active model versions found.",
+                    detail: result.ErrorMessage,
+                    statusCode: StatusCodes.Status409Conflict),
+                _ => Problem(
+                    title: "Historical cohort preview failed.",
+                    detail: result.ErrorMessage,
+                    statusCode: StatusCodes.Status500InternalServerError)
+            };
+        }
+
+        return Ok(result.Summary);
     }
 }

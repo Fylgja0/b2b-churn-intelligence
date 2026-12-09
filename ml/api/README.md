@@ -73,8 +73,8 @@ curl -s -X POST http://127.0.0.1:8000/v1/predict \
   -d '{
     "records": [
       {
-        "segment": "Enterprise",
-        "acquisition_channel": "Referral",
+        "segment": "enterprise",
+        "acquisition_channel": "referral",
         "account_age_days_at_t0": 730,
         "subscription_tenure_days_at_t0": 450,
         "subscription_start_month": 3,

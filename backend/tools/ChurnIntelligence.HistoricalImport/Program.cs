@@ -99,6 +99,10 @@ internal sealed class HistoricalImportEntryPoint
         Console.WriteLine("------------------------------------------------------------");
         Console.WriteLine($"ModelVersion             : {report.ModelVersion.Version} ({report.ModelVersion.ModelName} / {report.ModelVersion.ConfigurationKey})");
         Console.WriteLine($"ModelVersion Status      : {report.ModelVersion.Status}");
+        if (report.ModelVersion.Status is ModelVersionImportStatus.WillCreate or ModelVersionImportStatus.Created)
+        {
+            Console.WriteLine("ModelVersion Activation  : inactive (candidate version; promote explicitly via ChurnIntelligence.ModelGovernance)");
+        }
         Console.WriteLine($"Artifact Location        : {report.ModelVersion.ArtifactLocation}");
         Console.WriteLine($"Artifact SHA-256         : {report.ModelVersion.ArtifactSha256}");
 

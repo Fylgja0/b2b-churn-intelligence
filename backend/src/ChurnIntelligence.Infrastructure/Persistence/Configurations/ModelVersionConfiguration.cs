@@ -40,7 +40,8 @@ public sealed class ModelVersionConfiguration : IEntityTypeConfiguration<ModelVe
             .HasDatabaseName("uq_model_versions_version");
 
         builder.HasIndex(x => x.IsActive)
+            .IsUnique()
             .HasFilter("is_active = true")
-            .HasDatabaseName("ix_model_versions_active");
+            .HasDatabaseName("uq_model_versions_single_active");
     }
 }

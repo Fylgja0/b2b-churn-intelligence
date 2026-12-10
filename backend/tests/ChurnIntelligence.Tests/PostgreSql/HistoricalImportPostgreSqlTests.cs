@@ -157,7 +157,7 @@ public sealed class HistoricalImportPostgreSqlTests(PostgreSqlContainerFixture f
 
             var mv = await checkDbA.ModelVersions.SingleAsync(m => m.Version == "1.0.0-prototype");
             Assert.Equal(expectedSha, mv.ArtifactSha256);
-            Assert.True(mv.IsActive);
+            Assert.False(mv.IsActive);
             Assert.Equal("gradient_boosting", mv.ModelName);
         }
 
@@ -472,6 +472,108 @@ public sealed class HistoricalImportPostgreSqlTests(PostgreSqlContainerFixture f
             Assert.Equal(0, await verifyDb.Accounts.CountAsync());
             Assert.Equal(0, await verifyDb.Subscriptions.CountAsync());
             Assert.Equal(0, await verifyDb.ModelVersions.CountAsync());
+        }
+    }
+
+    [Fact]
+    public async Task HistoricalImport_ShouldStoreNewModelInactive_AndPreserveExistingActiveModel_WhenAnotherModelIsAlreadyActive()
+    {
+        var artifactOverride = ResolveArtifactOverrideIfLocalMissing(out _);
+
+        Guid tenantId;
+        await using (var setupDb = _testDb.CreateDbContext())
+        {
+            var user = await PostgreSqlSeedHelper.CreateUserAsync(setupDb, "owner@existing-active.io");
+            tenantId = (await PostgreSqlSeedHelper.ProvisionTenantAsync(setupDb, user.Id, "Existing Active", "existing-active")).TenantId;
+            await PostgreSqlSeedHelper.CreateModelVersionAsync(setupDb, "0.9.0-active");
+        }
+
+        {
+            var ctx = new TenantContext();
+            await using var db = _testDb.CreateDbContext(ctx);
+            var service = new HistoricalImportService(db, ctx, ctx, TimeProvider.System);
+
+            var report = await service.ExecuteAsync(new HistoricalImportRequest(
+                tenantId,
+                SourceDir,
+                MetadataPath,
+                artifactOverride,
+                Apply: true));
+
+            Assert.True(report.Applied);
+            Assert.Equal(ModelVersionImportStatus.Created, report.ModelVersion.Status);
+            Assert.Equal("1.0.0-prototype", report.ModelVersion.Version);
+        }
+
+        await using (var verifyDb = _testDb.CreateDbContext())
+        {
+            var existingActive = await verifyDb.ModelVersions.SingleAsync(m => m.Version == "0.9.0-active");
+            var newlyImported = await verifyDb.ModelVersions.SingleAsync(m => m.Version == "1.0.0-prototype");
+
+            Assert.True(existingActive.IsActive);
+            Assert.False(newlyImported.IsActive);
+        }
+    }
+
+    [Fact]
+    public async Task HistoricalImport_ReusedExisting_ShouldPreserveActivationState()
+    {
+        var artifactOverride = ResolveArtifactOverrideIfLocalMissing(out _);
+
+        Guid tenantId;
+        await using (var setupDb = _testDb.CreateDbContext())
+        {
+            var user = await PostgreSqlSeedHelper.CreateUserAsync(setupDb, "owner@reuse-state.io");
+            tenantId = (await PostgreSqlSeedHelper.ProvisionTenantAsync(setupDb, user.Id, "Reuse State", "reuse-state")).TenantId;
+        }
+
+        // First import -> Created, inactive
+        {
+            var ctx = new TenantContext();
+            await using var db = _testDb.CreateDbContext(ctx);
+            var service = new HistoricalImportService(db, ctx, ctx, TimeProvider.System);
+
+            var firstReport = await service.ExecuteAsync(new HistoricalImportRequest(
+                tenantId, SourceDir, MetadataPath, artifactOverride, Apply: true));
+            Assert.Equal(ModelVersionImportStatus.Created, firstReport.ModelVersion.Status);
+        }
+
+        // Re-import while inactive -> ReusedExisting, still inactive
+        {
+            var ctx = new TenantContext();
+            await using var db = _testDb.CreateDbContext(ctx);
+            var service = new HistoricalImportService(db, ctx, ctx, TimeProvider.System);
+
+            var secondReport = await service.ExecuteAsync(new HistoricalImportRequest(
+                tenantId, SourceDir, MetadataPath, artifactOverride, Apply: true));
+            Assert.Equal(ModelVersionImportStatus.ReusedExisting, secondReport.ModelVersion.Status);
+        }
+
+        await using (var checkInactiveDb = _testDb.CreateDbContext())
+        {
+            var mv = await checkInactiveDb.ModelVersions.SingleAsync(m => m.Version == "1.0.0-prototype");
+            Assert.False(mv.IsActive);
+
+            // Activate directly to simulate a promoted active model
+            mv.IsActive = true;
+            await checkInactiveDb.SaveChangesAsync();
+        }
+
+        // Re-import while active -> ReusedExisting, remains active
+        {
+            var ctx = new TenantContext();
+            await using var db = _testDb.CreateDbContext(ctx);
+            var service = new HistoricalImportService(db, ctx, ctx, TimeProvider.System);
+
+            var thirdReport = await service.ExecuteAsync(new HistoricalImportRequest(
+                tenantId, SourceDir, MetadataPath, artifactOverride, Apply: true));
+            Assert.Equal(ModelVersionImportStatus.ReusedExisting, thirdReport.ModelVersion.Status);
+        }
+
+        await using (var checkActiveDb = _testDb.CreateDbContext())
+        {
+            var mv = await checkActiveDb.ModelVersions.SingleAsync(m => m.Version == "1.0.0-prototype");
+            Assert.True(mv.IsActive);
         }
     }
 }

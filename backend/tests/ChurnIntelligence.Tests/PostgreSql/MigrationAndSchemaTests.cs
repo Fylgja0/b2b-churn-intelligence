@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Npgsql;
 using Xunit;
 
@@ -30,6 +31,7 @@ public sealed class MigrationAndSchemaTests(PostgreSqlContainerFixture fixture) 
         Assert.Contains("20261207180645_EnforceUniqueNormalizedEmail", appliedMigrations);
         Assert.Contains("20261209162641_AddInterventionEventStatusChangedType", appliedMigrations);
         Assert.Contains("20261209165201_AddInterventionRecommendationConcurrencyVersion", appliedMigrations);
+        Assert.Contains("20261210224234_EnforceSingleActiveModelVersion", appliedMigrations);
 
         await using var connection = new NpgsqlConnection(_testDb.ConnectionString);
         await connection.OpenAsync();
@@ -75,5 +77,48 @@ public sealed class MigrationAndSchemaTests(PostgreSqlContainerFixture fixture) 
         Assert.Equal(
             expectedTables.OrderBy(t => t, StringComparer.Ordinal),
             tableNames.OrderBy(t => t, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task EnforceSingleActiveModelVersionMigration_ShouldFailClearly_WhenMultipleActiveModelsExist()
+    {
+        await using var db = _testDb.CreateDbContext();
+        var migrator = db.Database.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
+
+        // Roll back to the previous migration so the non-unique index is restored
+        await migrator.MigrateAsync("20261209165201_AddInterventionRecommendationConcurrencyVersion");
+
+        // Seed two active models under the old schema
+        await PostgreSqlSeedHelper.CreateModelVersionAsync(db, "1.0.0-dup-a");
+        await PostgreSqlSeedHelper.CreateModelVersionAsync(db, "1.0.1-dup-b");
+
+        var ex = await Assert.ThrowsAsync<PostgresException>(
+            () => migrator.MigrateAsync("20261210224234_EnforceSingleActiveModelVersion"));
+
+        Assert.Contains("Manual reconciliation is required", ex.MessageText, StringComparison.Ordinal);
+        Assert.Contains("found 2 active rows", ex.MessageText, StringComparison.Ordinal);
+
+        var appliedAfterRollback = (await db.Database.GetAppliedMigrationsAsync()).ToList();
+        Assert.DoesNotContain("20261210224234_EnforceSingleActiveModelVersion", appliedAfterRollback);
+        Assert.Contains("20261209165201_AddInterventionRecommendationConcurrencyVersion", appliedAfterRollback);
+
+        await using var connection = new NpgsqlConnection(_testDb.ConnectionString);
+        await connection.OpenAsync();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT indexname
+            FROM pg_indexes
+            WHERE schemaname = 'public'
+              AND tablename = 'model_versions';
+            """;
+        var indexes = new HashSet<string>(StringComparer.Ordinal);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            indexes.Add(reader.GetString(0));
+        }
+
+        Assert.Contains("ix_model_versions_active", indexes);
+        Assert.DoesNotContain("uq_model_versions_single_active", indexes);
     }
 }

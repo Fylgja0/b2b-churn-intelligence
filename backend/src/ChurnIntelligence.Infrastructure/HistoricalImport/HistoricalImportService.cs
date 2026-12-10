@@ -154,18 +154,6 @@ public sealed class HistoricalImportService(
         }
         else
         {
-            var otherActiveModel = await dbContext.ModelVersions
-                .AsNoTracking()
-                .Where(m => m.IsActive)
-                .Select(m => m.Version)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (otherActiveModel is not null)
-            {
-                throw new HistoricalImportValidationException(
-                    $"Cannot activate model version '{model.Version}' because another active model version ('{otherActiveModel}') already exists.");
-            }
-
             newModelVersion = new ModelVersion
             {
                 Id = Guid.CreateVersion7(),
@@ -180,7 +168,7 @@ public sealed class HistoricalImportService(
                 ObservationDate = model.ObservationDate,
                 DatasetCutoffDate = model.DatasetCutoffDate,
                 ValidationStatus = model.ValidationStatus,
-                IsActive = true,
+                IsActive = false,
                 FeatureSchema = model.FeatureSchemaJson,
                 ModelParameters = model.ModelParametersJson,
                 CreatedAt = now

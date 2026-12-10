@@ -14,7 +14,7 @@ Bu çalışma, B2B SaaS müşteri kaybı (*Customer Churn*) tahmin modellerinin 
 
 ## 2. Zaman Noktası ($T_0$), Tahmin Ufukları ve Veri Kapsamı
 
-Modelleme kohortu, 31 Aralık 2024 gecesi itibarıyla aktif olan müşterilerden oluşturulmuştur. Aynı gözlem anı için üç farklı karar penceresini temsil eden ileriye dönük ikili churn hedef değişkenleri üretilmiştir:
+Modelleme kohortu, `2024-12-31` gün sonu itibarıyla aktif olan müşterilerden oluşturulmuştur. Aynı gözlem anı için 3 farklı karar penceresini temsil eden ileriye dönük ikili churn hedef değişkenleri üretilmiştir:
 
 | Hedef Değişken | Tahmin Ufku | Başlangıç Tarihi | Bitiş Tarihi (Dahil) | Mantıksal Koşul |
 |---|:---:|:---:|:---:|---|
@@ -23,7 +23,7 @@ Modelleme kohortu, 31 Aralık 2024 gecesi itibarıyla aktif olan müşterilerden
 | `target_churn_365d` | 365 gün | 2024-12-31 | 2025-12-31 | `2024-12-31 < ended_at <= 2025-12-31` |
 
 > [!NOTE]
-> **Pencere Bitiş Tarihleri**: 2025 yılı artık yıl değildir (Şubat 28 gündür). 90 gün bitişi 31 Mart 2025, 180 gün bitişi 29 Haziran 2025 ve 365 gün bitişi 31 Aralık 2025'tir. Pencerelerin bitiş günlerinde gerçekleşen churn olayları hedef pozitif olarak sayılmıştır.
+> **Pencere Bitiş Tarihleri**: Gözlem tarihi `2024-12-31` temel alınarak hesaplanan pencere bitiş tarihleri: 90 gün bitişi `2025-03-31`, 180 gün bitişi `2025-06-29`, 365 gün bitişi `2025-12-31`. Pencerelerin bitiş günlerinde gerçekleşen churn olayları hedef pozitif olarak sayılmıştır.
 
 ### 2.1. Beyan Edilen Veri Kapsamı ile Satır Bazlı Gözlem Ayrımı
 
@@ -38,7 +38,7 @@ Modelleme kohortu, 31 Aralık 2024 gecesi itibarıyla aktif olan müşterilerden
 > **Gözlem Bütünlüğü ve Negatif Hedef Etiketleme Varsayımı**:
 > - Kaynak CSV dosyalarında bağımsız extraction timestamp veya veri akışı bütünlük watermark'ı yer almamaktadır.
 > - Tablodaki maksimum `ended_at` değerinin `2025-12-30` olması, veri kesim tarihi olan `2025-12-31` gününde iptal gerçekleşmemiş olmasından kaynaklanabilir; tek başına bir eksiklik kanıtı değildir.
-> - Ancak `ended_at` değeri `NULL` olan (veya hedef penceresinden sonra sonlanan) aboneliklerin negatif (0) olarak etiketlenmesi, veri kaynağının 2025 yılı boyunca tüm iptal olaylarını eksiksiz yakaladığı (**sağdan sansürleme olmadığı**) varsayımına dayanmaktadır.
+> - Ancak `ended_at` değeri `NULL` olan (veya hedef penceresinden sonra sonlanan) aboneliklerin negatif (0) olarak etiketlenmesi, veri kaynağının `2025-12-31` kesim tarihine kadar tüm iptal olaylarını eksiksiz yakaladığı (**sağdan sansürleme olmadığı**) varsayımına dayanmaktadır.
 
 ---
 
@@ -59,7 +59,7 @@ $$\text{started\_at} \le T_0 \quad \land \quad (\text{ended\_at is NULL} \quad \
 ### Status ve ended_at Tutarlılık Denetimi
 - `status == 'active'` iken `ended_at` dolu kayıt sayısı: **0**
 - `status == 'cancelled'` iken `ended_at` boş kayıt sayısı: **0**
-- Kohorttaki 1.242 aboneliğin 182'sinde nihai `status == 'cancelled'` ve `ended_at > 2024-12-31` görülmektedir. Bu bir tutarsızlık değildir; 2025 yılı içerisinde gerçekleşen ve tahmin edilmek istenen müşteri kaybı olaylarını temsil eder.
+- Kohorttaki 1,242 aboneliğin 182 adedinde `2024-12-31 < ended_at <= 2025-12-31` aralığında iptal gerçekleşmiştir (`target_churn_365d = 1`). Bu bir tutarsızlık değildir; tahmin edilmek istenen ileriye dönük müşteri kaybı olaylarını temsil eder.
 
 ---
 
@@ -75,8 +75,8 @@ Modelleme kohortu üzerinde hesaplanan hedef değişken dağılımları:
 
 > [!IMPORTANT]
 > **Kritik Metodolojik Uyarı – Sınıf Dengesizliği**:
-> - Özellikle 90 günlük hedefte pozitif sınıf oranı yalnızca **%4,51** seviyesindedir (21 negatif örneğe 1 pozitif örnek).
-> - İleride model eğitimi ve değerlendirmesi yapılırken **Accuracy (Doğruluk)** metriği kesinlikle yanıltıcı olacaktır; çünkü tüm tahminleri 0 veren naif bir model %95,49 doğruluk elde eder.
+> - Özellikle 90 günlük hedefte pozitif sınıf oranı yalnızca **%4.51** seviyesindedir (21 negatif örneğe 1 pozitif örnek).
+> - İleride model eğitimi ve değerlendirmesi yapılırken **Accuracy (Doğruluk)** metriği kesinlikle yanıltıcı olacaktır; çünkü tüm tahminleri 0 veren naif bir model %95.49 doğruluk elde eder.
 > - Gelecek modelleme aşamasında **PR-AUC (Precision-Recall AUC)**, **ROC-AUC**, **Recall@k** ve **F-beta** metrikleri temel alınmalıdır.
 > - Hiyerarşik Tutarlılık Doğrulaması: Bütün satırlarda `target_churn_90d <= target_churn_180d <= target_churn_365d` kuralının sağlandığı matematiksel olarak kanıtlanmıştır.
 
@@ -99,7 +99,7 @@ Modelleme veri setine dahil edilen 8 öznitelik $T_0$ anı itibarıyla dondurulm
 
 > [!NOTE]
 > **Özellik Eleme ve Ablation Kararı (v1.1.0)**:
-> - `account_created_at_missing_flag`, mevcut 1.242 kişilik kohortun tamamında `0` olduğu için çıkarılmıştır (gelecekte veri kapsamı değişirse tekrar değerlendirilmelidir).
+> - `account_created_at_missing_flag`, v1.1.0'da orijinal temel kohorttaki sıfır varyans (0 eksik `created_at`) bulgusuna dayanarak çıkarılmıştır; alternatif $T_0$ kohortlarında bu koşul otomatik olarak varsayılmaz ve eksik değer görülürse yeniden değerlendirilmelidir.
 > - `subscription_start_quarter`, `subscription_start_month` üzerinden deterministik olarak türetilebildiği için çıkarılmıştır.
 > - `plan_monthly_price` ve `plan_included_seats`, mevcut plan kataloğunda `plan_name` tarafından birebir belirlendiği için çıkarılmıştır.
 > - `account_to_subscription_lag_days` özelliği deneylerde test edilmiş ancak Slim-No-Lag sürümünden daha düşük performans verdiği için kalıcı pipeline'a eklenmemiştir.
@@ -130,13 +130,13 @@ Aşağıdaki alanlar modelleme feature matrix'ine **kesinlikle dahil edilmemişt
 | Kolon | Kategori | Hariç Tutulma Nedeni |
 |---|:---:|---|
 | `ended_at` | Target Leakage | İptal tarihini doğrudan içerir. Yalnızca hedef oluşturmak ve kohort seçmek için kullanılmıştır. |
-| `status` | Target Leakage | 2025-12-31 tarihindeki nihai durumu yansıtır; churn olayını doğrudan sızdırır. |
+| `status` | Target Leakage | `2025-12-31` tarihindeki nihai durumu yansıtır; churn olayını doğrudan sızdırır. |
 | `churn` | Target Leakage | EDA aşamasındaki genel churn bayrağıdır; doğrudan hedefin kendisidir. |
 | `tenure_days` | Target Leakage | EDA veri setindeki tenure hesabı iptal edilenlerde `ended_at - started_at` kullandığı için post-$T_0$ bilgisi sızdırır. |
 | `seats` | Unverified Temporal | Satın alınan koltuk adedinin $T_0$ tarihindeki tarihsel değeri doğrulanamamıştır. |
 | `mrr` | Unverified Temporal | Sözleşmeli MRR değerinin $T_0$ öncesinde mi yoksa sonrasında mı değiştiğine dair log bulunmamaktadır. |
 | `additional_seats` | Unverified Temporal | `seats - included_seats` farkından türetildiği için koltuk adedi belirsizliğini taşır. |
-| `account_created_at_missing_flag` | Zero Variance in Cohort | Mevcut 1.242 kişilik kohortun tamamında 0 değerindedir; veri kapsamı değişirse yeniden değerlendirilmelidir. |
+| `account_created_at_missing_flag` | Zero Variance in Cohort | v1.1.0'da orijinal temel kohorttaki sıfır varyans bulgusuna dayanarak çıkarılmıştır; alternatif $T_0$ kohortlarında sıfır eksiklik otomatik varsayılmaz. |
 | `subscription_start_quarter` | Redundant Derived Feature | `subscription_start_month` değişkeninden doğrudan türetilebildiği için çıkarılmıştır. |
 | `plan_monthly_price` | Redundant Catalog Attribute | Mevcut plan kataloğunda `plan_name` tarafından birebir belirlendiği için çıkarılmıştır. |
 | `plan_included_seats` | Redundant Catalog Attribute | Mevcut plan kataloğunda `plan_name` tarafından birebir belirlendiği için çıkarılmıştır. |
@@ -149,31 +149,31 @@ Aşağıdaki alanlar modelleme feature matrix'ine **kesinlikle dahil edilmemişt
 
 EDA aşamasında tespit edilen fatura ve ödeme verisi kapsamındaki kısıt, $T_0$ tarihi itibarıyla incelenmiş ve doğrulanmıştır:
 
-- **31 Aralık 2024'e kadar kesilen fatura sayısı**: 917 fatura
+- **`2024-12-31` tarihine kadar kesilen fatura sayısı**: 917 fatura
 - **Bu faturalarla ilişkili tekil abonelik sayısı**: 90 abonelik
-- **31 Aralık 2024'e kadar yapılan ödeme denemesi sayısı**: 946 ödeme denemesi
+- **`2024-12-31` tarihine kadar yapılan ödeme denemesi sayısı**: 946 ödeme denemesi
 - **Ödeme denemesi bulunan tekil abonelik sayısı**: 88 abonelik
-- **1.242 kişilik modelleme kohortundaki fatura geçmişi**: Yalnızca **78 abonelik** (%6.28)
-- **1.242 kişilik modelleme kohortundaki ödeme geçmişi**: Yalnızca **76 abonelik** (%6.12)
-- **365 günlük churn hedefinde pozitif olan 182 aboneliğin fatura geçmişi**: Yalnızca **11 abonelik** (%6.04)
+- **1,242 kişilik modelleme kohortundaki fatura geçmişi**: Yalnızca **78 abonelik** (%6.28)
+- **1,242 kişilik modelleme kohortundaki ödeme geçmişi**: Yalnızca **76 abonelik** (%6.12)
+- **365 günlük churn hedefinde (`target_churn_365d`) pozitif olan 182 aboneliğin fatura geçmişi**: Yalnızca **11 abonelik** (%6.04)
 
 > [!CAUTION]
 > **Stratejik Karar – Fatura Özelliklerinin Baseline Dışında Bırakılması**:
-> Fatura ve ödeme geçmişi popülasyonun %94'ünde mevcut değildir. Bu değişkenlerin baseline modelleme veri setine dahil edilmesi durumunda, model genel müşteri davranışı yerine yalnızca ilk 120 aboneye özel yapay örüntüleri öğrenecektir (Selection Bias). Bu nedenle fatura ve ödeme değişkenleri ana modelleme veri setine **alınmamıştır**.
+> Fatura ve ödeme geçmişi popülasyonun büyük çoğunluğunda mevcut değildir. Bu değişkenlerin baseline modelleme veri setine dahil edilmesi durumunda, model genel müşteri davranışı yerine yalnızca fatura kaydı bulunan dar alt kümeye özel yapay örüntüleri öğrenecektir (Selection Bias). Bu nedenle fatura ve ödeme değişkenleri ana modelleme veri setine **alınmamıştır**.
 
 ---
 
 ## 9. Eksik Değer Politikası
 
 - **`region` (321 eksik)**: Analitik tarafsızlığı korumak amacıyla eksik değerler mod/ortalama gibi yapay yöntemlerle doldurulmamış, `NULL` olarak bırakılmıştır. Birlikte `region_missing_flag` (1/0) bayrağı üretilmiştir.
-- **`created_at` (Kohortta 0 eksik)**: Tüm kohort hesaplarında açılış tarihi eksiksizdir. `account_created_at_missing_flag` mevcut kohortta tamamı 0 olduğu için v1.1.0'da çıkarılmıştır; gelecekte veri kapsamı değişirse yeniden değerlendirilmelidir.
+- **`created_at` / `account_age_days_at_t0` (0 eksik)**: Bu kohortta 0 kayıtta `created_at` eksiktir (`account_age_days_at_t0` nullable `Int64` olarak korunur). `account_created_at_missing_flag` v1.1.0'da orijinal temel kohorttaki sıfır varyans bulgusuna dayanarak çıkarılmıştır; alternatif $T_0$ kohortlarında bu koşul otomatik olarak varsayılmaz.
 - **Kategorik Değişkenler**: Kategorik alanlara (`region`, `segment`, `acquisition_channel`, `plan_name`) bu aşamada One-Hot Encoding veya Ordinal Encoding uygulanmamıştır. Ham kategorik değerler korunmuştur.
 
 ---
 
 ## 10. Modelleme Aşamasına Kalan Sınırlılıklar ve Sonraki Adımlar
 
-1. **Sınıf Dengesizliği Mücadelesi**: Özellikle 90 günlük hedef (%4,51 pozitif) için maliyete duyarlı öğrenme (Cost-sensitive Learning) veya threshold tuning gerekecektir.
-2. **Ayrı Fatura Alt-Modeli Fırsatı**: Faturası bulunan ~80 aboneliklik alt küme üzerinde, ödeme başarısızlıklarının etkisini ölçen ayrı bir mikro-deney tasarlanabilir.
+1. **Sınıf Dengesizliği Mücadelesi**: Özellikle 90 günlük hedef (%4.51 pozitif) için maliyete duyarlı öğrenme (Cost-sensitive Learning) veya threshold tuning gerekecektir.
+2. **Ayrı Fatura Alt-Modeli Fırsatı**: Faturası bulunan 78 aboneliklik alt küme üzerinde, ödeme başarısızlıklarının etkisini ölçen ayrı bir mikro-deney tasarlanabilir.
 3. **Metrik Önceliği**: Kurumsal değerlendirmede False Negative (churn edeceği öngörülemeyen müşteri) maliyeti False Positive maliyetinden çok daha yüksek olduğu için Recall ve PR-AUC hedeflenmelidir.
 4. **Plan Değişikliği Varsayımı**: Güncel plan adı baz alındığından, geçmişte paket değişikliği yapılmışsa bu etkinin izlenemeyeceği göz önünde bulundurulmalıdır.

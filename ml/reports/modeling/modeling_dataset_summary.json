@@ -53,6 +53,9 @@
     "distinct_subscriptions_paid_at_t0": 88,
     "cohort_subscriptions_with_invoices_at_t0": 78,
     "cohort_subscriptions_with_payments_at_t0": 76,
+    "reference_horizon_days": 365,
+    "reference_target_column": "target_churn_365d",
+    "reference_churn_subscriptions_with_invoices_at_t0": 11,
     "churn_365d_subscriptions_with_invoices_at_t0": 11
   },
   "dataset_shape": [

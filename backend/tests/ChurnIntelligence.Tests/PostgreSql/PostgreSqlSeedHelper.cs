@@ -106,7 +106,8 @@ internal static class PostgreSqlSeedHelper
 
     public static async Task<ModelVersion> CreateModelVersionAsync(
         AppDbContext db,
-        string version = "1.0.0-prototype")
+        string version = "1.0.0-prototype",
+        string targetName = "target_churn_365d")
     {
         var model = new ModelVersion
         {
@@ -114,7 +115,7 @@ internal static class PostgreSqlSeedHelper
             Version = version,
             ModelName = "gradient_boosting",
             ConfigurationKey = "balanced_gb_region_excluded",
-            TargetName = "target_churn_365d",
+            TargetName = targetName,
             CalibrationMethod = "sigmoid",
             Scenario = "region_excluded",
             ArtifactLocation = "ml/artifacts/models/final/model.joblib",
@@ -137,7 +138,8 @@ internal static class PostgreSqlSeedHelper
         AppDbContext db,
         Guid tenantId,
         Guid modelVersionId,
-        Guid? initiatedByUserId = null)
+        Guid? initiatedByUserId = null,
+        DateOnly? observationDate = null)
     {
         var now = DateTimeOffset.UtcNow;
         var run = new PredictionRun
@@ -147,7 +149,7 @@ internal static class PostgreSqlSeedHelper
             ModelVersionId = modelVersionId,
             InitiatedByUserId = initiatedByUserId,
             RunType = "historical_simulation",
-            ObservationDate = new DateOnly(2024, 12, 31),
+            ObservationDate = observationDate ?? new DateOnly(2024, 12, 31),
             Status = "completed",
             TotalScored = 1,
             StartedAt = now,

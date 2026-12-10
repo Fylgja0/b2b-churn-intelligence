@@ -241,6 +241,24 @@ public sealed class HistoricalImportValidationTests
             await Assert.ThrowsAsync<HistoricalImportValidationException>(() =>
                 ModelMetadataLoader.LoadAsync(badMetadataFile, artifactFile));
 
+            // Unsupported target -> error
+            var unsupportedTargetNode = JsonNode.Parse(validMetadataJson)!.AsObject();
+            unsupportedTargetNode["target"] = "target_churn_730d";
+            await File.WriteAllTextAsync(badMetadataFile, unsupportedTargetNode.ToJsonString());
+            var unsupportedTargetEx = await Assert.ThrowsAsync<HistoricalImportValidationException>(() =>
+                ModelMetadataLoader.LoadAsync(badMetadataFile, artifactFile));
+            Assert.Contains("unsupported value 'target_churn_730d'", unsupportedTargetEx.Message, StringComparison.OrdinalIgnoreCase);
+
+            // Supported alternative target (90d / 180d) -> succeeds
+            foreach (var supportedTarget in new[] { "target_churn_90d", "target_churn_180d" })
+            {
+                var supportedTargetNode = JsonNode.Parse(validMetadataJson)!.AsObject();
+                supportedTargetNode["target"] = supportedTarget;
+                await File.WriteAllTextAsync(badMetadataFile, supportedTargetNode.ToJsonString());
+                var loadedAlt = await ModelMetadataLoader.LoadAsync(badMetadataFile, artifactFile);
+                Assert.Equal(supportedTarget, loadedAlt.TargetName);
+            }
+
             // Real repository metadata file loads cleanly (with override if artifact not present locally)
             var defaultArtifact = Path.Combine(
                 RepoRoot,

@@ -72,7 +72,7 @@ public sealed class PredictionOutcomesController(IPredictionOutcomeService predi
             {
                 Status = StatusCodes.Status409Conflict,
                 Title = "Observation window incomplete.",
-                Detail = result.ErrorMessage ?? "The 365-day observation window has not completed yet."
+                Detail = result.ErrorMessage ?? "The observation window has not completed yet."
             }),
             PredictionOutcomeCreationStatus.ValidationError => ValidationError(result.ErrorField, result.ErrorMessage),
             _ => BadRequest()

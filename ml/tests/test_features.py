@@ -538,3 +538,268 @@ def test_reports_and_manifests_contain_no_absolute_paths(pipeline_summary: dict)
     assert pipeline_summary["output_csv_path"] == "ml/data/processed/modeling/churn_modeling_dataset.csv"
     assert pipeline_summary["manifest_path"] == "ml/reports/modeling/feature_manifest.json"
     assert pipeline_summary["source_tables_dir"] == "ml/data/processed/tables"
+
+
+def test_build_dataset_in_memory_does_not_write_files(tmp_path: Path) -> None:
+    """Verifies FeaturePipeline.build_dataset() returns structured results without writing files."""
+    out_dir = tmp_path / "out"
+    rep_dir = tmp_path / "reports"
+    pipeline = FeaturePipeline(
+        output_dir=out_dir,
+        reports_dir=rep_dir,
+        observation_date="2023-12-31",
+        cutoff_date="2025-12-31",
+    )
+    result = pipeline.build_dataset()
+
+    assert not out_dir.exists()
+    assert not rep_dir.exists()
+    assert result.observation_date == "2023-12-31"
+    assert result.cutoff_date == "2025-12-31"
+    assert len(result.modeling_dataset) == 660
+    assert result.cohort_statistics.included_in_cohort == 660
+    assert result.status_ended_at_consistency.inconsistencies_found is False
+    assert len(result.target_distributions) == 3
+    assert result.source_coverage.coverage_end_date == "2025-12-31"
+
+
+def test_dynamic_t0_feature_calculations(clean_tables: dict[str, pd.DataFrame]) -> None:
+    """Verifies account age and subscription tenure shift accurately for T0=2023-12-31."""
+    pipeline_2023 = FeaturePipeline(observation_date="2023-12-31", cutoff_date="2025-12-31")
+    result_2023 = pipeline_2023.build_dataset(tables=clean_tables)
+    df_2023 = result_2023.modeling_dataset
+
+    subs = clean_tables["subscriptions"].set_index("subscription_id")
+    accs = clean_tables["accounts"].set_index("account_id")
+    t0_2023 = pd.to_datetime("2023-12-31")
+
+    for _, row in df_2023.iterrows():
+        expected_tenure = (t0_2023 - pd.to_datetime(subs.loc[row["subscription_id"], "started_at"])).days
+        expected_age = (t0_2023 - pd.to_datetime(accs.loc[row["account_id"], "created_at"])).days
+        assert row["subscription_tenure_days_at_t0"] == expected_tenure
+        assert row["account_age_days_at_t0"] == expected_age
+
+    assert (df_2023["subscription_tenure_days_at_t0"] >= 0).all()
+    assert (df_2023["account_age_days_at_t0"] >= 0).all()
+
+    # For subscriptions present in both 2023 and 2024 cohorts, tenure differs by 366 days (2024 leap year)
+    pipeline_2024 = FeaturePipeline(observation_date="2024-12-31", cutoff_date="2025-12-31")
+    df_2024 = pipeline_2024.build_dataset(tables=clean_tables).modeling_dataset
+    merged = df_2023[["subscription_id", "subscription_tenure_days_at_t0", "account_age_days_at_t0"]].merge(
+        df_2024[["subscription_id", "subscription_tenure_days_at_t0", "account_age_days_at_t0"]],
+        on="subscription_id",
+        suffixes=("_2023", "_2024"),
+    )
+    assert len(merged) == 532
+    assert (merged["subscription_tenure_days_at_t0_2024"] - merged["subscription_tenure_days_at_t0_2023"] == 366).all()
+    assert (merged["account_age_days_at_t0_2024"] - merged["account_age_days_at_t0_2023"] == 366).all()
+
+
+def test_dynamic_target_window_boundaries() -> None:
+    """Verifies dynamic target window boundaries for T0=2023-12-31 (2024 leap year)."""
+    pipeline_2023 = FeaturePipeline(observation_date="2023-12-31", cutoff_date="2025-12-31")
+    synthetic_subs = pd.DataFrame([
+        # Ends on T0 -> excluded
+        {"subscription_id": "S1", "account_id": "A1", "plan_id": "PLN_GROWTH", "started_at": "2023-01-01", "ended_at": "2023-12-31", "status": "cancelled"},
+        # Exact 90d boundary (2023-12-31 + 90d = 2024-03-30 in leap year 2024)
+        {"subscription_id": "S2", "account_id": "A2", "plan_id": "PLN_GROWTH", "started_at": "2023-01-01", "ended_at": "2024-03-30", "status": "cancelled"},
+        # Day after 90d boundary -> 90d=0, 180d=1, 365d=1
+        {"subscription_id": "S3", "account_id": "A3", "plan_id": "PLN_GROWTH", "started_at": "2023-01-01", "ended_at": "2024-03-31", "status": "cancelled"},
+        # Exact 180d boundary (2024-06-28)
+        {"subscription_id": "S4", "account_id": "A4", "plan_id": "PLN_GROWTH", "started_at": "2023-01-01", "ended_at": "2024-06-28", "status": "cancelled"},
+        # Day after 180d boundary -> 180d=0, 365d=1
+        {"subscription_id": "S5", "account_id": "A5", "plan_id": "PLN_GROWTH", "started_at": "2023-01-01", "ended_at": "2024-06-29", "status": "cancelled"},
+        # Exact 365d boundary (2024-12-30) -> 365d=1
+        {"subscription_id": "S6", "account_id": "A6", "plan_id": "PLN_GROWTH", "started_at": "2023-01-01", "ended_at": "2024-12-30", "status": "cancelled"},
+        # Day after 365d boundary (2024-12-31) -> 365d=0
+        {"subscription_id": "S7", "account_id": "A7", "plan_id": "PLN_GROWTH", "started_at": "2023-01-01", "ended_at": "2024-12-31", "status": "cancelled"},
+        # NULL ended_at -> all 0
+        {"subscription_id": "S8", "account_id": "A8", "plan_id": "PLN_GROWTH", "started_at": "2023-01-01", "ended_at": None, "status": "active"},
+    ])
+
+    horizons, _ = pipeline_2023.validate_dates_and_censoring({"subscriptions": synthetic_subs})
+    assert horizons == {"90d": "2024-03-30", "180d": "2024-06-28", "365d": "2024-12-30"}
+
+    cohort_df, _ = pipeline_2023.create_modeling_cohort(synthetic_subs)
+    targets_df, _ = pipeline_2023.compute_target_variables(cohort_df, horizons)
+    targets_df = targets_df.set_index("subscription_id")
+
+    assert "S1" not in targets_df.index
+    assert list(targets_df.loc["S2", ["target_churn_90d", "target_churn_180d", "target_churn_365d"]]) == [1, 1, 1]
+    assert list(targets_df.loc["S3", ["target_churn_90d", "target_churn_180d", "target_churn_365d"]]) == [0, 1, 1]
+    assert list(targets_df.loc["S4", ["target_churn_90d", "target_churn_180d", "target_churn_365d"]]) == [0, 1, 1]
+    assert list(targets_df.loc["S5", ["target_churn_90d", "target_churn_180d", "target_churn_365d"]]) == [0, 0, 1]
+    assert list(targets_df.loc["S6", ["target_churn_90d", "target_churn_180d", "target_churn_365d"]]) == [0, 0, 1]
+    assert list(targets_df.loc["S7", ["target_churn_90d", "target_churn_180d", "target_churn_365d"]]) == [0, 0, 0]
+    assert list(targets_df.loc["S8", ["target_churn_90d", "target_churn_180d", "target_churn_365d"]]) == [0, 0, 0]
+
+
+def test_dynamic_manifest_dates_and_target_formulas(clean_tables: dict[str, pd.DataFrame]) -> None:
+    """Verifies build_feature_manifest() derives all dates and formulas dynamically from configured T0."""
+    pipeline_2023 = FeaturePipeline(observation_date="2023-12-31", cutoff_date="2025-12-31")
+    result = pipeline_2023.build_dataset(tables=clean_tables)
+    manifest = pipeline_2023.build_feature_manifest(
+        coverage_report=result.source_coverage,
+        horizon_end_dates=result.horizon_end_dates,
+    )
+
+    assert manifest["observation_date"] == "2023-12-31"
+    assert manifest["dataset_cutoff_date"] == "2025-12-31"
+    assert manifest["prediction_horizons"] == {
+        "90d": {"days": 90, "window_end_date": "2024-03-30"},
+        "180d": {"days": 180, "window_end_date": "2024-06-28"},
+        "365d": {"days": 365, "window_end_date": "2024-12-30"},
+    }
+    assert "2023-12-31" in manifest["cohort_inclusion_rules"]["description"]
+    assert "2024-12-31" not in manifest["cohort_inclusion_rules"]["description"]
+    for excl in manifest["cohort_inclusion_rules"]["exclusions"]:
+        assert "2024-12-31" not in excl
+
+    feat_map = {f["name"]: f for f in manifest["feature_columns"]}
+    assert "2023-12-31" in feat_map["account_age_days_at_t0"]["description"]
+    assert "2024-12-31" not in feat_map["account_age_days_at_t0"]["description"]
+    assert "2023-12-31" in feat_map["subscription_tenure_days_at_t0"]["description"]
+    assert "2024-12-31" not in feat_map["subscription_tenure_days_at_t0"]["description"]
+
+    target_map = {t["name"]: t for t in manifest["target_columns"]}
+    assert target_map["target_churn_90d"]["formula"] == "1 if (2023-12-31 < ended_at <= 2024-03-30) else 0"
+    assert target_map["target_churn_180d"]["formula"] == "1 if (2023-12-31 < ended_at <= 2024-06-28) else 0"
+    assert target_map["target_churn_365d"]["formula"] == "1 if (2023-12-31 < ended_at <= 2024-12-30) else 0"
+
+
+def test_dynamic_report_dates_and_cohort_values(clean_tables: dict[str, pd.DataFrame]) -> None:
+    """Verifies generated Markdown report for T0=2023-12-31 contains 2023 dates/counts and no stale 2024 cohort text."""
+    pipeline_2023 = FeaturePipeline(observation_date="2023-12-31", cutoff_date="2025-12-31")
+    result = pipeline_2023.build_dataset(tables=clean_tables)
+    manifest = pipeline_2023.build_feature_manifest(
+        coverage_report=result.source_coverage,
+        horizon_end_dates=result.horizon_end_dates,
+    )
+    report_md = pipeline_2023.generate_markdown_report(
+        cohort_stats=result.cohort_statistics,
+        consistency_report=result.status_ended_at_consistency,
+        target_stats=result.target_distributions,
+        billing_stats=result.billing_coverage_at_t0,
+        coverage_report=result.source_coverage,
+        manifest=manifest,
+        output_csv_rel_path="ml/data/processed/temporal_validation/train_dataset.csv",
+        region_missing_count=int(result.modeling_dataset["region_missing_flag"].sum()),
+    )
+
+    assert "2023-12-31" in report_md
+    assert "2024-03-30" in report_md
+    assert "2024-06-28" in report_md
+    assert "2024-12-30" in report_md
+    assert "660" in report_md
+    assert "128" in report_md
+
+    # Must not leak stale 2024-12-31 cohort dates or counts
+    assert "2024-12-31" not in report_md
+    assert "31 Aralık 2024" not in report_md
+    assert "2025-03-31" not in report_md
+    assert "2025-06-29" not in report_md
+    assert "1.242" not in report_md
+    assert "1,242" not in report_md
+
+
+def test_billing_coverage_non_365_reference_horizon_metadata(
+    clean_tables: dict[str, pd.DataFrame],
+) -> None:
+    """Verifies horizons_days=[90, 180] reports 180d as reference horizon and leaves 365d field None."""
+    pipeline_180 = FeaturePipeline(horizons_days=[90, 180])
+    result = pipeline_180.build_dataset(tables=clean_tables)
+    billing = result.billing_coverage_at_t0
+
+    assert billing.reference_horizon_days == 180
+    assert billing.reference_target_column == "target_churn_180d"
+    assert billing.churn_365d_subscriptions_with_invoices_at_t0 is None
+
+    # Independently verify 180d churned subs with invoices <= T0
+    inv_subs_t0 = set(
+        clean_tables["invoices"][clean_tables["invoices"]["invoice_date"] <= pipeline_180.observation_date][
+            "subscription_id"
+        ].unique()
+    )
+    churn_180_subs = set(
+        result.modeling_dataset[result.modeling_dataset["target_churn_180d"] == 1]["subscription_id"].unique()
+    )
+    assert billing.reference_churn_subscriptions_with_invoices_at_t0 == len(churn_180_subs & inv_subs_t0)
+
+    manifest = pipeline_180.build_feature_manifest(
+        coverage_report=result.source_coverage,
+        horizon_end_dates=result.horizon_end_dates,
+        account_age_missing_count=result.account_age_missing_count,
+    )
+    report_md = pipeline_180.generate_markdown_report(
+        cohort_stats=result.cohort_statistics,
+        consistency_report=result.status_ended_at_consistency,
+        target_stats=result.target_distributions,
+        billing_stats=billing,
+        coverage_report=result.source_coverage,
+        manifest=manifest,
+        output_csv_rel_path="ml/data/processed/modeling/churn_modeling_dataset.csv",
+        region_missing_count=result.region_missing_count,
+        account_age_missing_count=result.account_age_missing_count,
+    )
+    assert "180 günlük churn hedefinde (`target_churn_180d`)" in report_md
+    assert "365 günlük churn hedefinde" not in report_md
+
+
+def test_billing_coverage_default_365_preserved(clean_tables: dict[str, pd.DataFrame]) -> None:
+    """Verifies default 90/180/365 configuration preserves 365d billing coverage value (11)."""
+    pipeline = FeaturePipeline()
+    result = pipeline.build_dataset(tables=clean_tables)
+    billing = result.billing_coverage_at_t0
+
+    assert billing.reference_horizon_days == 365
+    assert billing.reference_target_column == "target_churn_365d"
+    assert billing.reference_churn_subscriptions_with_invoices_at_t0 == 11
+    assert billing.churn_365d_subscriptions_with_invoices_at_t0 == 11
+
+
+def test_missing_account_created_at_reflected_in_manifest_and_report(
+    clean_tables: dict[str, pd.DataFrame],
+) -> None:
+    """
+    Verifies that an active cohort account with created_at=None does not crash the pipeline,
+    preserves nullable Int64 account_age_days_at_t0, and reports exact missing count in manifest and Markdown report.
+    """
+    tables_mut = {k: v.copy() for k, v in clean_tables.items()}
+    pipeline = FeaturePipeline()
+
+    # Pick an account known to be in the active T0 cohort
+    baseline_result = pipeline.build_dataset(tables=clean_tables)
+    target_acc_id = baseline_result.modeling_dataset.iloc[0]["account_id"]
+    tables_mut["accounts"].loc[tables_mut["accounts"]["account_id"] == target_acc_id, "created_at"] = None
+
+    result = pipeline.build_dataset(tables=tables_mut)
+    assert result.account_age_missing_count == 1
+    assert str(result.modeling_dataset["account_age_days_at_t0"].dtype) == "Int64"
+    assert int(result.modeling_dataset["account_age_days_at_t0"].isna().sum()) == 1
+
+    manifest = pipeline.build_feature_manifest(
+        coverage_report=result.source_coverage,
+        horizon_end_dates=result.horizon_end_dates,
+        account_age_missing_count=result.account_age_missing_count,
+    )
+    feat_map = {f["name"]: f for f in manifest["feature_columns"]}
+    assert "1 missing values" in feat_map["account_age_days_at_t0"]["missing_value_policy"]
+    assert "0 missing values" not in feat_map["account_age_days_at_t0"]["missing_value_policy"]
+    assert "1 missing" in manifest["missing_value_policy"]["created_at"]
+
+    excluded_map = {e["name"]: e for e in manifest["excluded_columns"]}
+    assert "not automatically assumed" in excluded_map["account_created_at_missing_flag"]["reason"].lower()
+
+    report_md = pipeline.generate_markdown_report(
+        cohort_stats=result.cohort_statistics,
+        consistency_report=result.status_ended_at_consistency,
+        target_stats=result.target_distributions,
+        billing_stats=result.billing_coverage_at_t0,
+        coverage_report=result.source_coverage,
+        manifest=manifest,
+        output_csv_rel_path="ml/data/processed/modeling/churn_modeling_dataset.csv",
+        region_missing_count=result.region_missing_count,
+        account_age_missing_count=result.account_age_missing_count,
+    )
+    assert "`created_at` / `account_age_days_at_t0` (1 eksik)" in report_md
+    assert "1 kayıtta `created_at` eksiktir" in report_md

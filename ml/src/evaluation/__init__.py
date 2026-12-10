@@ -35,6 +35,21 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
         "ml.src.evaluation.compare_experiments",
         "render_comparison_markdown",
     ),
+    # build_temporal_validation
+    "TemporalSplitConfig": ("ml.src.evaluation.build_temporal_validation", "TemporalSplitConfig"),
+    "TemporalSplitResult": ("ml.src.evaluation.build_temporal_validation", "TemporalSplitResult"),
+    "build_temporal_validation_split": (
+        "ml.src.evaluation.build_temporal_validation",
+        "build_temporal_validation_split",
+    ),
+    "render_temporal_split_report": (
+        "ml.src.evaluation.build_temporal_validation",
+        "render_temporal_split_report",
+    ),
+    "validate_temporal_dates": (
+        "ml.src.evaluation.build_temporal_validation",
+        "validate_temporal_dates",
+    ),
 }
 
 __all__ = list(_EXPORT_MAP.keys())

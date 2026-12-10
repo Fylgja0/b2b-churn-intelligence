@@ -89,7 +89,10 @@ class BillingCoverageAtT0:
     distinct_subscriptions_paid_at_t0: int
     cohort_subscriptions_with_invoices_at_t0: int
     cohort_subscriptions_with_payments_at_t0: int
-    churn_365d_subscriptions_with_invoices_at_t0: int
+    reference_horizon_days: int
+    reference_target_column: str
+    reference_churn_subscriptions_with_invoices_at_t0: int
+    churn_365d_subscriptions_with_invoices_at_t0: Optional[int] = None
 
 
 @dataclass
@@ -108,6 +111,24 @@ class SourceCoverageReport:
     observed_max_started_at: str
     observed_max_ended_at: str
     label_observability_assumption: str
+
+
+@dataclass
+class FeatureDatasetBuildResult:
+    """In-memory result of building a point-in-time modeling dataset without disk I/O."""
+
+    observation_date: str
+    cutoff_date: str
+    horizons_days: List[int]
+    horizon_end_dates: Dict[str, str]
+    modeling_dataset: pd.DataFrame
+    cohort_statistics: CohortStatistics
+    status_ended_at_consistency: ConsistencyCheckReport
+    target_distributions: List[TargetDistribution]
+    billing_coverage_at_t0: BillingCoverageAtT0
+    source_coverage: SourceCoverageReport
+    account_age_missing_count: int
+    region_missing_count: int
 
 
 class FeaturePipeline:
@@ -141,6 +162,17 @@ class FeaturePipeline:
         logger.info(f"Loaded {len(tables)} clean source tables from {to_relative_path(self.tables_dir)}")
         return tables
 
+    def _compute_horizon_end_dates(self) -> Dict[str, str]:
+        """Computes inclusive window end dates for all configured prediction horizons."""
+        t0_dt = pd.to_datetime(self.observation_date)
+        horizon_end_dates: Dict[str, str] = {}
+        for h in self.horizons_days:
+            if h <= 0:
+                raise ValueError(f"Prediction horizon must be positive, got {h} days.")
+            end_dt = t0_dt + pd.Timedelta(days=h)
+            horizon_end_dates[f"{h}d"] = end_dt.strftime("%Y-%m-%d")
+        return horizon_end_dates
+
     def validate_dates_and_censoring(
         self, tables: Dict[str, pd.DataFrame]
     ) -> Tuple[Dict[str, str], SourceCoverageReport]:
@@ -153,6 +185,8 @@ class FeaturePipeline:
 
         horizon_end_dates = {}
         for h in self.horizons_days:
+            if h <= 0:
+                raise ValueError(f"Prediction horizon must be positive, got {h} days.")
             end_dt = t0_dt + pd.Timedelta(days=h)
             if end_dt > cutoff_dt:
                 raise ValueError(
@@ -182,7 +216,7 @@ class FeaturePipeline:
             observed_max_ended_at=observed_max_ended,
             label_observability_assumption=(
                 "Negative churn labels (ended_at IS NULL or ended_at > window_end_date) assume "
-                "complete event capture through declared cutoff date 2025-12-31 without right-censoring unobserved cancellations."
+                f"complete event capture through declared cutoff date {self.cutoff_date} without right-censoring unobserved cancellations."
             ),
         )
         self.source_coverage = coverage_report
@@ -296,7 +330,7 @@ class FeaturePipeline:
 
             pos_count = int(df[col_name].sum())
             neg_count = len(df) - pos_count
-            pos_rate = round(float(pos_count / len(df) * 100), 2)
+            pos_rate = round(float(pos_count / len(df) * 100), 2) if len(df) > 0 else 0.0
 
             target_stats.append(
                 TargetDistribution(
@@ -309,13 +343,13 @@ class FeaturePipeline:
             )
             logger.info(f"Target {col_name} (<= {end_date}): {pos_count} positive, {neg_count} negative ({pos_rate}%)")
 
-        # Hierarchical monotonicity check
-        t90 = df["target_churn_90d"]
-        t180 = df["target_churn_180d"]
-        t365 = df["target_churn_365d"]
-        monotonic = ((t90 <= t180) & (t180 <= t365)).all()
-        if not monotonic:
-            raise ValueError("Target hierarchy violation: target_churn_90d <= target_churn_180d <= target_churn_365d failed!")
+        # Hierarchical monotonicity check across configured horizons
+        sorted_horizons = sorted(self.horizons_days)
+        for shorter, longer in zip(sorted_horizons, sorted_horizons[1:]):
+            if not (df[f"target_churn_{shorter}d"] <= df[f"target_churn_{longer}d"]).all():
+                raise ValueError(
+                    f"Target hierarchy violation: target_churn_{shorter}d <= target_churn_{longer}d failed!"
+                )
 
         return df, target_stats
 
@@ -324,7 +358,9 @@ class FeaturePipeline:
         invoices_df: pd.DataFrame,
         payments_df: pd.DataFrame,
         cohort_subs: set[str],
-        churn_365_subs: set[str],
+        churn_ref_subs: set[str],
+        reference_horizon_days: int = 365,
+        reference_target_column: Optional[str] = None,
     ) -> BillingCoverageAtT0:
         """
         Evaluates billing and payment history strictly up to T0.
@@ -333,6 +369,8 @@ class FeaturePipeline:
         - Invoices: invoice_date <= T0
         - Payments: attempted_at <= T0 AND invoice was issued on/before T0
         """
+        ref_target_col = reference_target_column or f"target_churn_{reference_horizon_days}d"
+
         t0_inv = invoices_df[invoices_df["invoice_date"] <= self.observation_date].copy()
         t0_inv_ids = set(t0_inv["invoice_id"].unique())
         t0_inv_subs = set(t0_inv["subscription_id"].unique())
@@ -347,7 +385,10 @@ class FeaturePipeline:
 
         cohort_inv_subs = cohort_subs.intersection(t0_inv_subs)
         cohort_pay_subs = cohort_subs.intersection(t0_pay_subs)
-        churn_inv_subs = churn_365_subs.intersection(t0_inv_subs)
+        churn_inv_subs = churn_ref_subs.intersection(t0_inv_subs)
+
+        ref_churn_inv_count = len(churn_inv_subs)
+        churn_365_inv_count = ref_churn_inv_count if reference_horizon_days == 365 else None
 
         stats = BillingCoverageAtT0(
             invoices_at_t0=len(t0_inv),
@@ -356,14 +397,17 @@ class FeaturePipeline:
             distinct_subscriptions_paid_at_t0=len(t0_pay_subs),
             cohort_subscriptions_with_invoices_at_t0=len(cohort_inv_subs),
             cohort_subscriptions_with_payments_at_t0=len(cohort_pay_subs),
-            churn_365d_subscriptions_with_invoices_at_t0=len(churn_inv_subs),
+            reference_horizon_days=reference_horizon_days,
+            reference_target_column=ref_target_col,
+            reference_churn_subscriptions_with_invoices_at_t0=ref_churn_inv_count,
+            churn_365d_subscriptions_with_invoices_at_t0=churn_365_inv_count,
         )
 
         logger.info(
             f"Billing at T0: {stats.invoices_at_t0} invoices ({stats.distinct_subscriptions_invoiced_at_t0} subs), "
             f"{stats.payments_at_t0} payments ({stats.distinct_subscriptions_paid_at_t0} subs). "
             f"Cohort coverage: {stats.cohort_subscriptions_with_invoices_at_t0}/{len(cohort_subs)} subs with invoices, "
-            f"365d churn coverage: {stats.churn_365d_subscriptions_with_invoices_at_t0} subs with invoices."
+            f"{reference_horizon_days}d churn coverage: {stats.reference_churn_subscriptions_with_invoices_at_t0} subs with invoices."
         )
         return stats
 
@@ -431,7 +475,8 @@ class FeaturePipeline:
         # Calendar features
         merged["subscription_start_month"] = started_at_dt.dt.month.astype("int64")
 
-        # Final ordered columns (2 Metadata + 8 Features + 3 Targets = 13)
+        # Final ordered columns (2 Metadata + 8 Features + configured Targets)
+        target_columns = [f"target_churn_{h}d" for h in self.horizons_days]
         ordered_columns = [
             # Metadata
             "subscription_id",
@@ -446,18 +491,81 @@ class FeaturePipeline:
             "subscription_start_month",
             "plan_name",
             # Targets
-            "target_churn_90d",
-            "target_churn_180d",
-            "target_churn_365d",
+            *target_columns,
         ]
 
         final_df = merged[ordered_columns].sort_values(by="subscription_id", ascending=True).reset_index(drop=True)
         return final_df
 
+    def build_dataset(
+        self,
+        tables: Optional[Dict[str, pd.DataFrame]] = None,
+    ) -> FeatureDatasetBuildResult:
+        """
+        Executes point-in-time cohort selection, target calculation, billing coverage evaluation,
+        and feature engineering in memory without writing any files to disk.
+        """
+        loaded_tables = tables if tables is not None else self.load_clean_tables()
+
+        # Step 1: Validate dates, cutoff, and censoring
+        horizon_end_dates, coverage_report = self.validate_dates_and_censoring(loaded_tables)
+
+        # Step 2: Check status and ended_at consistency
+        consistency_report = self.check_status_ended_at_consistency(loaded_tables["subscriptions"])
+
+        # Step 3: Create cohort
+        cohort_df, cohort_stats = self.create_modeling_cohort(loaded_tables["subscriptions"])
+
+        # Step 4: Compute targets
+        cohort_with_targets, target_stats = self.compute_target_variables(cohort_df, horizon_end_dates)
+
+        # Step 5: Evaluate billing coverage at T0
+        ref_horizon = 365 if 365 in self.horizons_days else max(self.horizons_days)
+        ref_target_col = f"target_churn_{ref_horizon}d"
+        churn_ref_subs = set(
+            cohort_with_targets[cohort_with_targets[ref_target_col] == 1]["subscription_id"].unique()
+        )
+        cohort_subs = set(cohort_with_targets["subscription_id"].unique())
+        billing_stats = self.compute_billing_coverage_at_t0(
+            loaded_tables["invoices"],
+            loaded_tables["payments"],
+            cohort_subs,
+            churn_ref_subs,
+            reference_horizon_days=ref_horizon,
+            reference_target_column=ref_target_col,
+        )
+
+        # Step 6: Engineer features
+        modeling_dataset = self.engineer_features(
+            cohort_with_targets, loaded_tables["accounts"], loaded_tables["plans"]
+        )
+
+        account_age_missing_count = int(modeling_dataset["account_age_days_at_t0"].isna().sum())
+        region_missing_count = int(modeling_dataset["region_missing_flag"].sum())
+
+        return FeatureDatasetBuildResult(
+            observation_date=self.observation_date,
+            cutoff_date=self.cutoff_date,
+            horizons_days=list(self.horizons_days),
+            horizon_end_dates=horizon_end_dates,
+            modeling_dataset=modeling_dataset,
+            cohort_statistics=cohort_stats,
+            status_ended_at_consistency=consistency_report,
+            target_distributions=target_stats,
+            billing_coverage_at_t0=billing_stats,
+            source_coverage=coverage_report,
+            account_age_missing_count=account_age_missing_count,
+            region_missing_count=region_missing_count,
+        )
+
     def build_feature_manifest(
-        self, coverage_report: Optional[SourceCoverageReport] = None
+        self,
+        coverage_report: Optional[SourceCoverageReport] = None,
+        horizon_end_dates: Optional[Dict[str, str]] = None,
+        account_age_missing_count: Optional[int] = None,
     ) -> Dict[str, Any]:
         """Constructs the comprehensive feature manifest detailing definitions, sources, coverage, and exclusions."""
+        resolved_horizons = horizon_end_dates or self._compute_horizon_end_dates()
         cov = coverage_report or self.source_coverage or SourceCoverageReport(
             coverage_start_date=DATASET_START_DATE,
             coverage_end_date=self.cutoff_date,
@@ -467,19 +575,49 @@ class FeaturePipeline:
             observed_max_ended_at="2025-12-30",
             label_observability_assumption=(
                 "Negative churn labels (ended_at IS NULL or ended_at > window_end_date) assume "
-                "complete event capture through declared cutoff date 2025-12-31 without right-censoring unobserved cancellations."
+                f"complete event capture through declared cutoff date {self.cutoff_date} without right-censoring unobserved cancellations."
             ),
         )
+
+        prediction_horizons = {
+            f"{h}d": {"days": h, "window_end_date": resolved_horizons[f"{h}d"]}
+            for h in self.horizons_days
+        }
+
+        target_columns = [
+            {
+                "name": f"target_churn_{h}d",
+                "horizon_days": h,
+                "window_end_date": resolved_horizons[f"{h}d"],
+                "formula": f"1 if ({self.observation_date} < ended_at <= {resolved_horizons[f'{h}d']}) else 0",
+                "description": f"Subscription churned within {h} days after observation date ({self.observation_date}).",
+            }
+            for h in self.horizons_days
+        ]
+
+        if account_age_missing_count is not None:
+            account_age_missing_policy = (
+                f"Nullable Int64; {account_age_missing_count} missing values observed in this cohort."
+            )
+            created_at_missing_policy = (
+                f"Keep raw date ({account_age_missing_count} missing in this cohort); "
+                "account_created_at_missing_flag was excluded in v1.1.0 based on zero variance in the original "
+                "baseline cohort and is not automatically assumed to have zero variance in alternative T0 cohorts."
+            )
+        else:
+            account_age_missing_policy = (
+                "Nullable Int64; missingness depends on account created_at coverage in the configured cohort."
+            )
+            created_at_missing_policy = (
+                "Keep raw date; account_created_at_missing_flag was excluded in v1.1.0 based on zero variance "
+                "in the original baseline cohort and is not automatically assumed to have zero variance in alternative T0 cohorts."
+            )
 
         return {
             "version": "1.1.0",
             "observation_date": self.observation_date,
             "dataset_cutoff_date": self.cutoff_date,
-            "prediction_horizons": {
-                "90d": {"days": 90, "window_end_date": "2025-03-31"},
-                "180d": {"days": 180, "window_end_date": "2025-06-29"},
-                "365d": {"days": 365, "window_end_date": "2025-12-31"},
-            },
+            "prediction_horizons": prediction_horizons,
             "source_info": {
                 "dataset_name": "Analytics Engineering – SaaS Subscriptions & Customer Churn Dataset v1.0.0",
                 "source_url": "https://www.analyticsengineering.com/datasets/saas-subscriptions",
@@ -490,10 +628,10 @@ class FeaturePipeline:
             "cohort_inclusion_rules": {
                 "rule": "started_at <= OBSERVATION_DATE and (ended_at IS NULL or ended_at > OBSERVATION_DATE)",
                 "observation_date": self.observation_date,
-                "description": "Subscriptions active at the end of day on 2024-12-31.",
+                "description": f"Subscriptions active at the end of day on {self.observation_date}.",
                 "exclusions": [
-                    "Subscriptions ended on or before 2024-12-31 (already churned)",
-                    "Subscriptions started after 2024-12-31 (not yet active)",
+                    f"Subscriptions ended on or before {self.observation_date} (already churned)",
+                    f"Subscriptions started after {self.observation_date} (not yet active)",
                     "Subscriptions with missing started_at date",
                 ],
             },
@@ -552,8 +690,8 @@ class FeaturePipeline:
                     "temporal_reliability": "verified",
                     "source_table": "accounts",
                     "source_column": "created_at",
-                    "description": "Number of elapsed calendar days from account creation (created_at) to observation date T0 (2024-12-31).",
-                    "missing_value_policy": "Nullable Int64; 0 missing values in verified cohort.",
+                    "description": f"Number of elapsed calendar days from account creation (created_at) to observation date T0 ({self.observation_date}).",
+                    "missing_value_policy": account_age_missing_policy,
                 },
                 {
                     "name": "subscription_tenure_days_at_t0",
@@ -561,7 +699,7 @@ class FeaturePipeline:
                     "temporal_reliability": "verified",
                     "source_table": "subscriptions",
                     "source_column": "started_at",
-                    "description": "Number of elapsed calendar days from subscription start (started_at) to observation date T0 (2024-12-31). Leakage-free tenure.",
+                    "description": f"Number of elapsed calendar days from subscription start (started_at) to observation date T0 ({self.observation_date}). Leakage-free tenure.",
                     "missing_value_policy": "Mandatory integer; non-negative.",
                 },
                 {
@@ -583,29 +721,7 @@ class FeaturePipeline:
                     "missing_value_policy": "Mandatory categorical, 0 missing values.",
                 },
             ],
-            "target_columns": [
-                {
-                    "name": "target_churn_90d",
-                    "horizon_days": 90,
-                    "window_end_date": "2025-03-31",
-                    "formula": "1 if (2024-12-31 < ended_at <= 2025-03-31) else 0",
-                    "description": "Subscription churned within 90 days after observation date.",
-                },
-                {
-                    "name": "target_churn_180d",
-                    "horizon_days": 180,
-                    "window_end_date": "2025-06-29",
-                    "formula": "1 if (2024-12-31 < ended_at <= 2025-06-29) else 0",
-                    "description": "Subscription churned within 180 days after observation date.",
-                },
-                {
-                    "name": "target_churn_365d",
-                    "horizon_days": 365,
-                    "window_end_date": "2025-12-31",
-                    "formula": "1 if (2024-12-31 < ended_at <= 2025-12-31) else 0",
-                    "description": "Subscription churned within 365 days after observation date.",
-                },
-            ],
+            "target_columns": target_columns,
             "excluded_columns": [
                 {
                     "name": "ended_at",
@@ -615,12 +731,12 @@ class FeaturePipeline:
                 {
                     "name": "status",
                     "category": "target_leakage",
-                    "reason": "Encodes final lifecycle status of subscription at dataset cutoff (2025-12-31), contaminating T0 prediction with future state.",
+                    "reason": f"Encodes final lifecycle status of subscription at dataset cutoff ({self.cutoff_date}), contaminating T0 prediction with future state.",
                 },
                 {
                     "name": "churn",
                     "category": "target_leakage",
-                    "reason": "EDA churn label based on status == 'cancelled' over full 2023-2025 period; constitutes direct label leakage.",
+                    "reason": "EDA churn label based on status == 'cancelled' over full dataset period; constitutes direct label leakage.",
                 },
                 {
                     "name": "tenure_days",
@@ -685,7 +801,11 @@ class FeaturePipeline:
                 {
                     "name": "account_created_at_missing_flag",
                     "category": "zero_variance_in_cohort",
-                    "reason": "Constant 0 across all 1,242 rows in the current modeling cohort (0 missing created_at values). Must be re-evaluated if future data coverage changes.",
+                    "reason": (
+                        "Excluded in v1.1.0 based on zero variance (0 missing created_at values) in the original "
+                        "baseline 2024-12-31 cohort. This condition is not automatically assumed for alternative T0 "
+                        "cohorts and must be re-evaluated if missing created_at values appear."
+                    ),
                 },
                 {
                     "name": "subscription_start_quarter",
@@ -721,9 +841,9 @@ class FeaturePipeline:
                 ),
             },
             "missing_value_policy": {
-                "region": "Keep raw NULL (321 rows in cohort). Do not impute with mean/mode/synthetic categories. Indicator flag created.",
+                "region": "Keep raw NULL without imputation (do not impute with mean/mode/synthetic categories). Indicator flag created.",
                 "region_missing_flag": "1 when region is NULL, 0 otherwise.",
-                "created_at": "Keep raw date; 0 missing in current 1,242-row cohort. account_created_at_missing_flag excluded due to zero variance (re-evaluate if data coverage changes).",
+                "created_at": created_at_missing_policy,
                 "categorical_handling": "String values preserved without one-hot or ordinal encoding.",
             },
         }
@@ -737,11 +857,71 @@ class FeaturePipeline:
         coverage_report: SourceCoverageReport,
         manifest: Dict[str, Any],
         output_csv_rel_path: str,
+        region_missing_count: Optional[int] = None,
+        account_age_missing_count: Optional[int] = None,
     ) -> str:
         """Generates detailed modeling dataset report adhering to specification."""
-        t_90 = next(t for t in target_stats if t.horizon_days == 90)
-        t_180 = next(t for t in target_stats if t.horizon_days == 180)
-        t_365 = next(t for t in target_stats if t.horizon_days == 365)
+        sorted_targets = sorted(target_stats, key=lambda t: t.horizon_days)
+        t_min = sorted_targets[0]
+        t_max = sorted_targets[-1]
+        t_billing_ref = next(
+            (t for t in sorted_targets if t.horizon_days == billing_stats.reference_horizon_days),
+            t_max,
+        )
+
+        manifest_rel_path = to_relative_path(self.reports_dir / "feature_manifest.json")
+        total_subs = cohort_stats.total_subscriptions
+        included = cohort_stats.included_in_cohort
+
+        def _pct(part: int, whole: int) -> float:
+            return (part / whole * 100.0) if whole > 0 else 0.0
+
+        def _imbalance_ratio(neg: int, pos: int) -> str:
+            return f"~1:{neg // pos}" if pos > 0 else "N/A"
+
+        horizon_rows = [
+            f"| `target_churn_{t.horizon_days}d` | {t.horizon_days} gün | {self.observation_date} | "
+            f"{t.window_end_date} | `{self.observation_date} < ended_at <= {t.window_end_date}` |"
+            for t in sorted_targets
+        ]
+        horizon_summary_parts = [
+            f"{t.horizon_days} gün bitişi `{t.window_end_date}`" for t in sorted_targets
+        ]
+        horizon_summary_text = ", ".join(horizon_summary_parts)
+
+        target_dist_rows = [
+            f"| `target_churn_{t.horizon_days}d` | {t.positive_count:,} | {t.negative_count:,} | "
+            f"{included:,} | **%{t.positive_rate_pct:.2f}** | {_imbalance_ratio(t.negative_count, t.positive_count)} |"
+            for t in sorted_targets
+        ]
+
+        naive_acc_pct = 100.0 - t_min.positive_rate_pct
+        min_imbalance_desc = (
+            f" ({t_min.negative_count // t_min.positive_count} negatif örneğe 1 pozitif örnek)"
+            if t_min.positive_count > 0
+            else ""
+        )
+        hierarchy_expr = " <= ".join(f"target_churn_{t.horizon_days}d" for t in sorted_targets)
+
+        region_missing_label = (
+            f"`region` ({region_missing_count:,} eksik)"
+            if region_missing_count is not None
+            else "`region`"
+        )
+        if account_age_missing_count is not None:
+            created_at_missing_line = (
+                f"- **`created_at` / `account_age_days_at_t0` ({account_age_missing_count:,} eksik)**: "
+                f"Bu kohortta {account_age_missing_count:,} kayıtta `created_at` eksiktir "
+                f"(`account_age_days_at_t0` nullable `Int64` olarak korunur). `account_created_at_missing_flag` "
+                f"v1.1.0'da orijinal temel kohorttaki sıfır varyans bulgusuna dayanarak çıkarılmıştır; "
+                f"alternatif $T_0$ kohortlarında bu koşul otomatik olarak varsayılmaz."
+            )
+        else:
+            created_at_missing_line = (
+                "- **`created_at` / `account_age_days_at_t0`**: `account_age_days_at_t0` nullable `Int64` "
+                "olarak korunur. `account_created_at_missing_flag` v1.1.0'da orijinal temel kohorttaki sıfır "
+                "varyans bulgusuna dayanarak çıkarılmıştır; alternatif $T_0$ kohortlarında bu koşul otomatik olarak varsayılmaz."
+            )
 
         md = [
             "# SaaS Churn Intelligence – Zaman Noktası Tabanlı Modelleme Veri Seti Raporu",
@@ -755,25 +935,23 @@ class FeaturePipeline:
             "",
             f"- **Gözlem Tarihi ($T_0$ / Observation Date)**: `{self.observation_date}` (Günün sonu)",
             f"- **Beyan Edilen Veri Kapsamı Bitiş Tarihi**: `{coverage_report.coverage_end_date}`",
-            f"- **Modelleme Kohortu Büyüklüğü**: {cohort_stats.included_in_cohort:,} aktif abonelik",
+            f"- **Modelleme Kohortu Büyüklüğü**: {included:,} aktif abonelik",
             f"- **Üretilen Veri Seti**: `{output_csv_rel_path}`",
-            "- **Özellik Manifestosu**: `ml/reports/modeling/feature_manifest.json`",
+            f"- **Özellik Manifestosu**: `{manifest_rel_path}`",
             "",
             "---",
             "",
             "## 2. Zaman Noktası ($T_0$), Tahmin Ufukları ve Veri Kapsamı",
             "",
-            "Modelleme kohortu, 31 Aralık 2024 gecesi itibarıyla aktif olan müşterilerden oluşturulmuştur. "
-            "Aynı gözlem anı için üç farklı karar penceresini temsil eden ileriye dönük ikili churn hedef değişkenleri üretilmiştir:",
+            f"Modelleme kohortu, `{self.observation_date}` gün sonu itibarıyla aktif olan müşterilerden oluşturulmuştur. "
+            f"Aynı gözlem anı için {len(sorted_targets)} farklı karar penceresini temsil eden ileriye dönük ikili churn hedef değişkenleri üretilmiştir:",
             "",
             "| Hedef Değişken | Tahmin Ufku | Başlangıç Tarihi | Bitiş Tarihi (Dahil) | Mantıksal Koşul |",
             "|---|:---:|:---:|:---:|---|",
-            f"| `target_churn_90d` | 90 gün | 2024-12-31 | {t_90.window_end_date} | `2024-12-31 < ended_at <= 2025-03-31` |",
-            f"| `target_churn_180d` | 180 gün | 2024-12-31 | {t_180.window_end_date} | `2024-12-31 < ended_at <= 2025-06-29` |",
-            f"| `target_churn_365d` | 365 gün | 2024-12-31 | {t_365.window_end_date} | `2024-12-31 < ended_at <= 2025-12-31` |",
+            *horizon_rows,
             "",
             "> [!NOTE]",
-            "> **Pencere Bitiş Tarihleri**: 2025 yılı artık yıl değildir (Şubat 28 gündür). 90 gün bitişi 31 Mart 2025, 180 gün bitişi 29 Haziran 2025 ve 365 gün bitişi 31 Aralık 2025'tir. Pencerelerin bitiş günlerinde gerçekleşen churn olayları hedef pozitif olarak sayılmıştır.",
+            f"> **Pencere Bitiş Tarihleri**: Gözlem tarihi `{self.observation_date}` temel alınarak hesaplanan pencere bitiş tarihleri: {horizon_summary_text}. Pencerelerin bitiş günlerinde gerçekleşen churn olayları hedef pozitif olarak sayılmıştır.",
             "",
             "### 2.1. Beyan Edilen Veri Kapsamı ile Satır Bazlı Gözlem Ayrımı",
             "",
@@ -787,8 +965,8 @@ class FeaturePipeline:
             "> [!IMPORTANT]",
             "> **Gözlem Bütünlüğü ve Negatif Hedef Etiketleme Varsayımı**:",
             "> - Kaynak CSV dosyalarında bağımsız extraction timestamp veya veri akışı bütünlük watermark'ı yer almamaktadır.",
-            "> - Tablodaki maksimum `ended_at` değerinin `2025-12-30` olması, veri kesim tarihi olan `2025-12-31` gününde iptal gerçekleşmemiş olmasından kaynaklanabilir; tek başına bir eksiklik kanıtı değildir.",
-            "> - Ancak `ended_at` değeri `NULL` olan (veya hedef penceresinden sonra sonlanan) aboneliklerin negatif (0) olarak etiketlenmesi, veri kaynağının 2025 yılı boyunca tüm iptal olaylarını eksiksiz yakaladığı (**sağdan sansürleme olmadığı**) varsayımına dayanmaktadır.",
+            f"> - Tablodaki maksimum `ended_at` değerinin `{coverage_report.observed_max_ended_at}` olması, veri kesim tarihi olan `{coverage_report.coverage_end_date}` gününde iptal gerçekleşmemiş olmasından kaynaklanabilir; tek başına bir eksiklik kanıtı değildir.",
+            f"> - Ancak `ended_at` değeri `NULL` olan (veya hedef penceresinden sonra sonlanan) aboneliklerin negatif (0) olarak etiketlenmesi, veri kaynağının `{coverage_report.coverage_end_date}` kesim tarihine kadar tüm iptal olaylarını eksiksiz yakaladığı (**sağdan sansürleme olmadığı**) varsayımına dayanmaktadır.",
             "",
             "---",
             "",
@@ -800,16 +978,16 @@ class FeaturePipeline:
             "### Kohort Dağılım Tablosu",
             "| Kategori | Kayıt Sayısı | Oran (%) | Dahil Edilme Durumu |",
             "|---|---:|---:|:---:|",
-            f"| **Modelleme Kohortuna Dahil** | **{cohort_stats.included_in_cohort:,}** | **%{cohort_stats.included_in_cohort / cohort_stats.total_subscriptions * 100:.2f}** | **Dahil Edildi ✅** |",
-            f"| $T_0$ Tarihinde veya Öncesinde Sona Ermiş | {cohort_stats.excluded_ended_on_or_before_t0:,} | %{cohort_stats.excluded_ended_on_or_before_t0 / cohort_stats.total_subscriptions * 100:.2f} | Hariç Tutuldu ❌ |",
-            f"| $T_0$ Sonrasında Başlamış | {cohort_stats.excluded_started_after_t0:,} | %{cohort_stats.excluded_started_after_t0 / cohort_stats.total_subscriptions * 100:.2f} | Hariç Tutuldu ❌ |",
-            f"| Başlangıç Tarihi Eksik (`started_at is NULL`) | {cohort_stats.excluded_missing_started_at:,} | %{cohort_stats.excluded_missing_started_at / cohort_stats.total_subscriptions * 100:.2f} | Hariç Tutuldu ❌ |",
-            f"| **Toplam Temizlenmiş Abonelik** | **{cohort_stats.total_subscriptions:,}** | **%100.00** | - |",
+            f"| **Modelleme Kohortuna Dahil** | **{included:,}** | **%{_pct(included, total_subs):.2f}** | **Dahil Edildi ✅** |",
+            f"| $T_0$ Tarihinde veya Öncesinde Sona Ermiş | {cohort_stats.excluded_ended_on_or_before_t0:,} | %{_pct(cohort_stats.excluded_ended_on_or_before_t0, total_subs):.2f} | Hariç Tutuldu ❌ |",
+            f"| $T_0$ Sonrasında Başlamış | {cohort_stats.excluded_started_after_t0:,} | %{_pct(cohort_stats.excluded_started_after_t0, total_subs):.2f} | Hariç Tutuldu ❌ |",
+            f"| Başlangıç Tarihi Eksik (`started_at is NULL`) | {cohort_stats.excluded_missing_started_at:,} | %{_pct(cohort_stats.excluded_missing_started_at, total_subs):.2f} | Hariç Tutuldu ❌ |",
+            f"| **Toplam Temizlenmiş Abonelik** | **{total_subs:,}** | **%100.00** | - |",
             "",
             "### Status ve ended_at Tutarlılık Denetimi",
             f"- `status == 'active'` iken `ended_at` dolu kayıt sayısı: **{consistency_report.active_with_ended_at_count}**",
             f"- `status == 'cancelled'` iken `ended_at` boş kayıt sayısı: **{consistency_report.cancelled_with_null_ended_at_count}**",
-            f"- Kohorttaki 1.242 aboneliğin 182'sinde nihai `status == 'cancelled'` ve `ended_at > 2024-12-31` görülmektedir. Bu bir tutarsızlık değildir; 2025 yılı içerisinde gerçekleşen ve tahmin edilmek istenen müşteri kaybı olaylarını temsil eder.",
+            f"- Kohorttaki {included:,} aboneliğin {t_max.positive_count:,} adedinde `{self.observation_date} < ended_at <= {t_max.window_end_date}` aralığında iptal gerçekleşmiştir (`target_churn_{t_max.horizon_days}d = 1`). Bu bir tutarsızlık değildir; tahmin edilmek istenen ileriye dönük müşteri kaybı olaylarını temsil eder.",
             "",
             "---",
             "",
@@ -819,16 +997,14 @@ class FeaturePipeline:
             "",
             "| Hedef Değişken | Pozitif (Churn = 1) | Negatif (Aktif = 0) | Toplam | Pozitif Oran (%) | Dengesizlik Oranı |",
             "|---|---:|---:|---:|---:|:---:|",
-            f"| `target_churn_90d` | {t_90.positive_count:,} | {t_90.negative_count:,} | {cohort_stats.included_in_cohort:,} | **%{t_90.positive_rate_pct:.2f}** | ~1:{t_90.negative_count // t_90.positive_count} |",
-            f"| `target_churn_180d` | {t_180.positive_count:,} | {t_180.negative_count:,} | {cohort_stats.included_in_cohort:,} | **%{t_180.positive_rate_pct:.2f}** | ~1:{t_180.negative_count // t_180.positive_count} |",
-            f"| `target_churn_365d` | {t_365.positive_count:,} | {t_365.negative_count:,} | {cohort_stats.included_in_cohort:,} | **%{t_365.positive_rate_pct:.2f}** | ~1:{t_365.negative_count // t_365.positive_count} |",
+            *target_dist_rows,
             "",
             "> [!IMPORTANT]",
             "> **Kritik Metodolojik Uyarı – Sınıf Dengesizliği**:",
-            "> - Özellikle 90 günlük hedefte pozitif sınıf oranı yalnızca **%4,51** seviyesindedir (21 negatif örneğe 1 pozitif örnek).",
-            "> - İleride model eğitimi ve değerlendirmesi yapılırken **Accuracy (Doğruluk)** metriği kesinlikle yanıltıcı olacaktır; çünkü tüm tahminleri 0 veren naif bir model %95,49 doğruluk elde eder.",
+            f"> - Özellikle {t_min.horizon_days} günlük hedefte pozitif sınıf oranı yalnızca **%{t_min.positive_rate_pct:.2f}** seviyesindedir{min_imbalance_desc}.",
+            f"> - İleride model eğitimi ve değerlendirmesi yapılırken **Accuracy (Doğruluk)** metriği kesinlikle yanıltıcı olacaktır; çünkü tüm tahminleri 0 veren naif bir model %{naive_acc_pct:.2f} doğruluk elde eder.",
             "> - Gelecek modelleme aşamasında **PR-AUC (Precision-Recall AUC)**, **ROC-AUC**, **Recall@k** ve **F-beta** metrikleri temel alınmalıdır.",
-            "> - Hiyerarşik Tutarlılık Doğrulaması: Bütün satırlarda `target_churn_90d <= target_churn_180d <= target_churn_365d` kuralının sağlandığı matematiksel olarak kanıtlanmıştır.",
+            f"> - Hiyerarşik Tutarlılık Doğrulaması: Bütün satırlarda `{hierarchy_expr}` kuralının sağlandığı matematiksel olarak kanıtlanmıştır.",
             "",
             "---",
             "",
@@ -849,7 +1025,7 @@ class FeaturePipeline:
             "",
             "> [!NOTE]",
             "> **Özellik Eleme ve Ablation Kararı (v1.1.0)**:",
-            "> - `account_created_at_missing_flag`, mevcut 1.242 kişilik kohortun tamamında `0` olduğu için çıkarılmıştır (gelecekte veri kapsamı değişirse tekrar değerlendirilmelidir).",
+            "> - `account_created_at_missing_flag`, v1.1.0'da orijinal temel kohorttaki sıfır varyans (0 eksik `created_at`) bulgusuna dayanarak çıkarılmıştır; alternatif $T_0$ kohortlarında bu koşul otomatik olarak varsayılmaz ve eksik değer görülürse yeniden değerlendirilmelidir.",
             "> - `subscription_start_quarter`, `subscription_start_month` üzerinden deterministik olarak türetilebildiği için çıkarılmıştır.",
             "> - `plan_monthly_price` ve `plan_included_seats`, mevcut plan kataloğunda `plan_name` tarafından birebir belirlendiği için çıkarılmıştır.",
             "> - `account_to_subscription_lag_days` özelliği deneylerde test edilmiş ancak Slim-No-Lag sürümünden daha düşük performans verdiği için kalıcı pipeline'a eklenmemiştir.",
@@ -880,13 +1056,13 @@ class FeaturePipeline:
             "| Kolon | Kategori | Hariç Tutulma Nedeni |",
             "|---|:---:|---|",
             "| `ended_at` | Target Leakage | İptal tarihini doğrudan içerir. Yalnızca hedef oluşturmak ve kohort seçmek için kullanılmıştır. |",
-            "| `status` | Target Leakage | 2025-12-31 tarihindeki nihai durumu yansıtır; churn olayını doğrudan sızdırır. |",
+            f"| `status` | Target Leakage | `{self.cutoff_date}` tarihindeki nihai durumu yansıtır; churn olayını doğrudan sızdırır. |",
             "| `churn` | Target Leakage | EDA aşamasındaki genel churn bayrağıdır; doğrudan hedefin kendisidir. |",
             "| `tenure_days` | Target Leakage | EDA veri setindeki tenure hesabı iptal edilenlerde `ended_at - started_at` kullandığı için post-$T_0$ bilgisi sızdırır. |",
             "| `seats` | Unverified Temporal | Satın alınan koltuk adedinin $T_0$ tarihindeki tarihsel değeri doğrulanamamıştır. |",
             "| `mrr` | Unverified Temporal | Sözleşmeli MRR değerinin $T_0$ öncesinde mi yoksa sonrasında mı değiştiğine dair log bulunmamaktadır. |",
             "| `additional_seats` | Unverified Temporal | `seats - included_seats` farkından türetildiği için koltuk adedi belirsizliğini taşır. |",
-            "| `account_created_at_missing_flag` | Zero Variance in Cohort | Mevcut 1.242 kişilik kohortun tamamında 0 değerindedir; veri kapsamı değişirse yeniden değerlendirilmelidir. |",
+            "| `account_created_at_missing_flag` | Zero Variance in Cohort | v1.1.0'da orijinal temel kohorttaki sıfır varyans bulgusuna dayanarak çıkarılmıştır; alternatif $T_0$ kohortlarında sıfır eksiklik otomatik varsayılmaz. |",
             "| `subscription_start_quarter` | Redundant Derived Feature | `subscription_start_month` değişkeninden doğrudan türetilebildiği için çıkarılmıştır. |",
             "| `plan_monthly_price` | Redundant Catalog Attribute | Mevcut plan kataloğunda `plan_name` tarafından birebir belirlendiği için çıkarılmıştır. |",
             "| `plan_included_seats` | Redundant Catalog Attribute | Mevcut plan kataloğunda `plan_name` tarafından birebir belirlendiği için çıkarılmıştır. |",
@@ -899,32 +1075,32 @@ class FeaturePipeline:
             "",
             "EDA aşamasında tespit edilen fatura ve ödeme verisi kapsamındaki kısıt, $T_0$ tarihi itibarıyla incelenmiş ve doğrulanmıştır:",
             "",
-            f"- **31 Aralık 2024'e kadar kesilen fatura sayısı**: {billing_stats.invoices_at_t0:,} fatura",
+            f"- **`{self.observation_date}` tarihine kadar kesilen fatura sayısı**: {billing_stats.invoices_at_t0:,} fatura",
             f"- **Bu faturalarla ilişkili tekil abonelik sayısı**: {billing_stats.distinct_subscriptions_invoiced_at_t0} abonelik",
-            f"- **31 Aralık 2024'e kadar yapılan ödeme denemesi sayısı**: {billing_stats.payments_at_t0:,} ödeme denemesi",
+            f"- **`{self.observation_date}` tarihine kadar yapılan ödeme denemesi sayısı**: {billing_stats.payments_at_t0:,} ödeme denemesi",
             f"- **Ödeme denemesi bulunan tekil abonelik sayısı**: {billing_stats.distinct_subscriptions_paid_at_t0} abonelik",
-            f"- **1.242 kişilik modelleme kohortundaki fatura geçmişi**: Yalnızca **{billing_stats.cohort_subscriptions_with_invoices_at_t0} abonelik** (%{billing_stats.cohort_subscriptions_with_invoices_at_t0 / cohort_stats.included_in_cohort * 100:.2f})",
-            f"- **1.242 kişilik modelleme kohortundaki ödeme geçmişi**: Yalnızca **{billing_stats.cohort_subscriptions_with_payments_at_t0} abonelik** (%{billing_stats.cohort_subscriptions_with_payments_at_t0 / cohort_stats.included_in_cohort * 100:.2f})",
-            f"- **365 günlük churn hedefinde pozitif olan 182 aboneliğin fatura geçmişi**: Yalnızca **{billing_stats.churn_365d_subscriptions_with_invoices_at_t0} abonelik** (%{billing_stats.churn_365d_subscriptions_with_invoices_at_t0 / t_365.positive_count * 100:.2f})",
+            f"- **{included:,} kişilik modelleme kohortundaki fatura geçmişi**: Yalnızca **{billing_stats.cohort_subscriptions_with_invoices_at_t0} abonelik** (%{_pct(billing_stats.cohort_subscriptions_with_invoices_at_t0, included):.2f})",
+            f"- **{included:,} kişilik modelleme kohortundaki ödeme geçmişi**: Yalnızca **{billing_stats.cohort_subscriptions_with_payments_at_t0} abonelik** (%{_pct(billing_stats.cohort_subscriptions_with_payments_at_t0, included):.2f})",
+            f"- **{billing_stats.reference_horizon_days} günlük churn hedefinde (`{billing_stats.reference_target_column}`) pozitif olan {t_billing_ref.positive_count:,} aboneliğin fatura geçmişi**: Yalnızca **{billing_stats.reference_churn_subscriptions_with_invoices_at_t0} abonelik** (%{_pct(billing_stats.reference_churn_subscriptions_with_invoices_at_t0, t_billing_ref.positive_count):.2f})",
             "",
             "> [!CAUTION]",
             "> **Stratejik Karar – Fatura Özelliklerinin Baseline Dışında Bırakılması**:",
-            "> Fatura ve ödeme geçmişi popülasyonun %94'ünde mevcut değildir. Bu değişkenlerin baseline modelleme veri setine dahil edilmesi durumunda, model genel müşteri davranışı yerine yalnızca ilk 120 aboneye özel yapay örüntüleri öğrenecektir (Selection Bias). Bu nedenle fatura ve ödeme değişkenleri ana modelleme veri setine **alınmamıştır**.",
+            "> Fatura ve ödeme geçmişi popülasyonun büyük çoğunluğunda mevcut değildir. Bu değişkenlerin baseline modelleme veri setine dahil edilmesi durumunda, model genel müşteri davranışı yerine yalnızca fatura kaydı bulunan dar alt kümeye özel yapay örüntüleri öğrenecektir (Selection Bias). Bu nedenle fatura ve ödeme değişkenleri ana modelleme veri setine **alınmamıştır**.",
             "",
             "---",
             "",
             "## 9. Eksik Değer Politikası",
             "",
-            "- **`region` (321 eksik)**: Analitik tarafsızlığı korumak amacıyla eksik değerler mod/ortalama gibi yapay yöntemlerle doldurulmamış, `NULL` olarak bırakılmıştır. Birlikte `region_missing_flag` (1/0) bayrağı üretilmiştir.",
-            "- **`created_at` (Kohortta 0 eksik)**: Tüm kohort hesaplarında açılış tarihi eksiksizdir. `account_created_at_missing_flag` mevcut kohortta tamamı 0 olduğu için v1.1.0'da çıkarılmıştır; gelecekte veri kapsamı değişirse yeniden değerlendirilmelidir.",
+            f"- **{region_missing_label}**: Analitik tarafsızlığı korumak amacıyla eksik değerler mod/ortalama gibi yapay yöntemlerle doldurulmamış, `NULL` olarak bırakılmıştır. Birlikte `region_missing_flag` (1/0) bayrağı üretilmiştir.",
+            created_at_missing_line,
             "- **Kategorik Değişkenler**: Kategorik alanlara (`region`, `segment`, `acquisition_channel`, `plan_name`) bu aşamada One-Hot Encoding veya Ordinal Encoding uygulanmamıştır. Ham kategorik değerler korunmuştur.",
             "",
             "---",
             "",
             "## 10. Modelleme Aşamasına Kalan Sınırlılıklar ve Sonraki Adımlar",
             "",
-            "1. **Sınıf Dengesizliği Mücadelesi**: Özellikle 90 günlük hedef (%4,51 pozitif) için maliyete duyarlı öğrenme (Cost-sensitive Learning) veya threshold tuning gerekecektir.",
-            "2. **Ayrı Fatura Alt-Modeli Fırsatı**: Faturası bulunan ~80 aboneliklik alt küme üzerinde, ödeme başarısızlıklarının etkisini ölçen ayrı bir mikro-deney tasarlanabilir.",
+            f"1. **Sınıf Dengesizliği Mücadelesi**: Özellikle {t_min.horizon_days} günlük hedef (%{t_min.positive_rate_pct:.2f} pozitif) için maliyete duyarlı öğrenme (Cost-sensitive Learning) veya threshold tuning gerekecektir.",
+            f"2. **Ayrı Fatura Alt-Modeli Fırsatı**: Faturası bulunan {billing_stats.cohort_subscriptions_with_invoices_at_t0} aboneliklik alt küme üzerinde, ödeme başarısızlıklarının etkisini ölçen ayrı bir mikro-deney tasarlanabilir.",
             "3. **Metrik Önceliği**: Kurumsal değerlendirmede False Negative (churn edeceği öngörülemeyen müşteri) maliyeti False Positive maliyetinden çok daha yüksek olduğu için Recall ve PR-AUC hedeflenmelidir.",
             "4. **Plan Değişikliği Varsayımı**: Güncel plan adı baz alındığından, geçmişte paket değişikliği yapılmışsa bu etkinin izlenemeyeceği göz önünde bulundurulmalıdır.",
         ]
@@ -937,31 +1113,15 @@ class FeaturePipeline:
         self.reports_dir.mkdir(parents=True, exist_ok=True)
 
         logger.info("Starting Point-in-Time Feature Engineering pipeline...")
-        tables = self.load_clean_tables()
+        build_result = self.build_dataset()
 
-        # Step 1: Validate dates, cutoff, and censoring
-        horizon_end_dates, coverage_report = self.validate_dates_and_censoring(tables)
-
-        # Step 2: Check status and ended_at consistency
-        consistency_report = self.check_status_ended_at_consistency(tables["subscriptions"])
-
-        # Step 3: Create cohort
-        cohort_df, cohort_stats = self.create_modeling_cohort(tables["subscriptions"])
-
-        # Step 4: Compute targets
-        cohort_with_targets, target_stats = self.compute_target_variables(cohort_df, horizon_end_dates)
-
-        # Step 5: Evaluate billing coverage at T0
-        churn_365_subs = set(
-            cohort_with_targets[cohort_with_targets["target_churn_365d"] == 1]["subscription_id"].unique()
-        )
-        cohort_subs = set(cohort_with_targets["subscription_id"].unique())
-        billing_stats = self.compute_billing_coverage_at_t0(
-            tables["invoices"], tables["payments"], cohort_subs, churn_365_subs
-        )
-
-        # Step 6: Engineer features
-        modeling_dataset = self.engineer_features(cohort_with_targets, tables["accounts"], tables["plans"])
+        modeling_dataset = build_result.modeling_dataset
+        cohort_stats = build_result.cohort_statistics
+        consistency_report = build_result.status_ended_at_consistency
+        target_stats = build_result.target_distributions
+        billing_stats = build_result.billing_coverage_at_t0
+        coverage_report = build_result.source_coverage
+        horizon_end_dates = build_result.horizon_end_dates
 
         # Step 7: Save modeling dataset CSV
         output_csv_path = self.output_dir / "churn_modeling_dataset.csv"
@@ -973,7 +1133,11 @@ class FeaturePipeline:
         )
 
         # Step 8: Generate and save feature manifest
-        manifest = self.build_feature_manifest(coverage_report)
+        manifest = self.build_feature_manifest(
+            coverage_report=coverage_report,
+            horizon_end_dates=horizon_end_dates,
+            account_age_missing_count=build_result.account_age_missing_count,
+        )
         manifest_path = self.reports_dir / "feature_manifest.json"
         with open(manifest_path, "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2, ensure_ascii=False)
@@ -992,9 +1156,9 @@ class FeaturePipeline:
             "dataset_shape": list(modeling_dataset.shape),
             "columns": list(modeling_dataset.columns),
             "feature_counts": {
-                "metadata_columns": 2,
-                "feature_columns": 8,
-                "target_columns": 3,
+                "metadata_columns": len(manifest["metadata_columns"]),
+                "feature_columns": len(manifest["feature_columns"]),
+                "target_columns": len(manifest["target_columns"]),
                 "total_columns": len(modeling_dataset.columns),
             },
             "output_csv_path": output_csv_rel,
@@ -1015,6 +1179,8 @@ class FeaturePipeline:
             coverage_report,
             manifest,
             output_csv_rel,
+            region_missing_count=build_result.region_missing_count,
+            account_age_missing_count=build_result.account_age_missing_count,
         )
         report_path = self.reports_dir / "modeling_dataset_report.md"
         with open(report_path, "w", encoding="utf-8") as f:

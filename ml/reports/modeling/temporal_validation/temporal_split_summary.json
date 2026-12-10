@@ -1,0 +1,149 @@
+{
+  "evaluation_type": "account_disjoint_temporal_backtest",
+  "is_independent_external_holdout": false,
+  "methodology_note": "This split is an account-disjoint temporal backtest, NOT an untouched independent holdout. The 2024-12-31 cohort was already used in previous random-CV experiments, so this temporal split does not establish independent external validation.",
+  "train_observation_date": "2023-12-31",
+  "test_observation_date": "2024-12-31",
+  "prediction_horizon_days": 365,
+  "selected_target": "target_churn_365d",
+  "train_window_end_date": "2024-12-30",
+  "test_window_end_date": "2025-12-31",
+  "dataset_cutoff_date": "2025-12-31",
+  "all_horizons_temporally_valid": true,
+  "prediction_horizons": {
+    "90d": {
+      "horizon_days": 90,
+      "target_column": "target_churn_90d",
+      "train_window_end_date": "2024-03-30",
+      "test_window_end_date": "2025-03-31",
+      "train_window_before_test_t0": true,
+      "within_declared_cutoff": true
+    },
+    "180d": {
+      "horizon_days": 180,
+      "target_column": "target_churn_180d",
+      "train_window_end_date": "2024-06-28",
+      "test_window_end_date": "2025-06-29",
+      "train_window_before_test_t0": true,
+      "within_declared_cutoff": true
+    },
+    "365d": {
+      "horizon_days": 365,
+      "target_column": "target_churn_365d",
+      "train_window_end_date": "2024-12-30",
+      "test_window_end_date": "2025-12-31",
+      "train_window_before_test_t0": true,
+      "within_declared_cutoff": true
+    }
+  },
+  "train_cohort_statistics": {
+    "total_subscriptions": 2000,
+    "included_in_cohort": 660,
+    "excluded_ended_on_or_before_t0": 30,
+    "excluded_started_after_t0": 1309,
+    "excluded_missing_started_at": 1
+  },
+  "test_cohort_statistics": {
+    "total_subscriptions": 2000,
+    "included_in_cohort": 1242,
+    "excluded_ended_on_or_before_t0": 186,
+    "excluded_started_after_t0": 571,
+    "excluded_missing_started_at": 1
+  },
+  "full_test_cohort_rows": 1242,
+  "shared_accounts_removed": 532,
+  "shared_test_rows_removed": 532,
+  "final_train_rows": 660,
+  "final_test_rows": 710,
+  "train_target_distribution": {
+    "total": 660,
+    "positive_count": 128,
+    "negative_count": 532,
+    "positive_rate_pct": 19.39
+  },
+  "full_test_target_distribution": {
+    "total": 1242,
+    "positive_count": 182,
+    "negative_count": 1060,
+    "positive_rate_pct": 14.65
+  },
+  "test_target_distribution": {
+    "total": 710,
+    "positive_count": 129,
+    "negative_count": 581,
+    "positive_rate_pct": 18.17
+  },
+  "overlap_checks": {
+    "account_id_overlap_count": 0,
+    "subscription_id_overlap_count": 0
+  },
+  "status_ended_at_consistency": {
+    "train": {
+      "active_with_ended_at_count": 0,
+      "cancelled_with_null_ended_at_count": 0,
+      "inconsistencies_found": false
+    },
+    "test": {
+      "active_with_ended_at_count": 0,
+      "cancelled_with_null_ended_at_count": 0,
+      "inconsistencies_found": false
+    }
+  },
+  "schema": {
+    "metadata_columns": [
+      "subscription_id",
+      "account_id"
+    ],
+    "feature_columns": [
+      "region",
+      "region_missing_flag",
+      "segment",
+      "acquisition_channel",
+      "account_age_days_at_t0",
+      "subscription_tenure_days_at_t0",
+      "subscription_start_month",
+      "plan_name"
+    ],
+    "target_columns": [
+      "target_churn_90d",
+      "target_churn_180d",
+      "target_churn_365d"
+    ],
+    "all_columns": [
+      "subscription_id",
+      "account_id",
+      "region",
+      "region_missing_flag",
+      "segment",
+      "acquisition_channel",
+      "account_age_days_at_t0",
+      "subscription_tenure_days_at_t0",
+      "subscription_start_month",
+      "plan_name",
+      "target_churn_90d",
+      "target_churn_180d",
+      "target_churn_365d"
+    ],
+    "schemas_match": true
+  },
+  "dataset_fingerprints": {
+    "train_dataset_sha256": "2b8c5a7db032517c6af72752af26ec5c8359bd4b5590679b9b065be6be3f1a8b",
+    "test_dataset_sha256": "7429c56fa952de7ac620a7e2eaf41b972d84cbb2002735e9b55aa7355b120e7d"
+  },
+  "source_coverage": {
+    "coverage_start_date": "2023-01-01",
+    "coverage_end_date": "2025-12-31",
+    "coverage_basis": "declared_by_source",
+    "independently_verified": false,
+    "observed_max_started_at": "2025-10-25",
+    "observed_max_ended_at": "2025-12-30",
+    "label_observability_assumption": "Negative churn labels (ended_at IS NULL or ended_at > window_end_date) assume complete event capture through declared cutoff date 2025-12-31 without right-censoring unobserved cancellations."
+  },
+  "output_paths": {
+    "source_tables_dir": "ml/data/processed/tables",
+    "train_dataset_csv": "ml/data/processed/temporal_validation/train_dataset.csv",
+    "test_dataset_csv": "ml/data/processed/temporal_validation/test_dataset.csv",
+    "summary_json": "ml/reports/modeling/temporal_validation/temporal_split_summary.json",
+    "report_md": "ml/reports/modeling/temporal_validation/temporal_split_report.md"
+  }
+}

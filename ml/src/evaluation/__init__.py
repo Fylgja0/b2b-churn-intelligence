@@ -50,6 +50,42 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
         "ml.src.evaluation.build_temporal_validation",
         "validate_temporal_dates",
     ),
+    # run_temporal_backtest
+    "CandidateSpec": ("ml.src.evaluation.run_temporal_backtest", "CandidateSpec"),
+    "TemporalBacktestConfig": ("ml.src.evaluation.run_temporal_backtest", "TemporalBacktestConfig"),
+    "ValidatedBacktestInputs": ("ml.src.evaluation.run_temporal_backtest", "ValidatedBacktestInputs"),
+    "build_and_fit_final_estimator": (
+        "ml.src.evaluation.run_temporal_backtest",
+        "build_and_fit_final_estimator",
+    ),
+    "compute_dummy_prior_test_reference": (
+        "ml.src.evaluation.run_temporal_backtest",
+        "compute_dummy_prior_test_reference",
+    ),
+    "evaluate_on_test_dataset": (
+        "ml.src.evaluation.run_temporal_backtest",
+        "evaluate_on_test_dataset",
+    ),
+    "evaluate_training_candidates": (
+        "ml.src.evaluation.run_temporal_backtest",
+        "evaluate_training_candidates",
+    ),
+    "load_and_validate_inputs": (
+        "ml.src.evaluation.run_temporal_backtest",
+        "load_and_validate_inputs",
+    ),
+    "render_temporal_backtest_report": (
+        "ml.src.evaluation.run_temporal_backtest",
+        "render_temporal_backtest_report",
+    ),
+    "run_temporal_backtest": (
+        "ml.src.evaluation.run_temporal_backtest",
+        "run_temporal_backtest",
+    ),
+    "select_best_candidate": (
+        "ml.src.evaluation.run_temporal_backtest",
+        "select_best_candidate",
+    ),
 }
 
 __all__ = list(_EXPORT_MAP.keys())

@@ -79,8 +79,9 @@ ml/artifacts/models/**/*.pickle
 !ml/README.md
 !LICENSE*
 
-# Generated temporal validation split CSVs (reproducibly rebuilt via build_temporal_validation.py)
+# Generated temporal validation split and evaluation CSVs (reproducibly rebuilt via CLI)
 ml/data/processed/temporal_validation/*.csv
+ml/data/processed/temporal_validation/evaluation/*.csv
 
 # .NET build outputs
 [Bb]in/

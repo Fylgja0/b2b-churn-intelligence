@@ -20,6 +20,7 @@ public sealed class PredictionRunExecutionServiceTests
     private static readonly DateOnly ObservationDate = new(2024, 12, 31);
     private static readonly DateOnly DatasetCutoffDate = new(2025, 12, 31);
     private const string DefaultModelVersion = "1.0.0-prototype";
+    private static readonly string DefaultArtifactSha256 = new('a', 64);
 
     private sealed class FixedTimeProvider(DateTimeOffset initial) : TimeProvider
     {
@@ -119,11 +120,13 @@ public sealed class PredictionRunExecutionServiceTests
         Guid modelVersionId,
         IReadOnlyList<HistoricalCohortFeatureRecord> records,
         string modelVersion = DefaultModelVersion,
+        string? artifactSha256 = null,
         int excludedAfter = 2,
         int excludedEnded = 3)
     {
         var summary = new HistoricalCohortSummaryDto(
             ModelVersion: modelVersion,
+            ArtifactSha256: artifactSha256 ?? DefaultArtifactSha256,
             ObservationDate: ObservationDate,
             DatasetCutoffDate: DatasetCutoffDate,
             TotalSubscriptions: records.Count + excludedAfter + excludedEnded,
@@ -182,6 +185,7 @@ public sealed class PredictionRunExecutionServiceTests
             time.Advance(TimeSpan.FromSeconds(2));
             return Task.FromResult(new ChurnInferenceResponse(
                 DefaultModelVersion,
+                DefaultArtifactSha256,
                 [
                     new ChurnInferencePrediction(0.25),
                     new ChurnInferencePrediction(0.85)
@@ -292,7 +296,7 @@ public sealed class PredictionRunExecutionServiceTests
             var preds = batch
                 .Select(r => new ChurnInferencePrediction(r.AccountAgeDaysAtT0 / 2000.0))
                 .ToList();
-            return new ChurnInferenceResponse(DefaultModelVersion, preds);
+            return new ChurnInferenceResponse(DefaultModelVersion, DefaultArtifactSha256, preds);
         });
 
         var service = new PredictionRunExecutionService(
@@ -349,6 +353,7 @@ public sealed class PredictionRunExecutionServiceTests
         var inference = new FakeChurnInferenceClient((_, _, _) =>
             Task.FromResult(new ChurnInferenceResponse(
                 "1.0.0-PROTOTYPE",
+                DefaultArtifactSha256,
                 [new ChurnInferencePrediction(0.5)])));
 
         var service = new PredictionRunExecutionService(
@@ -392,6 +397,7 @@ public sealed class PredictionRunExecutionServiceTests
         var inference = new FakeChurnInferenceClient((_, _, _) =>
             Task.FromResult(new ChurnInferenceResponse(
                 DefaultModelVersion,
+                DefaultArtifactSha256,
                 [new ChurnInferencePrediction(0.5)])));
 
         var service = new PredictionRunExecutionService(
@@ -431,6 +437,7 @@ public sealed class PredictionRunExecutionServiceTests
         var inference = new FakeChurnInferenceClient((_, _, _) =>
             Task.FromResult(new ChurnInferenceResponse(
                 DefaultModelVersion,
+                DefaultArtifactSha256,
                 [new ChurnInferencePrediction(invalidProb)])));
 
         var service = new PredictionRunExecutionService(
@@ -483,6 +490,7 @@ public sealed class PredictionRunExecutionServiceTests
         var inference = new FakeChurnInferenceClient((_, _, _) =>
             Task.FromResult(new ChurnInferenceResponse(
                 DefaultModelVersion,
+                DefaultArtifactSha256,
                 [
                     new ChurnInferencePrediction(0.5000004),
                     new ChurnInferencePrediction(0.5000001),
@@ -580,6 +588,7 @@ public sealed class PredictionRunExecutionServiceTests
 
             return Task.FromResult(new ChurnInferenceResponse(
                 DefaultModelVersion,
+                DefaultArtifactSha256,
                 batch.Select(_ => new ChurnInferencePrediction(0.3)).ToList()));
         });
 
@@ -624,7 +633,7 @@ public sealed class PredictionRunExecutionServiceTests
         {
             cts.Cancel();
             ct.ThrowIfCancellationRequested();
-            return Task.FromResult(new ChurnInferenceResponse(DefaultModelVersion, []));
+            return Task.FromResult(new ChurnInferenceResponse(DefaultModelVersion, DefaultArtifactSha256, []));
         });
 
         var service = new PredictionRunExecutionService(
@@ -748,6 +757,7 @@ public sealed class PredictionRunExecutionServiceTests
         var inference = new FakeChurnInferenceClient((batch, _, _) =>
             Task.FromResult(new ChurnInferenceResponse(
                 DefaultModelVersion,
+                DefaultArtifactSha256,
                 batch.Select(_ => new ChurnInferencePrediction(0.6)).ToList())));
 
         var service = new PredictionRunExecutionService(
@@ -814,5 +824,145 @@ public sealed class PredictionRunExecutionServiceTests
         Assert.Equal(HistoricalCohortFailureReason.ActiveModelNotFound, result.PreparationFailureReason);
         Assert.Equal(0, inference.CallCount);
         Assert.Empty(await db.PredictionRuns.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ExecuteHistoricalSimulationAsync_ShouldFailRunWithoutPersistingPredictions_WhenArtifactSha256Mismatches()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var modelVersionId = Guid.CreateVersion7();
+
+        var tenantContext = CreateTenantContext(tenantId);
+        await using var db = CreateInMemoryDb(tenantContext);
+        var time = new FixedTimeProvider(new DateTimeOffset(2025, 3, 1, 10, 0, 0, TimeSpan.Zero));
+        var cohort = new StubHistoricalCohortService(CreatePreparedCohort(modelVersionId, [CreateFeatureRecord()]));
+
+        var differentValidDigest = new string('b', 64);
+        var inference = new FakeChurnInferenceClient((_, _, _) =>
+            Task.FromResult(new ChurnInferenceResponse(
+                DefaultModelVersion,
+                differentValidDigest,
+                [new ChurnInferencePrediction(0.5)])));
+
+        var service = new PredictionRunExecutionService(
+            db,
+            tenantContext,
+            cohort,
+            inference,
+            time,
+            NullLogger<PredictionRunExecutionService>.Instance);
+
+        var result = await service.ExecuteHistoricalSimulationAsync(new ExecuteHistoricalSimulationCommand(userId));
+
+        Assert.True(result.RunCreated);
+        Assert.NotNull(result.PredictionRunId);
+        Assert.Equal("failed", result.Status);
+        Assert.Equal(0, result.TotalScored);
+        Assert.NotNull(result.ErrorMessage);
+        Assert.Contains("artifact_sha256", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+
+        var persistedRun = await db.PredictionRuns.SingleAsync();
+        Assert.Equal("failed", persistedRun.Status);
+        Assert.Equal(0, persistedRun.TotalScored);
+        Assert.NotNull(persistedRun.CompletedAt);
+        Assert.Empty(await db.ChurnPredictions.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    [InlineData("gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg")]
+    public async Task ExecuteHistoricalSimulationAsync_ShouldFailRunWithoutPersistingPredictions_WhenArtifactSha256IsUppercaseOrMalformed(
+        string invalidDigest)
+    {
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var modelVersionId = Guid.CreateVersion7();
+
+        var tenantContext = CreateTenantContext(tenantId);
+        await using var db = CreateInMemoryDb(tenantContext);
+        var time = new FixedTimeProvider(DateTimeOffset.UtcNow);
+        var cohort = new StubHistoricalCohortService(CreatePreparedCohort(modelVersionId, [CreateFeatureRecord()]));
+
+        var inference = new FakeChurnInferenceClient((_, _, _) =>
+            Task.FromResult(new ChurnInferenceResponse(
+                DefaultModelVersion,
+                invalidDigest,
+                [new ChurnInferencePrediction(0.5)])));
+
+        var service = new PredictionRunExecutionService(
+            db,
+            tenantContext,
+            cohort,
+            inference,
+            time,
+            NullLogger<PredictionRunExecutionService>.Instance);
+
+        var result = await service.ExecuteHistoricalSimulationAsync(new ExecuteHistoricalSimulationCommand(userId));
+
+        Assert.True(result.RunCreated);
+        Assert.Equal("failed", result.Status);
+        Assert.Equal(0, result.TotalScored);
+        Assert.NotNull(result.ErrorMessage);
+        Assert.Contains("artifact_sha256", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+
+        var persistedRun = await db.PredictionRuns.SingleAsync();
+        Assert.Equal("failed", persistedRun.Status);
+        Assert.Equal(0, persistedRun.TotalScored);
+        Assert.Empty(await db.ChurnPredictions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ExecuteHistoricalSimulationAsync_ShouldPersistZeroPredictions_WhenSecondBatchReturnsMismatchedArtifactSha256()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var userId = Guid.CreateVersion7();
+        var modelVersionId = Guid.CreateVersion7();
+
+        var records = Enumerable.Range(0, 1050)
+            .Select(_ => CreateFeatureRecord())
+            .ToList();
+
+        var tenantContext = CreateTenantContext(tenantId);
+        await using var db = CreateInMemoryDb(tenantContext);
+        var time = new FixedTimeProvider(DateTimeOffset.UtcNow);
+        var cohort = new StubHistoricalCohortService(CreatePreparedCohort(modelVersionId, records));
+
+        var differentValidDigest = new string('b', 64);
+        var inference = new FakeChurnInferenceClient((batch, callNumber, _) =>
+        {
+            var digest = callNumber == 1 ? DefaultArtifactSha256 : differentValidDigest;
+            return Task.FromResult(new ChurnInferenceResponse(
+                DefaultModelVersion,
+                digest,
+                batch.Select(_ => new ChurnInferencePrediction(0.35)).ToList()));
+        });
+
+        var service = new PredictionRunExecutionService(
+            db,
+            tenantContext,
+            cohort,
+            inference,
+            time,
+            NullLogger<PredictionRunExecutionService>.Instance);
+
+        var result = await service.ExecuteHistoricalSimulationAsync(new ExecuteHistoricalSimulationCommand(userId));
+
+        Assert.True(result.RunCreated);
+        Assert.NotNull(result.PredictionRunId);
+        Assert.Equal("failed", result.Status);
+        Assert.Equal(0, result.TotalScored);
+        Assert.NotNull(result.ErrorMessage);
+        Assert.Contains("artifact_sha256", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, inference.CallCount);
+
+        var persistedRun = await db.PredictionRuns.SingleAsync();
+        Assert.Equal("failed", persistedRun.Status);
+        Assert.Equal(0, persistedRun.TotalScored);
+        Assert.NotNull(persistedRun.CompletedAt);
+        Assert.Empty(await db.ChurnPredictions.ToListAsync());
     }
 }

@@ -21,6 +21,7 @@ Verifies:
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -208,10 +209,13 @@ def test_build_save_reload_and_inference_contract_with_synthetic_data(
 
     # Reload via joblib & FinalChurnPredictor
     raw_loaded = joblib.load(artifact_path)
+    expected_digest = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
     predictor = FinalChurnPredictor.from_artifact(
         artifact_path=artifact_path,
         metadata_path=metadata_path,
     )
+    assert predictor.artifact_sha256 == expected_digest
+    assert len(predictor.artifact_sha256) == 64
 
     # Prepare inference input (strictly the 6 expected features, reversed column order to test alignment)
     inference_df = synthetic_df[list(reversed(EXPECTED_INPUT_FEATURES))].head(5).copy()
@@ -267,3 +271,31 @@ def test_validate_probabilities_rejects_invalid_values() -> None:
         validate_probabilities(np.array([0.2, 1.05]))
     with pytest.raises(ValueError, match="within \\[0.0, 1.0\\]"):
         validate_probabilities(np.array([-0.01, 0.5]))
+
+
+@pytest.mark.parametrize(
+    "bad_digest",
+    [
+        "",
+        "   ",
+        "a" * 63,
+        "a" * 65,
+        "A" * 64,
+        "g" * 64,
+        "0123456789abcdef" * 3 + "0123456789abcdeZ",
+    ],
+)
+def test_final_churn_predictor_rejects_invalid_artifact_sha256(bad_digest: str) -> None:
+    with pytest.raises(ValueError, match="artifact_sha256"):
+        FinalChurnPredictor(estimator=object(), artifact_sha256=bad_digest)
+
+
+def test_from_artifact_rejects_missing_and_empty_artifact(tmp_path: Path) -> None:
+    missing_path = tmp_path / "missing.joblib"
+    with pytest.raises(FileNotFoundError, match="Model artifact not found"):
+        FinalChurnPredictor.from_artifact(artifact_path=missing_path)
+
+    empty_path = tmp_path / "empty.joblib"
+    empty_path.write_bytes(b"")
+    with pytest.raises(ValueError, match="Model artifact file is empty"):
+        FinalChurnPredictor.from_artifact(artifact_path=empty_path)

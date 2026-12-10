@@ -245,6 +245,7 @@ public sealed class HistoricalCohortPostgreSqlTests(PostgreSqlContainerFixture f
         Assert.NotNull(result.Summary);
 
         Assert.Equal("1.0.0-prototype", result.Summary.ModelVersion);
+        Assert.Equal(new string('a', 64), result.Summary.ArtifactSha256);
         Assert.Equal(ObservationDate, result.Summary.ObservationDate);
         Assert.Equal(DatasetCutoffDate, result.Summary.DatasetCutoffDate);
         Assert.Equal(5, result.Summary.TotalSubscriptions);

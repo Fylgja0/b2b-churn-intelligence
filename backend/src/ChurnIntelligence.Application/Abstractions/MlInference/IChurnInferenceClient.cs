@@ -19,6 +19,7 @@ public sealed record ChurnInferencePrediction(
 
 public sealed record ChurnInferenceResponse(
     [property: JsonPropertyName("model_version")] string ModelVersion,
+    [property: JsonPropertyName("artifact_sha256")] string ArtifactSha256,
     [property: JsonPropertyName("predictions")] IReadOnlyList<ChurnInferencePrediction> Predictions);
 
 public sealed class ChurnInferenceException : Exception

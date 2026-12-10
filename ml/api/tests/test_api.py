@@ -54,12 +54,20 @@ class _FakeEstimator:
         return np.column_stack([1.0 - pos, pos])
 
 
+TEST_ARTIFACT_SHA256 = "a" * 64
+
+
 def _build_test_client(
     estimator: _FakeEstimator | None = None,
     model_version: str = "1.0.0-prototype",
+    artifact_sha256: str = TEST_ARTIFACT_SHA256,
 ) -> tuple[TestClient, _FakeEstimator]:
     fake_estimator = estimator or _FakeEstimator()
-    predictor = FinalChurnPredictor(estimator=fake_estimator, model_version=model_version)
+    predictor = FinalChurnPredictor(
+        estimator=fake_estimator,
+        artifact_sha256=artifact_sha256,
+        model_version=model_version,
+    )
     app = create_app()
     app.state.model_state = ModelServiceState(
         predictor=predictor,
@@ -93,13 +101,16 @@ def test_predict_single_record() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["model_version"] == "1.0.0-prototype"
+    assert body["artifact_sha256"] == TEST_ARTIFACT_SHA256
     assert len(body["predictions"]) == 1
+    assert "artifact_sha256" not in body["predictions"][0]
     assert math.isclose(body["predictions"][0]["churn_probability"], 0.234567, rel_tol=1e-6)
     assert fake_estimator.received_columns == [list(EXPECTED_INPUT_FEATURES)]
 
 
 def test_predict_batch_multiple_records() -> None:
-    client, fake_estimator = _build_test_client()
+    custom_digest = "0123456789abcdef" * 4
+    client, fake_estimator = _build_test_client(artifact_sha256=custom_digest)
     second_record = {
         "plan_name": "Scale",
         "subscription_start_month": 11,
@@ -113,7 +124,9 @@ def test_predict_batch_multiple_records() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["model_version"] == "1.0.0-prototype"
+    assert body["artifact_sha256"] == custom_digest
     assert len(body["predictions"]) == 2
+    assert all("artifact_sha256" not in item for item in body["predictions"])
     assert [p["churn_probability"] for p in body["predictions"]] == [0.15, 0.85]
     # Feature ordering must strictly match EXPECTED_INPUT_FEATURES even when input JSON keys are reordered
     assert fake_estimator.received_columns == [list(EXPECTED_INPUT_FEATURES)]
@@ -273,7 +286,11 @@ def test_model_loaded_once_at_startup(monkeypatch: pytest.MonkeyPatch, tmp_path:
     def _fake_from_artifact(cls: type[FinalChurnPredictor], **kwargs: Any) -> FinalChurnPredictor:
         nonlocal load_calls
         load_calls += 1
-        return FinalChurnPredictor(estimator=fake_estimator, model_version="1.0.0-test")
+        return FinalChurnPredictor(
+            estimator=fake_estimator,
+            artifact_sha256=TEST_ARTIFACT_SHA256,
+            model_version="1.0.0-test",
+        )
 
     monkeypatch.setattr(FinalChurnPredictor, "from_artifact", classmethod(_fake_from_artifact))
 
@@ -281,7 +298,9 @@ def test_model_loaded_once_at_startup(monkeypatch: pytest.MonkeyPatch, tmp_path:
     with TestClient(app) as client:
         assert load_calls == 1
         assert client.get("/health").status_code == 200
-        assert client.post("/v1/predict", json={"records": [_valid_record()]}).status_code == 200
+        first_res = client.post("/v1/predict", json={"records": [_valid_record()]})
+        assert first_res.status_code == 200
+        assert first_res.json()["artifact_sha256"] == TEST_ARTIFACT_SHA256
         assert client.post("/v1/predict", json={"records": [_valid_record()]}).status_code == 200
         assert load_calls == 1
 
@@ -316,3 +335,21 @@ def test_prediction_count_mismatch_returns_generic_500(caplog: pytest.LogCapture
     assert "expected 2" not in detail.lower()
     assert "runtimeerror" not in detail.lower()
     assert any(record.exc_info is not None for record in caplog.records)
+
+
+def test_empty_artifact_file_fails_safely_at_startup(tmp_path: Path) -> None:
+    empty_artifact = tmp_path / "empty.joblib"
+    empty_artifact.write_bytes(b"")
+    metadata_file = tmp_path / "model_metadata.json"
+    metadata_file.write_text('{"model_version": "1.0.0-prototype", "target": "target_churn_365d"}', encoding="utf-8")
+
+    app = create_app(artifact_path=empty_artifact, metadata_path=metadata_file)
+    with TestClient(app) as client:
+        health_response = client.get("/health")
+        assert health_response.status_code == 503
+        assert health_response.json()["model_loaded"] is False
+        assert health_response.json()["error"] == GENERIC_MODEL_LOAD_ERROR
+
+        predict_response = client.post("/v1/predict", json={"records": [_valid_record()]})
+        assert predict_response.status_code == 503
+        assert predict_response.json()["detail"] == GENERIC_MODEL_UNAVAILABLE_DETAIL

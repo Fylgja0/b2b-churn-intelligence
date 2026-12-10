@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
 
-from ml.src.models.inference import EXPECTED_INPUT_FEATURES
+from ml.src.models.inference import EXPECTED_INPUT_FEATURES, validate_artifact_sha256
 
 MAX_BATCH_SIZE = 1000
 MAX_CATEGORICAL_LENGTH = 64
@@ -92,7 +92,13 @@ class PredictResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     model_version: str
+    artifact_sha256: StrictStr
     predictions: list[PredictionItem]
+
+    @field_validator("artifact_sha256")
+    @classmethod
+    def _validate_artifact_sha256(cls, value: str) -> str:
+        return validate_artifact_sha256(value)
 
 
 class HealthResponse(BaseModel):

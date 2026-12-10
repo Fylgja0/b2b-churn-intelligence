@@ -65,12 +65,14 @@ public sealed class ChurnInferenceHttpClientTests
             Content = new StringContent(json, Encoding.UTF8, "application/json")
         }));
 
+    private static readonly string ValidArtifactSha256 = new('a', 64);
+
     [Fact]
     public async Task PredictAsync_ShouldPostToPredictEndpoint_WithExactSnakeCaseJsonContract()
     {
         var handler = JsonResponder(
             HttpStatusCode.OK,
-            """{"model_version":"1.0.0-prototype","predictions":[{"churn_probability":0.234567}]}""");
+            $$"""{"model_version":"1.0.0-prototype","artifact_sha256":"{{ValidArtifactSha256}}","predictions":[{"churn_probability":0.234567}]}""");
         var client = CreateClient(handler);
 
         var response = await client.PredictAsync([CreateRecord()]);
@@ -107,6 +109,7 @@ public sealed class ChurnInferenceHttpClientTests
         Assert.Equal("Growth", first.GetProperty("plan_name").GetString());
 
         Assert.Equal("1.0.0-prototype", response.ModelVersion);
+        Assert.Equal(ValidArtifactSha256, response.ArtifactSha256);
         Assert.Single(response.Predictions);
         Assert.Equal(0.234567, response.Predictions[0].ChurnProbability, precision: 6);
     }
@@ -116,7 +119,7 @@ public sealed class ChurnInferenceHttpClientTests
     {
         var handler = JsonResponder(
             HttpStatusCode.OK,
-            """{"model_version":"1.0.0-prototype","predictions":[{"churn_probability":0.15},{"churn_probability":0.85}]}""");
+            $$"""{"model_version":"1.0.0-prototype","artifact_sha256":"{{ValidArtifactSha256}}","predictions":[{"churn_probability":0.15},{"churn_probability":0.85}]}""");
         var client = CreateClient(handler);
 
         var response = await client.PredictAsync([
@@ -125,6 +128,7 @@ public sealed class ChurnInferenceHttpClientTests
         ]);
 
         Assert.Equal("1.0.0-prototype", response.ModelVersion);
+        Assert.Equal(ValidArtifactSha256, response.ArtifactSha256);
         Assert.Equal(2, response.Predictions.Count);
         Assert.Equal(0.15, response.Predictions[0].ChurnProbability, precision: 6);
         Assert.Equal(0.85, response.Predictions[1].ChurnProbability, precision: 6);
@@ -137,12 +141,13 @@ public sealed class ChurnInferenceHttpClientTests
         var predictionsJson = string.Join(",", Enumerable.Repeat("""{"churn_probability":0.5}""", 1000));
         var handler = JsonResponder(
             HttpStatusCode.OK,
-            $$"""{"model_version":"1.0.0-prototype","predictions":[{{predictionsJson}}]}""");
+            $$"""{"model_version":"1.0.0-prototype","artifact_sha256":"{{ValidArtifactSha256}}","predictions":[{{predictionsJson}}]}""");
         var client = CreateClient(handler);
 
         var response = await client.PredictAsync(records);
 
         Assert.Equal(1, handler.CallCount);
+        Assert.Equal(ValidArtifactSha256, response.ArtifactSha256);
         Assert.Equal(1000, response.Predictions.Count);
     }
 
@@ -270,7 +275,7 @@ public sealed class ChurnInferenceHttpClientTests
     {
         var handler = JsonResponder(
             HttpStatusCode.OK,
-            """{"model_version":"1.0.0-prototype","predictions":[{"churn_probability":0.2}]}""");
+            $$"""{"model_version":"1.0.0-prototype","artifact_sha256":"{{ValidArtifactSha256}}","predictions":[{"churn_probability":0.2}]}""");
         var client = CreateClient(handler);
 
         var ex = await Assert.ThrowsAsync<ChurnInferenceException>(
@@ -288,7 +293,7 @@ public sealed class ChurnInferenceHttpClientTests
     {
         var handler = JsonResponder(
             HttpStatusCode.OK,
-            $$"""{"model_version":"1.0.0-prototype","predictions":[{"churn_probability":{{probabilityLiteral}}}]}""");
+            $$"""{"model_version":"1.0.0-prototype","artifact_sha256":"{{ValidArtifactSha256}}","predictions":[{"churn_probability":{{probabilityLiteral}}}]}""");
         var client = CreateClient(handler);
 
         await Assert.ThrowsAsync<ChurnInferenceException>(() => client.PredictAsync([CreateRecord()]));
@@ -301,11 +306,54 @@ public sealed class ChurnInferenceHttpClientTests
     {
         var handler = JsonResponder(
             HttpStatusCode.OK,
-            $$"""{"model_version":"{{modelVersion}}","predictions":[{"churn_probability":0.4}]}""");
+            $$"""{"model_version":"{{modelVersion}}","artifact_sha256":"{{ValidArtifactSha256}}","predictions":[{"churn_probability":0.4}]}""");
         var client = CreateClient(handler);
 
         var ex = await Assert.ThrowsAsync<ChurnInferenceException>(() => client.PredictAsync([CreateRecord()]));
         Assert.Contains("model_version", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task PredictAsync_ShouldRejectMissingArtifactSha256()
+    {
+        var handler = JsonResponder(
+            HttpStatusCode.OK,
+            """{"model_version":"1.0.0-prototype","predictions":[{"churn_probability":0.4}]}""");
+        var client = CreateClient(handler);
+
+        var ex = await Assert.ThrowsAsync<ChurnInferenceException>(() => client.PredictAsync([CreateRecord()]));
+        Assert.Contains("artifact_sha256", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task PredictAsync_ShouldRejectNullArtifactSha256()
+    {
+        var handler = JsonResponder(
+            HttpStatusCode.OK,
+            """{"model_version":"1.0.0-prototype","artifact_sha256":null,"predictions":[{"churn_probability":0.4}]}""");
+        var client = CreateClient(handler);
+
+        var ex = await Assert.ThrowsAsync<ChurnInferenceException>(() => client.PredictAsync([CreateRecord()]));
+        Assert.Contains("artifact_sha256", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
+    [InlineData("gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg")]
+    [InlineData("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeZ")]
+    public async Task PredictAsync_ShouldRejectMalformedArtifactSha256(string badDigest)
+    {
+        var handler = JsonResponder(
+            HttpStatusCode.OK,
+            $$"""{"model_version":"1.0.0-prototype","artifact_sha256":"{{badDigest}}","predictions":[{"churn_probability":0.4}]}""");
+        var client = CreateClient(handler);
+
+        var ex = await Assert.ThrowsAsync<ChurnInferenceException>(() => client.PredictAsync([CreateRecord()]));
+        Assert.Contains("artifact_sha256", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

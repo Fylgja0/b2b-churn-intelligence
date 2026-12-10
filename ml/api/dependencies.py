@@ -33,6 +33,9 @@ class PredictorProtocol(Protocol):
 
     model_version: str
 
+    @property
+    def artifact_sha256(self) -> str: ...
+
     def predict_single(self, record: dict[str, object]) -> ChurnPredictionResult: ...
 
     def predict_batch(self, records: Sequence[dict[str, object]]) -> BatchChurnPredictionResult: ...

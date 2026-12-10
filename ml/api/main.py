@@ -107,17 +107,17 @@ def create_app(
                 )
 
             items = [PredictionItem(churn_probability=prob) for prob in probabilities]
+            return PredictResponse(
+                model_version=model_version,
+                artifact_sha256=predictor.artifact_sha256,
+                predictions=items,
+            )
         except Exception as exc:
             logger.exception("Model inference failed or produced invalid output.")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=GENERIC_INFERENCE_ERROR_DETAIL,
             ) from exc
-
-        return PredictResponse(
-            model_version=model_version,
-            predictions=items,
-        )
 
     return application
 

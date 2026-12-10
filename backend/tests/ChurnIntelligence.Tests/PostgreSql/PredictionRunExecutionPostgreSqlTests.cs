@@ -141,6 +141,7 @@ public sealed class PredictionRunExecutionPostgreSqlTests(PostgreSqlContainerFix
             Assert.Equal(2, records.Count);
             return Task.FromResult(new ChurnInferenceResponse(
                 DefaultModelVersion,
+                new string('a', 64),
                 [
                     new ChurnInferencePrediction(0.3333335), // rounds to 0.333334 (rank 2)
                     new ChurnInferencePrediction(0.8765436)  // rounds to 0.876544 (rank 1)
@@ -319,6 +320,7 @@ public sealed class PredictionRunExecutionPostgreSqlTests(PostgreSqlContainerFix
             ModelVersionId: modelVersionId,
             Summary: new HistoricalCohortSummaryDto(
                 ModelVersion: DefaultModelVersion,
+                ArtifactSha256: new string('a', 64),
                 ObservationDate: new DateOnly(2024, 12, 31),
                 DatasetCutoffDate: new DateOnly(2025, 12, 31),
                 TotalSubscriptions: 2,
@@ -335,6 +337,7 @@ public sealed class PredictionRunExecutionPostgreSqlTests(PostgreSqlContainerFix
         var inference = new FakeInferenceClient((_, _, _) =>
             Task.FromResult(new ChurnInferenceResponse(
                 DefaultModelVersion,
+                new string('a', 64),
                 [
                     new ChurnInferencePrediction(0.8),
                     new ChurnInferencePrediction(0.2)

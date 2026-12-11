@@ -272,13 +272,22 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 
 - **Primary Key**: `pk_model_versions (id)`
 - **Foreign Keys**: Yok (global ortak katalog)
-- **Unique Constraints**: `uq_model_versions_version (model_version)`
+- **Unique Constraints**:
+  - `uq_model_versions_version (model_version)`
+  - `uq_model_versions_single_active (is_active)` (`WHERE is_active = true`) *(global katalogda en fazla bir aktif model sürümü)*
 - **Check Constraints**:
   - `ck_model_versions_sha256_format`: `artifact_sha256 ~ '^[0-9a-f]{64}$'`
   - `ck_model_versions_cutoff_after_obs`: `dataset_cutoff_date >= observation_date`
 - **İndeksler**:
   - `uq_model_versions_version` (unique B-tree on `model_version`)
-  - `ix_model_versions_active` (partial B-tree on `(is_active) WHERE is_active = true`)
+  - `uq_model_versions_single_active` (unique partial B-tree on `(is_active) WHERE is_active = true`)
+
+> [!IMPORTANT]
+> **Tek Aktif Model Sürümü Yönetişimi (`20261210224234_EnforceSingleActiveModelVersion`):**
+> - Global `model_versions` kataloğunda aynı anda **sıfır veya en fazla bir** aktif model (`is_active = true`) bulunabilir; birden fazla aktif kayıt PostgreSQL unique partial index (`uq_model_versions_single_active`) tarafından engellenir.
+> - Aktif model bulunmaması (`0` aktif kayıt) geçerli bir veritabanı durumudur.
+> - Yeni import edilen model sürümleri `is_active = false` ile pasif başlar; aktif model değişimi ayrı promotion operasyonudur (bkz. [Model Sürümü Yönetişimi](../operations/model-version-governance.md)).
+> - `20261210224234_EnforceSingleActiveModelVersion` migration'ı uygulanırken veritabanında birden fazla aktif kayıt varsa otomatik olarak rastgele birini devre dışı bırakmaz; manuel uzlaştırma gerektiren açıklayıcı bir hata ile durur.
 
 ---
 

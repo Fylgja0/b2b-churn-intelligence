@@ -102,11 +102,14 @@ Sonuç olarak 2.000 hesap satırından **1.999 hesap**, 2.000 abonelik satırın
 
 ---
 
-## 8. Tekrar Çalıştırma (Idempotency) Davranışı
+## 8. Tekrar Çalıştırma (Idempotency) ve Model Sürümü Davranışı
 
 - Aynı tenant için araç tekrar çalıştırıldığında mevcut `ExternalAccountId` ve `ExternalSubscriptionId` kayıtları tespit edilir, **güncellenmez veya üzerine yazılmaz**; yalnızca eksik olan yeni kayıtlar eklenir.
 - Mevcut bir aboneliğin bağlı olduğu hesap, kaynak CSV'deki hesap eşleşmesiyle çelişiyorsa işlem hata vererek durdurulur.
-- Aynı `ModelVersion` (`1.0.0-prototype`) aynı SHA-256 ve metadata ile zaten mevcutsa değiştirmeden yeniden kullanılır (`ReusedExisting`). Farklı bir SHA-256 veya çelişen metadata varsa üzerine yazılmaz ve hata verilir. Başka bir aktif model sürümü mevcutsa sessizce devre dışı bırakılmaz; işlem durdurulur.
+- Yeni `ModelVersion` kayıtları global katalogda **`IsActive = false`** (pasif aday) olarak oluşturulur; import işlemi model sürümünü aktif hale getirmez.
+- Katalogda başka bir aktif model sürümü zaten varsa korunur; yeni bir modelin import edilmesi mevcut aktif modeli devre dışı bırakmaz veya değiştirmez.
+- Aynı model sürümü, gerçek artifact dosyasından hesaplanan aynı SHA-256 özeti ve uyumlu metadata ile yeniden import edilirse mevcut kayıt değiştirmeden yeniden kullanılır (`ReusedExisting`) ve mevcut `IsActive` durumu olduğu gibi korunur. Farklı bir SHA-256 veya çelişen metadata tespit edilirse üzerine yazılmaz ve işlem hata ile durdurulur.
+- Model içe aktarma (import) ile model etkinleştirme (promotion) birbirinden ayrı operasyonlardır. Pasif aday bir model sürümünü etkinleştirmek için bkz. [Model Sürümü Yönetişimi](model-version-governance.md).
 
 ---
 

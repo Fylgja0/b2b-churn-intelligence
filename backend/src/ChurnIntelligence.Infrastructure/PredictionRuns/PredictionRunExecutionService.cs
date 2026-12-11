@@ -4,6 +4,7 @@ using ChurnIntelligence.Application.Abstractions.MlInference;
 using ChurnIntelligence.Application.Abstractions.PredictionRuns;
 using ChurnIntelligence.Application.Abstractions.Tenancy;
 using ChurnIntelligence.Domain.Entities;
+using ChurnIntelligence.Domain.Modeling;
 using ChurnIntelligence.Infrastructure.MlInference;
 using ChurnIntelligence.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -70,6 +71,12 @@ public sealed class PredictionRunExecutionService(
         }
 
         var summary = preparation.Summary;
+        if (!ArtifactSha256Validator.IsValid(summary.ArtifactSha256))
+        {
+            throw new InvalidOperationException(
+                "Prepared historical cohort is missing a valid lowercase 64-character SHA-256 ArtifactSha256.");
+        }
+
         var startedAt = timeProvider.GetUtcNow();
 
         var runConfig = new HistoricalSimulationRunConfig(
@@ -127,6 +134,7 @@ public sealed class PredictionRunExecutionService(
             var scoredItems = await ScoreCohortSequentiallyAsync(
                 preparation.Records,
                 summary.ModelVersion,
+                summary.ArtifactSha256,
                 cancellationToken);
 
             var rankedItems = scoredItems
@@ -229,6 +237,7 @@ public sealed class PredictionRunExecutionService(
     private async Task<List<ScoredCohortItem>> ScoreCohortSequentiallyAsync(
         IReadOnlyList<HistoricalCohortFeatureRecord> records,
         string expectedModelVersion,
+        string expectedArtifactSha256,
         CancellationToken cancellationToken)
     {
         const int batchSize = ChurnInferenceHttpClient.MaxBatchSize;
@@ -262,7 +271,7 @@ public sealed class PredictionRunExecutionService(
 
             var response = await churnInferenceClient.PredictAsync(inferenceRecords, cancellationToken);
 
-            ValidateInferenceResponse(response, expectedModelVersion, count);
+            ValidateInferenceResponse(response, expectedModelVersion, expectedArtifactSha256, count);
 
             for (var i = 0; i < count; i++)
             {
@@ -282,6 +291,7 @@ public sealed class PredictionRunExecutionService(
     private static void ValidateInferenceResponse(
         ChurnInferenceResponse? response,
         string expectedModelVersion,
+        string expectedArtifactSha256,
         int expectedCount)
     {
         if (response is null)
@@ -298,6 +308,17 @@ public sealed class PredictionRunExecutionService(
         {
             throw new ChurnInferenceException(
                 $"ML inference model_version mismatch: expected '{expectedModelVersion}', received '{response.ModelVersion}'.");
+        }
+
+        if (!ArtifactSha256Validator.IsValid(response.ArtifactSha256))
+        {
+            throw new ChurnInferenceException("ML inference response is missing a valid artifact_sha256.");
+        }
+
+        if (!string.Equals(response.ArtifactSha256, expectedArtifactSha256, StringComparison.Ordinal))
+        {
+            throw new ChurnInferenceException(
+                "ML inference artifact_sha256 mismatch: inference artifact digest does not match the active model version.");
         }
 
         if (response.Predictions is null)

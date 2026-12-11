@@ -18,6 +18,7 @@ public sealed record HistoricalCohortFeatureRecord(
 
 public sealed record HistoricalCohortSummaryDto(
     string ModelVersion,
+    string ArtifactSha256,
     DateOnly ObservationDate,
     DateOnly DatasetCutoffDate,
     int TotalSubscriptions,

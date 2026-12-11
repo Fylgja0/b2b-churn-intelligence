@@ -63,6 +63,7 @@ public static class DependencyInjection
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<ISubscriptionService, SubscriptionService>();
         services.AddScoped<IModelVersionService, ModelVersionService>();
+        services.AddScoped<IModelVersionPromotionService, ModelVersionPromotionService>();
         services.AddScoped<IPredictionRunService, PredictionRunService>();
         services.AddScoped<IPredictionRunExecutionService, PredictionRunExecutionService>();
         services.AddScoped<IHistoricalCohortService, HistoricalCohortService>();

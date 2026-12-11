@@ -413,7 +413,8 @@ namespace ChurnIntelligence.Infrastructure.Persistence.Migrations
                         .HasName("pk_model_versions");
 
                     b.HasIndex("IsActive")
-                        .HasDatabaseName("ix_model_versions_active")
+                        .IsUnique()
+                        .HasDatabaseName("uq_model_versions_single_active")
                         .HasFilter("is_active = true");
 
                     b.HasIndex("Version")

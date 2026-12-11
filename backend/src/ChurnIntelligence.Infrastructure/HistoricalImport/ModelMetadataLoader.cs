@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using ChurnIntelligence.Application.Abstractions.HistoricalImport;
+using ChurnIntelligence.Domain.Modeling;
 
 namespace ChurnIntelligence.Infrastructure.HistoricalImport;
 
@@ -65,6 +66,11 @@ public static class ModelMetadataLoader
             var modelName = GetRequiredString(root, "model_name");
             var configurationKey = GetRequiredString(root, "configuration_key");
             var targetName = GetRequiredString(root, "target");
+            if (!TargetHorizonResolver.IsSupported(targetName))
+            {
+                throw new HistoricalImportValidationException(
+                    $"Model metadata property 'target' has unsupported value '{targetName}'. Supported targets: {string.Join(", ", TargetHorizonResolver.SupportedTargets)}.");
+            }
             var calibrationMethod = GetRequiredString(root, "calibration_method");
             var scenario = GetRequiredString(root, "scenario");
             var validationStatus = GetRequiredString(root, "validation_status");

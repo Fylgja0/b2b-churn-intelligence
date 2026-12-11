@@ -28,7 +28,11 @@ public sealed class PredictionOutcomeEndpointsTests
 
     private sealed class DeterministicTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => utcNow;
+        private DateTimeOffset _utcNow = utcNow;
+
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+
+        public void SetUtcNow(DateTimeOffset utcNow) => _utcNow = utcNow;
     }
 
     private static WebApplicationFactory<Program> CreateFactory(
@@ -110,7 +114,8 @@ public sealed class PredictionOutcomeEndpointsTests
     private static async Task<(Guid RunId, Guid PredictionId)> SeedPredictionAsync(
         WebApplicationFactory<Program> factory,
         Guid tenantId,
-        DateOnly observationDate)
+        DateOnly observationDate,
+        string targetName = "target_churn_365d")
     {
         var mv = new ModelVersion
         {
@@ -118,18 +123,20 @@ public sealed class PredictionOutcomeEndpointsTests
             Version = $"v-{Guid.NewGuid():N}",
             ModelName = "gradient_boosting",
             ConfigurationKey = "balanced_gb_region_excluded",
-            TargetName = "target_churn_365d",
+            TargetName = targetName,
             CalibrationMethod = "sigmoid",
             Scenario = "region_excluded",
             ArtifactLocation = "s3://models/v1/model.joblib",
             ArtifactSha256 = new string('a', 64),
             ObservationDate = observationDate,
-            DatasetCutoffDate = observationDate.AddDays(365),
+            DatasetCutoffDate = observationDate.DayNumber <= DateOnly.MaxValue.DayNumber - 365
+                ? observationDate.AddDays(365)
+                : DateOnly.MaxValue,
             ValidationStatus = "validated",
             IsActive = true,
             FeatureSchema = "{\"features\":[\"segment\"]}",
             ModelParameters = "{\"n_estimators\":100}",
-            CreatedAt = DateTimeOffset.UtcNow
+            CreatedAt = FixedUtcNow
         };
 
         var acc = new Account
@@ -141,8 +148,8 @@ public sealed class PredictionOutcomeEndpointsTests
             Segment = "Enterprise",
             AcquisitionChannel = "organic",
             AccountCreatedDate = new DateOnly(2024, 1, 1),
-            CreatedAt = DateTimeOffset.UtcNow,
-            UpdatedAt = DateTimeOffset.UtcNow
+            CreatedAt = FixedUtcNow,
+            UpdatedAt = FixedUtcNow
         };
 
         var sub = new Subscription
@@ -156,8 +163,8 @@ public sealed class PredictionOutcomeEndpointsTests
             MrrAmount = 499.00m,
             Seats = 10,
             SubscriptionStartDate = new DateOnly(2024, 2, 1),
-            CreatedAt = DateTimeOffset.UtcNow,
-            UpdatedAt = DateTimeOffset.UtcNow
+            CreatedAt = FixedUtcNow,
+            UpdatedAt = FixedUtcNow
         };
 
         var run = new PredictionRun
@@ -169,9 +176,9 @@ public sealed class PredictionOutcomeEndpointsTests
             ObservationDate = observationDate,
             Status = "completed",
             TotalScored = 1,
-            StartedAt = DateTimeOffset.UtcNow.AddMinutes(-2),
-            CompletedAt = DateTimeOffset.UtcNow,
-            CreatedAt = DateTimeOffset.UtcNow
+            StartedAt = FixedUtcNow.AddMinutes(-2),
+            CompletedAt = FixedUtcNow,
+            CreatedAt = FixedUtcNow
         };
 
         var prediction = new ChurnPrediction
@@ -183,8 +190,8 @@ public sealed class PredictionOutcomeEndpointsTests
             ChurnProbability = 0.750000m,
             RankPosition = 1,
             InputFeatures = "{\"segment\":\"Enterprise\",\"acquisition_channel\":\"organic\",\"account_age_days_at_t0\":120,\"subscription_tenure_days_at_t0\":90,\"subscription_start_month\":2,\"plan_name\":\"Scale\"}",
-            ScoredAt = DateTimeOffset.UtcNow,
-            CreatedAt = DateTimeOffset.UtcNow
+            ScoredAt = FixedUtcNow,
+            CreatedAt = FixedUtcNow
         };
 
         using var scope = factory.Services.CreateScope();
@@ -211,7 +218,7 @@ public sealed class PredictionOutcomeEndpointsTests
 
         var owner = await RegisterAsync(client, "owner@acme.io");
         var tenant = await CreateTenantAsync(client, owner.AccessToken, "Acme", "acme");
-        var (runId, predictionId) = await SeedPredictionAsync(factory, tenant.TenantId, new DateOnly(2026, 6, 1));
+        var (runId, predictionId) = await SeedPredictionAsync(factory, tenant.TenantId, TodayUtc.AddDays(-120));
 
         // GET before creation -> 404
         using var getBeforeReq = CreateTenantRequestMessage(
@@ -222,7 +229,7 @@ public sealed class PredictionOutcomeEndpointsTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(getBeforeReq)).StatusCode);
 
         // POST positive outcome (include spoofed observedAt & createdAt which must be ignored)
-        var outcomeDate = new DateOnly(2026, 8, 15);
+        var outcomeDate = TodayUtc.AddDays(-60);
         using var postReq = CreateTenantRequestMessage(
             HttpMethod.Post,
             $"/api/prediction-runs/{runId}/predictions/{predictionId}/outcome",
@@ -265,50 +272,257 @@ public sealed class PredictionOutcomeEndpointsTests
         Assert.Equal(FixedUtcNow, fetched.ObservedAt);
     }
 
-    [Fact]
-    public async Task CreateNegativeOutcome_ShouldRespect365DayObservationWindow()
+    [Theory]
+    [InlineData("target_churn_90d", 90)]
+    [InlineData("target_churn_180d", 180)]
+    [InlineData("target_churn_365d", 365)]
+    public async Task CreateNegativeOutcome_ShouldRespectInclusiveObservationWindow_ForAllSupportedHorizons(
+        string targetName,
+        int horizonDays)
     {
-        var timeProvider = new DeterministicTimeProvider(FixedUtcNow); // 2026-12-08
+        var timeProvider = new DeterministicTimeProvider(FixedUtcNow); // 2026-12-08 UTC
         using var factory = CreateFactory(Guid.NewGuid().ToString(), timeProvider);
         using var client = factory.CreateClient();
 
         var owner = await RegisterAsync(client, "owner@acme.io");
         var tenant = await CreateTenantAsync(client, owner.AccessToken, "Acme", "acme");
 
-        // Case 1: ObservationDate = TodayUtc - 364 days (1 day incomplete -> 409)
-        var (runIncomplete, predIncomplete) = await SeedPredictionAsync(factory, tenant.TenantId, TodayUtc.AddDays(-364));
-        using var incompleteReq = CreateTenantRequestMessage(
+        // Case 1: 1 day before inclusive window end (windowEnd = TodayUtc + 1) -> 409 Conflict
+        var obsOneDayBefore = TodayUtc.AddDays(-(horizonDays - 1));
+        var (runBefore, predBefore) = await SeedPredictionAsync(factory, tenant.TenantId, obsOneDayBefore, targetName);
+        using var beforeReq = CreateTenantRequestMessage(
             HttpMethod.Post,
-            $"/api/prediction-runs/{runIncomplete}/predictions/{predIncomplete}/outcome",
+            $"/api/prediction-runs/{runBefore}/predictions/{predBefore}/outcome",
             owner.AccessToken,
             tenant.TenantId,
-            new CreatePredictionOutcomeRequest(false, null, "historical_dataset_365d"));
-        Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(incompleteReq)).StatusCode);
+            new CreatePredictionOutcomeRequest(false, null, "historical_dataset"));
+        var beforeRes = await client.SendAsync(beforeReq);
+        Assert.Equal(HttpStatusCode.Conflict, beforeRes.StatusCode);
+        var beforeBody = await beforeRes.Content.ReadAsStringAsync();
+        Assert.Contains($"{horizonDays}-day", beforeBody);
 
-        // Case 2: ObservationDate = TodayUtc - 365 days (exact boundary -> 201)
-        var (runBoundary, predBoundary) = await SeedPredictionAsync(factory, tenant.TenantId, TodayUtc.AddDays(-365));
-        using var boundaryReq = CreateTenantRequestMessage(
+        // Case 2: On the inclusive window end date itself (windowEnd == TodayUtc) -> 409 Conflict
+        var obsOnWindowEnd = TodayUtc.AddDays(-horizonDays);
+        var (runOnEnd, predOnEnd) = await SeedPredictionAsync(factory, tenant.TenantId, obsOnWindowEnd, targetName);
+        using var onEndReq = CreateTenantRequestMessage(
             HttpMethod.Post,
-            $"/api/prediction-runs/{runBoundary}/predictions/{predBoundary}/outcome",
+            $"/api/prediction-runs/{runOnEnd}/predictions/{predOnEnd}/outcome",
             owner.AccessToken,
             tenant.TenantId,
-            new CreatePredictionOutcomeRequest(false, null, "historical_dataset_365d"));
-        var boundaryRes = await client.SendAsync(boundaryReq);
-        Assert.Equal(HttpStatusCode.Created, boundaryRes.StatusCode);
-        var boundaryDto = await boundaryRes.Content.ReadFromJsonAsync<PredictionOutcomeDto>();
-        Assert.NotNull(boundaryDto);
-        Assert.False(boundaryDto.ObservedChurn);
-        Assert.Null(boundaryDto.OutcomeDate);
+            new CreatePredictionOutcomeRequest(false, null, "historical_dataset"));
+        var onEndRes = await client.SendAsync(onEndReq);
+        Assert.Equal(HttpStatusCode.Conflict, onEndRes.StatusCode);
+        var onEndBody = await onEndRes.Content.ReadAsStringAsync();
+        Assert.Contains($"{horizonDays}-day", onEndBody);
+        Assert.Contains(TodayUtc.ToString("yyyy-MM-dd"), onEndBody);
+        Assert.Contains(TodayUtc.AddDays(1).ToString("yyyy-MM-dd"), onEndBody);
 
-        // Case 3: ObservationDate = TodayUtc - 400 days (completed -> 201)
-        var (runCompleted, predCompleted) = await SeedPredictionAsync(factory, tenant.TenantId, TodayUtc.AddDays(-400));
+        // Case 3: First UTC calendar day after inclusive window completion (windowEnd == TodayUtc - 1) -> 201 Created
+        var obsCompleted = TodayUtc.AddDays(-(horizonDays + 1));
+        var (runCompleted, predCompleted) = await SeedPredictionAsync(factory, tenant.TenantId, obsCompleted, targetName);
         using var completedReq = CreateTenantRequestMessage(
             HttpMethod.Post,
             $"/api/prediction-runs/{runCompleted}/predictions/{predCompleted}/outcome",
             owner.AccessToken,
             tenant.TenantId,
             new CreatePredictionOutcomeRequest(false, null, "manual_review"));
-        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(completedReq)).StatusCode);
+        var completedRes = await client.SendAsync(completedReq);
+        Assert.Equal(HttpStatusCode.Created, completedRes.StatusCode);
+        var completedDto = await completedRes.Content.ReadFromJsonAsync<PredictionOutcomeDto>();
+        Assert.NotNull(completedDto);
+        Assert.False(completedDto.ObservedChurn);
+        Assert.Null(completedDto.OutcomeDate);
+    }
+
+    [Theory]
+    [InlineData("target_churn_90d", 90)]
+    [InlineData("target_churn_180d", 180)]
+    [InlineData("target_churn_365d", 365)]
+    public async Task CreatePositiveOutcome_ShouldValidateDateBoundariesAndFutureDates_ForAllSupportedHorizons(
+        string targetName,
+        int horizonDays)
+    {
+        var timeProvider = new DeterministicTimeProvider(FixedUtcNow); // 2026-12-08 UTC
+        using var factory = CreateFactory(Guid.NewGuid().ToString(), timeProvider);
+        using var client = factory.CreateClient();
+
+        var owner = await RegisterAsync(client, "owner@acme.io");
+        var tenant = await CreateTenantAsync(client, owner.AccessToken, "Acme", "acme");
+
+        // Observation date far enough in the past that windowEnd <= TodayUtc regardless of run date
+        var obsDate = TodayUtc.AddDays(-(horizonDays + 10));
+        var windowEnd = obsDate.AddDays(horizonDays);
+
+        // 1. OutcomeDate before T0 -> 400 (OutcomeDate)
+        var (runBeforeT0, predBeforeT0) = await SeedPredictionAsync(factory, tenant.TenantId, obsDate, targetName);
+        using var reqBeforeT0 = CreateTenantRequestMessage(
+            HttpMethod.Post,
+            $"/api/prediction-runs/{runBeforeT0}/predictions/{predBeforeT0}/outcome",
+            owner.AccessToken, tenant.TenantId,
+            new CreatePredictionOutcomeRequest(true, obsDate.AddDays(-1), "crm_sync"));
+        var resBeforeT0 = await client.SendAsync(reqBeforeT0);
+        Assert.Equal(HttpStatusCode.BadRequest, resBeforeT0.StatusCode);
+        Assert.Contains("OutcomeDate", await resBeforeT0.Content.ReadAsStringAsync());
+
+        // 2. OutcomeDate equal to T0 -> 400 (OutcomeDate)
+        using var reqEqualT0 = CreateTenantRequestMessage(
+            HttpMethod.Post,
+            $"/api/prediction-runs/{runBeforeT0}/predictions/{predBeforeT0}/outcome",
+            owner.AccessToken, tenant.TenantId,
+            new CreatePredictionOutcomeRequest(true, obsDate, "crm_sync"));
+        var resEqualT0 = await client.SendAsync(reqEqualT0);
+        Assert.Equal(HttpStatusCode.BadRequest, resEqualT0.StatusCode);
+        Assert.Contains("OutcomeDate", await resEqualT0.Content.ReadAsStringAsync());
+
+        // 3. OutcomeDate one day after window end -> 400 (OutcomeDate)
+        using var reqAfterWindow = CreateTenantRequestMessage(
+            HttpMethod.Post,
+            $"/api/prediction-runs/{runBeforeT0}/predictions/{predBeforeT0}/outcome",
+            owner.AccessToken, tenant.TenantId,
+            new CreatePredictionOutcomeRequest(true, windowEnd.AddDays(1), "crm_sync"));
+        var resAfterWindow = await client.SendAsync(reqAfterWindow);
+        Assert.Equal(HttpStatusCode.BadRequest, resAfterWindow.StatusCode);
+        Assert.Contains("OutcomeDate", await resAfterWindow.Content.ReadAsStringAsync());
+
+        // 4. OutcomeDate one day after T0 -> 201 Created
+        using var reqDayAfterT0 = CreateTenantRequestMessage(
+            HttpMethod.Post,
+            $"/api/prediction-runs/{runBeforeT0}/predictions/{predBeforeT0}/outcome",
+            owner.AccessToken, tenant.TenantId,
+            new CreatePredictionOutcomeRequest(true, obsDate.AddDays(1), "crm_sync"));
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(reqDayAfterT0)).StatusCode);
+
+        // 5. OutcomeDate exactly at inclusive window end -> 201 Created
+        var (runExactEnd, predExactEnd) = await SeedPredictionAsync(factory, tenant.TenantId, obsDate, targetName);
+        using var reqExactEnd = CreateTenantRequestMessage(
+            HttpMethod.Post,
+            $"/api/prediction-runs/{runExactEnd}/predictions/{predExactEnd}/outcome",
+            owner.AccessToken, tenant.TenantId,
+            new CreatePredictionOutcomeRequest(true, windowEnd, "crm_sync"));
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(reqExactEnd)).StatusCode);
+
+        // 6. Future OutcomeDate (within observation window, but > TodayUtc) -> 400 (OutcomeDate)
+        var recentObs = TodayUtc.AddDays(-10);
+        var (runFuture, predFuture) = await SeedPredictionAsync(factory, tenant.TenantId, recentObs, targetName);
+        using var reqFuture = CreateTenantRequestMessage(
+            HttpMethod.Post,
+            $"/api/prediction-runs/{runFuture}/predictions/{predFuture}/outcome",
+            owner.AccessToken, tenant.TenantId,
+            new CreatePredictionOutcomeRequest(true, TodayUtc.AddDays(1), "crm_sync"));
+        var resFuture = await client.SendAsync(reqFuture);
+        Assert.Equal(HttpStatusCode.BadRequest, resFuture.StatusCode);
+        Assert.Contains("OutcomeDate", await resFuture.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task CreateOutcome_ShouldReturnBadRequest_WhenModelTargetIsUnsupported()
+    {
+        var timeProvider = new DeterministicTimeProvider(FixedUtcNow);
+        using var factory = CreateFactory(Guid.NewGuid().ToString(), timeProvider);
+        using var client = factory.CreateClient();
+
+        var owner = await RegisterAsync(client, "owner@acme.io");
+        var tenant = await CreateTenantAsync(client, owner.AccessToken, "Acme", "acme");
+        var (runId, predId) = await SeedPredictionAsync(
+            factory,
+            tenant.TenantId,
+            new DateOnly(2025, 1, 1),
+            targetName: "target_churn_730d");
+
+        var url = $"/api/prediction-runs/{runId}/predictions/{predId}/outcome";
+
+        using var posReq = CreateTenantRequestMessage(
+            HttpMethod.Post, url, owner.AccessToken, tenant.TenantId,
+            new CreatePredictionOutcomeRequest(true, new DateOnly(2025, 6, 1), "crm_sync"));
+        var posRes = await client.SendAsync(posReq);
+        Assert.Equal(HttpStatusCode.BadRequest, posRes.StatusCode);
+        Assert.Contains("Unsupported model target", await posRes.Content.ReadAsStringAsync());
+
+        using var negReq = CreateTenantRequestMessage(
+            HttpMethod.Post, url, owner.AccessToken, tenant.TenantId,
+            new CreatePredictionOutcomeRequest(false, null, "crm_sync"));
+        var negRes = await client.SendAsync(negReq);
+        Assert.Equal(HttpStatusCode.BadRequest, negRes.StatusCode);
+        Assert.Contains("Unsupported model target", await negRes.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("target_churn_90d", 90)]
+    [InlineData("target_churn_180d", 180)]
+    [InlineData("target_churn_365d", 365)]
+    public async Task CreateOutcome_ShouldReturnBadRequest_WhenWindowEndOverflowsDateOnlyMaxValue(
+        string targetName,
+        int horizonDays)
+    {
+        var timeProvider = new DeterministicTimeProvider(FixedUtcNow);
+        using var factory = CreateFactory(Guid.NewGuid().ToString(), timeProvider);
+        using var client = factory.CreateClient();
+
+        var owner = await RegisterAsync(client, "owner@acme.io");
+        var tenant = await CreateTenantAsync(client, owner.AccessToken, "Acme", "acme");
+
+        // ObservationDate such that observationDate + horizonDays > DateOnly.MaxValue
+        var overflowObs = DateOnly.MaxValue.AddDays(-horizonDays + 1);
+        var (runId, predId) = await SeedPredictionAsync(factory, tenant.TenantId, overflowObs, targetName);
+        var url = $"/api/prediction-runs/{runId}/predictions/{predId}/outcome";
+
+        timeProvider.SetUtcNow(new DateTimeOffset(9999, 12, 31, 0, 0, 0, TimeSpan.Zero));
+
+        using var negReq = CreateTenantRequestMessage(
+            HttpMethod.Post, url, owner.AccessToken, tenant.TenantId,
+            new CreatePredictionOutcomeRequest(false, null, "historical_dataset"));
+        var negRes = await client.SendAsync(negReq);
+        Assert.Equal(HttpStatusCode.BadRequest, negRes.StatusCode);
+        var negBody = await negRes.Content.ReadAsStringAsync();
+        Assert.Contains("ObservationDate", negBody);
+        Assert.Contains("representable", negBody);
+
+        using var posReq = CreateTenantRequestMessage(
+            HttpMethod.Post, url, owner.AccessToken, tenant.TenantId,
+            new CreatePredictionOutcomeRequest(true, DateOnly.MaxValue, "crm_sync"));
+        var posRes = await client.SendAsync(posReq);
+        Assert.Equal(HttpStatusCode.BadRequest, posRes.StatusCode);
+        var posBody = await posRes.Content.ReadAsStringAsync();
+        Assert.Contains("ObservationDate", posBody);
+        Assert.Contains("representable", posBody);
+    }
+
+    [Theory]
+    [InlineData("target_churn_90d", 90)]
+    [InlineData("target_churn_180d", 180)]
+    [InlineData("target_churn_365d", 365)]
+    public async Task CreateOutcome_ShouldHandleExactDateOnlyMaxValueWindowEnd_AcrossPositiveAndNegativeOutcomes(
+        string targetName,
+        int horizonDays)
+    {
+        var timeProvider = new DeterministicTimeProvider(FixedUtcNow);
+        using var factory = CreateFactory(Guid.NewGuid().ToString(), timeProvider);
+        using var client = factory.CreateClient();
+
+        var owner = await RegisterAsync(client, "owner@acme.io");
+        var tenant = await CreateTenantAsync(client, owner.AccessToken, "Acme", "acme");
+
+        // ObservationDate such that observationDate + horizonDays == DateOnly.MaxValue (so windowEndDate + 1 overflows)
+        var maxBoundaryObs = DateOnly.MaxValue.AddDays(-horizonDays);
+        var (runId, predId) = await SeedPredictionAsync(factory, tenant.TenantId, maxBoundaryObs, targetName);
+        var url = $"/api/prediction-runs/{runId}/predictions/{predId}/outcome";
+
+        timeProvider.SetUtcNow(new DateTimeOffset(9999, 12, 31, 0, 0, 0, TimeSpan.Zero));
+
+        using var negReq = CreateTenantRequestMessage(
+            HttpMethod.Post, url, owner.AccessToken, tenant.TenantId,
+            new CreatePredictionOutcomeRequest(false, null, "historical_dataset"));
+        var negRes = await client.SendAsync(negReq);
+        Assert.Equal(HttpStatusCode.BadRequest, negRes.StatusCode);
+        var negBody = await negRes.Content.ReadAsStringAsync();
+        Assert.Contains("ObservationDate", negBody);
+        Assert.Contains("representable", negBody);
+
+        using var posReq = CreateTenantRequestMessage(
+            HttpMethod.Post, url, owner.AccessToken, tenant.TenantId,
+            new CreatePredictionOutcomeRequest(true, DateOnly.MaxValue, "crm_sync"));
+        var posRes = await client.SendAsync(posReq);
+        Assert.Equal(HttpStatusCode.Created, posRes.StatusCode);
     }
 
     [Fact]

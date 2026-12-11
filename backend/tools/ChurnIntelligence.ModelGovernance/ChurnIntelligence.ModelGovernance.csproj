@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UserSecretsId>5c42e8a4-6f91-4d3a-92a7-3e84b17f6a09</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ChurnIntelligence.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ChurnIntelligence.Application\ChurnIntelligence.Application.csproj" />
+    <ProjectReference Include="..\..\src\ChurnIntelligence.Infrastructure\ChurnIntelligence.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

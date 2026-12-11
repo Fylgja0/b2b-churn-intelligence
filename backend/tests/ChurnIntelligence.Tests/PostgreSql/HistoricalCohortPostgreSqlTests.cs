@@ -245,6 +245,7 @@ public sealed class HistoricalCohortPostgreSqlTests(PostgreSqlContainerFixture f
         Assert.NotNull(result.Summary);
 
         Assert.Equal("1.0.0-prototype", result.Summary.ModelVersion);
+        Assert.Equal(new string('a', 64), result.Summary.ArtifactSha256);
         Assert.Equal(ObservationDate, result.Summary.ObservationDate);
         Assert.Equal(DatasetCutoffDate, result.Summary.DatasetCutoffDate);
         Assert.Equal(5, result.Summary.TotalSubscriptions);
@@ -294,7 +295,7 @@ public sealed class HistoricalCohortPostgreSqlTests(PostgreSqlContainerFixture f
     }
 
     [Fact]
-    public async Task PrepareHistoricalCohortAsync_ShouldReturnFailure_WhenNoActiveModelExists_OrMultipleActiveModelsExist()
+    public async Task PrepareHistoricalCohortAsync_ShouldReturnFailure_WhenNoActiveModelExists_AndDatabasePreventsMultipleActiveModels()
     {
         Guid tenantId;
 
@@ -320,24 +321,18 @@ public sealed class HistoricalCohortPostgreSqlTests(PostgreSqlContainerFixture f
             Assert.Empty(noActiveResult.Records);
         }
 
+        // PostgreSQL now enforces at most one active model version via uq_model_versions_single_active.
+        // Application-level MultipleActiveModelsFound handling remains covered in InMemory endpoint tests.
         await using (var setupDb = _testDb.CreateDbContext())
         {
             setupDb.ModelVersions.AddRange(
                 BuildModelVersion("1.0.0-active-a", isActive: true),
                 BuildModelVersion("1.0.1-active-b", isActive: true));
-            await setupDb.SaveChangesAsync();
-        }
 
-        await using (var queryDb = _testDb.CreateDbContext(CreateContext(tenantId)))
-        {
-            var service = new HistoricalCohortService(queryDb, CreateContext(tenantId));
-            var multipleActiveResult = await service.PrepareHistoricalCohortAsync();
-
-            Assert.False(multipleActiveResult.Succeeded);
-            Assert.Equal(HistoricalCohortFailureReason.MultipleActiveModelsFound, multipleActiveResult.FailureReason);
-            Assert.Null(multipleActiveResult.ModelVersionId);
-            Assert.Null(multipleActiveResult.Summary);
-            Assert.Empty(multipleActiveResult.Records);
+            await PostgresExceptionAssertions.AssertConstraintViolationAsync(
+                () => setupDb.SaveChangesAsync(),
+                Npgsql.PostgresErrorCodes.UniqueViolation,
+                "uq_model_versions_single_active");
         }
     }
 

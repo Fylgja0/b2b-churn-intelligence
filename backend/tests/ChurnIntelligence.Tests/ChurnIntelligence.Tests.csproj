@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\ChurnIntelligence.Application\ChurnIntelligence.Application.csproj" />
     <ProjectReference Include="..\..\src\ChurnIntelligence.Infrastructure\ChurnIntelligence.Infrastructure.csproj" />
     <ProjectReference Include="..\..\tools\ChurnIntelligence.HistoricalImport\ChurnIntelligence.HistoricalImport.csproj" />
+    <ProjectReference Include="..\..\tools\ChurnIntelligence.ModelGovernance\ChurnIntelligence.ModelGovernance.csproj" />
   </ItemGroup>
 
   <ItemGroup>

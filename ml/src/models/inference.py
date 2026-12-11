@@ -17,7 +17,10 @@ Key guarantees:
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -37,6 +40,8 @@ DEFAULT_FINAL_ARTIFACT_PATH = (
 )
 DEFAULT_FINAL_REPORTS_DIR = ML_DIR / "reports" / "modeling" / "final_model"
 DEFAULT_FINAL_METADATA_PATH = DEFAULT_FINAL_REPORTS_DIR / "model_metadata.json"
+
+SHA256_HEX_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 EXPECTED_INPUT_FEATURES: tuple[str, ...] = (
     "segment",
@@ -63,6 +68,15 @@ FORBIDDEN_INPUT_COLUMNS: tuple[str, ...] = (
     "target_churn_180d",
     "target_churn_365d",
 )
+
+
+def validate_artifact_sha256(digest: str) -> str:
+    """Validate that an artifact digest is exactly 64 lowercase hexadecimal characters."""
+    if not isinstance(digest, str) or SHA256_HEX_PATTERN.fullmatch(digest) is None:
+        raise ValueError(
+            "artifact_sha256 must be a 64-character lowercase hexadecimal SHA-256 digest."
+        )
+    return digest
 
 
 @dataclass(frozen=True)
@@ -96,12 +110,30 @@ class BatchChurnPredictionResult:
         ]
 
 
-def load_model_artifact(artifact_path: Path = DEFAULT_FINAL_ARTIFACT_PATH) -> Any:
-    """Load a serialized scikit-learn / joblib model artifact from disk."""
+def load_model_artifact_with_digest(
+    artifact_path: Path = DEFAULT_FINAL_ARTIFACT_PATH,
+) -> tuple[Any, str]:
+    """
+    Read a serialized joblib model artifact once into memory, compute its lowercase
+    SHA-256 digest, and deserialize the estimator from those exact bytes.
+    """
     path = Path(artifact_path)
     if not path.exists():
         raise FileNotFoundError(f"Model artifact not found at: {path}")
-    return joblib.load(path)
+
+    artifact_bytes = path.read_bytes()
+    if not artifact_bytes:
+        raise ValueError(f"Model artifact file is empty: {path}")
+
+    digest = hashlib.sha256(artifact_bytes).hexdigest()
+    estimator = joblib.load(io.BytesIO(artifact_bytes))
+    return estimator, digest
+
+
+def load_model_artifact(artifact_path: Path = DEFAULT_FINAL_ARTIFACT_PATH) -> Any:
+    """Load a serialized scikit-learn / joblib model artifact from disk."""
+    estimator, _ = load_model_artifact_with_digest(artifact_path)
+    return estimator
 
 
 def load_model_version(
@@ -203,14 +235,22 @@ class FinalChurnPredictor:
     def __init__(
         self,
         estimator: Any,
+        *,
+        artifact_sha256: str,
         model_version: str = DEFAULT_MODEL_VERSION,
         expected_features: Sequence[str] = EXPECTED_INPUT_FEATURES,
         categorical_features: Sequence[str] = CATEGORICAL_INPUT_FEATURES,
     ) -> None:
         self.estimator = estimator
+        self._artifact_sha256 = validate_artifact_sha256(artifact_sha256)
         self.model_version = model_version
         self.expected_features = tuple(expected_features)
         self.categorical_features = tuple(categorical_features)
+
+    @property
+    def artifact_sha256(self) -> str:
+        """Lowercase 64-character SHA-256 hex digest of the exact loaded artifact bytes."""
+        return self._artifact_sha256
 
     @classmethod
     def from_artifact(
@@ -220,9 +260,13 @@ class FinalChurnPredictor:
         model_version: str | None = None,
     ) -> FinalChurnPredictor:
         """Load predictor from serialized joblib artifact and optional metadata JSON."""
-        estimator = load_model_artifact(artifact_path)
+        estimator, artifact_sha256 = load_model_artifact_with_digest(artifact_path)
         resolved_version = model_version or load_model_version(metadata_path)
-        return cls(estimator=estimator, model_version=resolved_version)
+        return cls(
+            estimator=estimator,
+            artifact_sha256=artifact_sha256,
+            model_version=resolved_version,
+        )
 
     def predict_proba(
         self,

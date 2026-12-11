@@ -10,5 +10,6 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/ChurnIntelligence.HistoricalImport/ChurnIntelligence.HistoricalImport.csproj" />
+    <Project Path="tools/ChurnIntelligence.ModelGovernance/ChurnIntelligence.ModelGovernance.csproj" />
   </Folder>
 </Solution>

@@ -1,5 +1,6 @@
 using ChurnIntelligence.Application.Abstractions.PredictionRuns;
 using ChurnIntelligence.Application.Abstractions.Tenancy;
+using ChurnIntelligence.Domain.Modeling;
 using ChurnIntelligence.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,6 +24,7 @@ public sealed class HistoricalCohortService(
             {
                 mv.Id,
                 mv.Version,
+                mv.ArtifactSha256,
                 mv.ObservationDate,
                 mv.DatasetCutoffDate
             })
@@ -51,6 +53,12 @@ public sealed class HistoricalCohortService(
         }
 
         var activeModel = activeModels[0];
+        if (!ArtifactSha256Validator.IsValid(activeModel.ArtifactSha256))
+        {
+            throw new InvalidOperationException(
+                $"Active model version '{activeModel.Version}' does not have a valid lowercase 64-character SHA-256 artifact digest.");
+        }
+
         var observationDate = activeModel.ObservationDate;
 
         var subscriptionsQuery = dbContext.Subscriptions.AsNoTracking();
@@ -140,6 +148,7 @@ public sealed class HistoricalCohortService(
 
         var summary = new HistoricalCohortSummaryDto(
             ModelVersion: activeModel.Version,
+            ArtifactSha256: activeModel.ArtifactSha256,
             ObservationDate: observationDate,
             DatasetCutoffDate: activeModel.DatasetCutoffDate,
             TotalSubscriptions: totalSubscriptions,

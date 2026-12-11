@@ -211,6 +211,7 @@ public sealed class HistoricalSimulationEndpointTests
         var inference = new FakeInferenceClient((records, _) =>
             Task.FromResult(new ChurnInferenceResponse(
                 DefaultModelVersion,
+                new string('a', 64),
                 records.Select((_, idx) => new ChurnInferencePrediction(0.2 + idx * 0.5)).ToList())));
 
         using var factory = CreateFactory($"sim-ok-{Guid.NewGuid():N}", inference);
@@ -392,6 +393,7 @@ public sealed class HistoricalSimulationEndpointTests
         var inference = new FakeInferenceClient((records, _) =>
             Task.FromResult(new ChurnInferenceResponse(
                 DefaultModelVersion,
+                new string('a', 64),
                 records.Select(_ => new ChurnInferencePrediction(0.4)).ToList())));
 
         using var factory = CreateFactory($"sim-auth-{role}-{Guid.NewGuid():N}", inference);
@@ -442,6 +444,7 @@ public sealed class HistoricalSimulationEndpointTests
         var inference = new FakeInferenceClient((records, _) =>
             Task.FromResult(new ChurnInferenceResponse(
                 DefaultModelVersion,
+                new string('a', 64),
                 records.Select(_ => new ChurnInferencePrediction(0.55)).ToList())));
 
         using var factory = CreateFactory($"sim-spoof-{Guid.NewGuid():N}", inference);
@@ -487,6 +490,7 @@ public sealed class HistoricalSimulationEndpointTests
         var inference = new FakeInferenceClient((records, _) =>
             Task.FromResult(new ChurnInferenceResponse(
                 DefaultModelVersion,
+                new string('a', 64),
                 records.Select(_ => new ChurnInferencePrediction(0.42)).ToList())));
 
         using var factory = CreateFactory($"sim-iso-{Guid.NewGuid():N}", inference);

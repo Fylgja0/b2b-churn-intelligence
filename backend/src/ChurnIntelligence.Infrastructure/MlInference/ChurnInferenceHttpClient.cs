@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using ChurnIntelligence.Application.Abstractions.MlInference;
+using ChurnIntelligence.Domain.Modeling;
 
 namespace ChurnIntelligence.Infrastructure.MlInference;
 
@@ -90,6 +91,11 @@ public sealed class ChurnInferenceHttpClient(HttpClient httpClient) : IChurnInfe
         if (string.IsNullOrWhiteSpace(response.ModelVersion))
         {
             throw new ChurnInferenceException("ML inference response is missing a valid model_version.");
+        }
+
+        if (!ArtifactSha256Validator.IsValid(response.ArtifactSha256))
+        {
+            throw new ChurnInferenceException("ML inference response is missing a valid artifact_sha256.");
         }
 
         if (response.Predictions is null)

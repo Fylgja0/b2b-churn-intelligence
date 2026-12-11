@@ -1,0 +1,146 @@
+import { sessionResponseSchema } from "@/lib/validation/auth-schemas";
+
+export interface AuthFieldErrors {
+  email?: string;
+  password?: string;
+}
+
+export interface ParsedAuthError {
+  formError: string;
+  fieldErrors: AuthFieldErrors;
+}
+
+function extractFieldErrors(rawErrors: unknown): AuthFieldErrors {
+  if (!rawErrors || typeof rawErrors !== "object" || Array.isArray(rawErrors)) {
+    return {};
+  }
+
+  const fieldErrors: AuthFieldErrors = {};
+  for (const [key, value] of Object.entries(rawErrors)) {
+    if (!Array.isArray(value)) {
+      continue;
+    }
+
+    const firstMessage = value.find(
+      (item): item is string =>
+        typeof item === "string" && item.trim().length > 0
+    );
+    if (!firstMessage) {
+      continue;
+    }
+
+    const normalizedKey = key.toLowerCase();
+    if (normalizedKey === "email") {
+      fieldErrors.email = firstMessage;
+    } else if (normalizedKey === "password") {
+      fieldErrors.password = firstMessage;
+    }
+  }
+
+  return fieldErrors;
+}
+
+export async function parseAuthApiError(
+  response: Response,
+  mode: "login" | "register"
+): Promise<ParsedAuthError> {
+  let payload: Record<string, unknown> | null = null;
+
+  try {
+    const json: unknown = await response.json();
+    if (json && typeof json === "object" && !Array.isArray(json)) {
+      payload = json as Record<string, unknown>;
+    }
+  } catch {
+    payload = null;
+  }
+
+  const fieldErrors = payload ? extractFieldErrors(payload.errors) : {};
+
+  if (mode === "login" && response.status === 401) {
+    return {
+      formError: "E-posta adresi veya parola hatalı.",
+      fieldErrors: {},
+    };
+  }
+
+  if (mode === "register" && response.status === 409) {
+    return {
+      formError: "Bu e-posta adresiyle kayıtlı bir hesap zaten bulunuyor.",
+      fieldErrors: {
+        email: "Bu e-posta adresi zaten kullanılıyor.",
+      },
+    };
+  }
+
+  if (response.status === 400) {
+    return {
+      formError:
+        Object.keys(fieldErrors).length > 0
+          ? "Lütfen işaretlenen alanları kontrol edin."
+          : "Girdiğiniz bilgiler doğrulanamadı. Lütfen kontrol edip tekrar deneyin.",
+      fieldErrors,
+    };
+  }
+
+  if (response.status === 403) {
+    return {
+      formError:
+        "Güvenlik doğrulaması başarısız oldu. Sayfayı yenileyip tekrar deneyin.",
+      fieldErrors: {},
+    };
+  }
+
+  if (response.status === 429) {
+    return {
+      formError:
+        "Çok fazla deneme yapıldı. Lütfen biraz sonra tekrar deneyin.",
+      fieldErrors: {},
+    };
+  }
+
+  if (response.status >= 500) {
+    return {
+      formError:
+        "Uygulama servisine şu anda ulaşılamıyor. Lütfen daha sonra tekrar deneyin.",
+      fieldErrors: {},
+    };
+  }
+
+  return {
+    formError:
+      mode === "login"
+        ? "Giriş işlemi tamamlanamadı. Lütfen tekrar deneyin."
+        : "Kayıt işlemi tamamlanamadı. Lütfen tekrar deneyin.",
+    fieldErrors,
+  };
+}
+
+export async function validateAuthSuccessResponse(
+  response: Response,
+  expectedStatus: 200 | 201
+): Promise<string | null> {
+  if (response.status !== expectedStatus) {
+    return "Oturum yanıtı doğrulanamadı. Lütfen tekrar deneyin.";
+  }
+
+  const rawContentType = response.headers.get("content-type") ?? "";
+  const mediaType = rawContentType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  if (mediaType !== "application/json") {
+    return "Sunucudan beklenen JSON oturum yanıtı alınamadı.";
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    return "Oturum yanıtı okunamadı. Lütfen tekrar deneyin.";
+  }
+
+  const parsed = sessionResponseSchema.safeParse(payload);
+  if (!parsed.success) {
+    return "Sunucudan geçerli kullanıcı oturum bilgisi alınamadı.";
+  }
+
+  return null;
+}

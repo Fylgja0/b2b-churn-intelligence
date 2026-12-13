@@ -1,0 +1,20 @@
+# Operasyonel Rehberler
+
+Bu dizin, B2B Churn Intelligence platformunun veri içe aktarma, model yönetişimi, tahmin çalıştırma, insan denetimli müdahale, sonuç kaydı ve Docker çalışma zamanı süreçlerini belgeler.
+
+## Operasyonel İş Akışı Sırası
+
+| Sıra | Doküman | Kapsam |
+| --- | --- | --- |
+| 1 | [Tarihsel Veri İçe Aktarma (`historical-data-import.md`)](historical-data-import.md) | `ChurnIntelligence.HistoricalImport` CLI ile dry-run ve `--apply` veri + pasif `ModelVersion` aktarımı |
+| 2 | [Model Sürüm Yönetişimi (`model-version-governance.md`)](model-version-governance.md) | `ChurnIntelligence.ModelGovernance` CLI ile yalnızca `validated` modelin tek aktif model olarak promote edilmesi |
+| 3 | [Tarihsel Tahmin Çalıştırma (`historical-prediction-execution.md`)](historical-prediction-execution.md) | `historical_simulation` ve geliştirme `historical_demo` çalıştırmaları, batch sınırı (`1000`), `artifact_sha256` doğrulaması ve atomik kayıt |
+| 4 | [Müdahale Karar İş Akışı (`intervention-decision-workflow.md`)](intervention-decision-workflow.md) | Top-K (`%5`/`%10`/`%15`/`%20`) öneri üretimi, üye atama, durum geçişleri ve append-only olay geçmişi |
+| 5 | [Tahmin Sonuç Yönetimi (`prediction-outcome-management.md`)](prediction-outcome-management.md) | Gözlem penceresi doğrulamalı `PredictionOutcome` kaydı ve demo/doğrulanmamış çalıştırma koruması |
+| 6 | [Çalışma Zamanı ve Docker Dağıtımı (`runtime-and-docker-deployment.md`)](runtime-and-docker-deployment.md) | `compose.yaml` (`api` + `ml-inference`), dış PostgreSQL/Neon gereksinimi, ortam değişkenleri ve `/health/*` kontrolleri |
+
+## Temel Operasyonel Güvenlik İlkeleri
+
+- **Varsayılan Güvenli Davranış:** `HistoricalImport` varsayılan olarak dry-run çalışır (`--apply` gerekir); `PredictionRuns__EnableHistoricalDemo` varsayılan olarak `false` değerindedir.
+- **Model Bütünlüğü:** Yalnızca `validation_status = "validated"` model promote edilebilir; aynı anda en fazla bir aktif model bulunur (`uq_model_versions_single_active`); inference sırasında `model_version` ve `artifact_sha256` doğrulanır.
+- **İnsan Denetimli Karar Desteği:** Müdahale iş akışı otomatik e-posta, kampanya veya indirim tetiklemez; tüm müşteri aksiyonları operatör onaylı ve denetlenebilir olay kaydına bağlıdır.

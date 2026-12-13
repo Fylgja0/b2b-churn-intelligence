@@ -72,6 +72,9 @@ $$K = \max\left(1, \left\lfloor \frac{\text{total\_scored} \times \text{capacity
 
 ## 4. API Endpoint'leri
 
+> [!NOTE]
+> **Prototip / Demo Yazma Koruması:** Aşağıdaki tüm yazma uçları (`POST` / `PATCH`), `run_type = "historical_demo"` veya `validation_status != "validated"` olan çalıştırmalarda **`409 Conflict`** (`NonOperationalPredictionRun`) ile reddedilir. Mevcut öneri listesi ve detayını okumak için `GET /api/prediction-runs/{predictionRunId}/recommendations` ve `GET /api/prediction-runs/{predictionRunId}/recommendations/{recommendationId}` (`TenantRead`) uçları kullanılır.
+
 ### 4.1. Top-K Öneri Üretimi
 
 `POST /api/prediction-runs/{predictionRunId}/recommendations/generate` (`TenantWrite`)
@@ -97,7 +100,7 @@ Yanıt (`201 Created` ilk üretim / `200 OK` tekrarlı idempotent istek):
 }
 ```
 
-Hata kodları: `400` (geçersiz kapasite), `404` (run bulunamadı), `409` (run tamamlanmamış / boş / veri bütünlüğü veya mevcut küme uyuşmazlığı).
+Hata kodları: `400` (geçersiz kapasite), `404` (run bulunamadı), `409` (run tamamlanmamış / boş / operasyonel olmayan demo veya doğrulanmamış model çalıştırması / mevcut küme uyuşmazlığı).
 
 ### 4.2. Öneri Atama / Atamayı Kaldırma
 

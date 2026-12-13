@@ -618,4 +618,372 @@ public sealed class ChurnPredictionEndpointsTests
         var account = subscription.GetProperty("account");
         Assert.False(account.TryGetProperty("metadata", out _), "account.metadata must not be exposed.");
     }
+
+    [Fact]
+    public async Task List_ShouldFilterByKeywordSearchAcrossAccountAndSubscriptionFields()
+    {
+        using var factory = CreateFactory(Guid.NewGuid().ToString());
+        using var client = factory.CreateClient();
+
+        var owner = await RegisterAsync(client, "search@acme.io");
+        var tenant = await CreateTenantAsync(client, owner.AccessToken, "Acme", "acme");
+
+        var mv = CreateModelVersion();
+        var accAlpha = CreateAccount(tenant.TenantId, "ACC-ALPHA");
+        accAlpha.AccountName = "Northwind Logistics";
+        accAlpha.Segment = "Enterprise";
+        accAlpha.Region = "EMEA";
+
+        var accBeta = CreateAccount(tenant.TenantId, "ACC-BETA");
+        accBeta.AccountName = null;
+        accBeta.Segment = "MidMarket";
+        accBeta.Region = null;
+
+        var subAlpha = CreateSubscription(tenant.TenantId, accAlpha.Id, "SUB-NW-100");
+        subAlpha.PlanName = "Enterprise Plus";
+        subAlpha.Status = SubscriptionStatuses.Active;
+
+        var subBeta = CreateSubscription(tenant.TenantId, accBeta.Id, "SUB-BETA-200");
+        subBeta.PlanName = "Starter";
+        subBeta.Status = SubscriptionStatuses.Paused;
+
+        var run = CreatePredictionRun(tenant.TenantId, mv.Id);
+        var predAlpha = CreatePrediction(tenant.TenantId, run.Id, subAlpha.Id, 0.820000m, 1);
+        var predBeta = CreatePrediction(tenant.TenantId, run.Id, subBeta.Id, 0.410000m, 2);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var setter = scope.ServiceProvider.GetRequiredService<ITenantContextSetter>();
+            setter.SetTenant(tenant.TenantId, TenantRoles.Owner);
+
+            db.ModelVersions.Add(mv);
+            db.Accounts.AddRange(accAlpha, accBeta);
+            db.Subscriptions.AddRange(subAlpha, subBeta);
+            db.PredictionRuns.Add(run);
+            db.ChurnPredictions.AddRange(predAlpha, predBeta);
+            await db.SaveChangesAsync();
+        }
+
+        // Match AccountName (case-insensitive)
+        var byName = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "search=northwind");
+        Assert.Equal(1, byName.TotalCount);
+        Assert.Equal([predAlpha.Id], byName.Items.Select(x => x.Id).ToArray());
+
+        // Match ExternalAccountId on account with null AccountName/Region
+        var byExtAccount = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "search=acc-beta");
+        Assert.Equal(1, byExtAccount.TotalCount);
+        Assert.Equal([predBeta.Id], byExtAccount.Items.Select(x => x.Id).ToArray());
+
+        // Match Segment
+        var bySegment = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "search=midmarket");
+        Assert.Equal(1, bySegment.TotalCount);
+        Assert.Equal([predBeta.Id], bySegment.Items.Select(x => x.Id).ToArray());
+
+        // Match Region
+        var byRegion = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "search=emea");
+        Assert.Equal(1, byRegion.TotalCount);
+        Assert.Equal([predAlpha.Id], byRegion.Items.Select(x => x.Id).ToArray());
+
+        // Match ExternalSubscriptionId
+        var byExtSub = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "search=nw-100");
+        Assert.Equal(1, byExtSub.TotalCount);
+        Assert.Equal([predAlpha.Id], byExtSub.Items.Select(x => x.Id).ToArray());
+
+        // Match PlanName
+        var byPlan = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "search=starter");
+        Assert.Equal(1, byPlan.TotalCount);
+        Assert.Equal([predBeta.Id], byPlan.Items.Select(x => x.Id).ToArray());
+
+        // Match Status
+        var byStatus = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "search=paused");
+        Assert.Equal(1, byStatus.TotalCount);
+        Assert.Equal([predBeta.Id], byStatus.Items.Select(x => x.Id).ToArray());
+
+        // No match
+        var noMatch = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "search=nonexistent-keyword");
+        Assert.Equal(0, noMatch.TotalCount);
+        Assert.Empty(noMatch.Items);
+    }
+
+    [Fact]
+    public async Task List_ShouldFilterByMinAndMaxProbabilityInclusively()
+    {
+        using var factory = CreateFactory(Guid.NewGuid().ToString());
+        using var client = factory.CreateClient();
+
+        var owner = await RegisterAsync(client, "prob@acme.io");
+        var tenant = await CreateTenantAsync(client, owner.AccessToken, "Acme", "acme");
+
+        var mv = CreateModelVersion();
+        var acc = CreateAccount(tenant.TenantId, "ACC-PROB");
+        var sub1 = CreateSubscription(tenant.TenantId, acc.Id, "SUB-1");
+        var sub2 = CreateSubscription(tenant.TenantId, acc.Id, "SUB-2");
+        var sub3 = CreateSubscription(tenant.TenantId, acc.Id, "SUB-3");
+        var sub4 = CreateSubscription(tenant.TenantId, acc.Id, "SUB-4");
+        var run = CreatePredictionRun(tenant.TenantId, mv.Id);
+
+        var p1 = CreatePrediction(tenant.TenantId, run.Id, sub1.Id, 0.900000m, 1);
+        var p2 = CreatePrediction(tenant.TenantId, run.Id, sub2.Id, 0.650000m, 2);
+        var p3 = CreatePrediction(tenant.TenantId, run.Id, sub3.Id, 0.400000m, 3);
+        var p4 = CreatePrediction(tenant.TenantId, run.Id, sub4.Id, 0.150000m, 4);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var setter = scope.ServiceProvider.GetRequiredService<ITenantContextSetter>();
+            setter.SetTenant(tenant.TenantId, TenantRoles.Owner);
+
+            db.ModelVersions.Add(mv);
+            db.Accounts.Add(acc);
+            db.Subscriptions.AddRange(sub1, sub2, sub3, sub4);
+            db.PredictionRuns.Add(run);
+            db.ChurnPredictions.AddRange(p1, p2, p3, p4);
+            await db.SaveChangesAsync();
+        }
+
+        // minProbability inclusive
+        var minOnly = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "minProbability=0.65");
+        Assert.Equal(2, minOnly.TotalCount);
+        Assert.Equal([p1.Id, p2.Id], minOnly.Items.Select(x => x.Id).ToArray());
+
+        // maxProbability inclusive
+        var maxOnly = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "maxProbability=0.40");
+        Assert.Equal(2, maxOnly.TotalCount);
+        Assert.Equal([p3.Id, p4.Id], maxOnly.Items.Select(x => x.Id).ToArray());
+
+        // Combined range inclusive
+        var range = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "minProbability=0.4&maxProbability=0.65");
+        Assert.Equal(2, range.TotalCount);
+        Assert.Equal([p2.Id, p3.Id], range.Items.Select(x => x.Id).ToArray());
+
+        // Exact boundary min == max
+        var exact = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "minProbability=0.65&maxProbability=0.65");
+        Assert.Equal(1, exact.TotalCount);
+        Assert.Equal([p2.Id], exact.Items.Select(x => x.Id).ToArray());
+    }
+
+    [Fact]
+    public async Task List_ShouldSortByRankProbabilityMrrAndScoredAtWithDeterministicTieBreakers()
+    {
+        using var factory = CreateFactory(Guid.NewGuid().ToString());
+        using var client = factory.CreateClient();
+
+        var owner = await RegisterAsync(client, "sort@acme.io");
+        var tenant = await CreateTenantAsync(client, owner.AccessToken, "Acme", "acme");
+
+        var mv = CreateModelVersion();
+        var acc = CreateAccount(tenant.TenantId, "ACC-SORT");
+
+        var sub1 = CreateSubscription(tenant.TenantId, acc.Id, "SUB-1");
+        sub1.MrrAmount = 300.00m;
+        var sub2 = CreateSubscription(tenant.TenantId, acc.Id, "SUB-2");
+        sub2.MrrAmount = 900.00m;
+        var sub3 = CreateSubscription(tenant.TenantId, acc.Id, "SUB-3");
+        sub3.MrrAmount = 900.00m; // tie on MRR with sub2
+        var sub4 = CreateSubscription(tenant.TenantId, acc.Id, "SUB-4");
+        sub4.MrrAmount = 100.00m;
+
+        var run = CreatePredictionRun(tenant.TenantId, mv.Id);
+
+        var idLow = Guid.Parse("00000000-0000-0000-0000-000000000010");
+        var idHigh = Guid.Parse("00000000-0000-0000-0000-000000000020");
+
+        var tEarly = new DateTimeOffset(2025, 2, 1, 8, 0, 0, TimeSpan.Zero);
+        var tMid = new DateTimeOffset(2025, 2, 1, 10, 0, 0, TimeSpan.Zero);
+        var tLate = new DateTimeOffset(2025, 2, 1, 12, 0, 0, TimeSpan.Zero);
+
+        var p1 = CreatePrediction(tenant.TenantId, run.Id, sub1.Id, 0.900000m, 1);
+        p1.ScoredAt = tMid;
+
+        var p2 = CreatePrediction(tenant.TenantId, run.Id, sub2.Id, 0.600000m, 2, idHigh);
+        p2.ScoredAt = tLate;
+
+        var p3 = CreatePrediction(tenant.TenantId, run.Id, sub3.Id, 0.600000m, 2, idLow);
+        p3.ScoredAt = tLate;
+
+        var p4 = CreatePrediction(tenant.TenantId, run.Id, sub4.Id, 0.200000m, 4);
+        p4.ScoredAt = tEarly;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var setter = scope.ServiceProvider.GetRequiredService<ITenantContextSetter>();
+            setter.SetTenant(tenant.TenantId, TenantRoles.Owner);
+
+            db.ModelVersions.Add(mv);
+            db.Accounts.Add(acc);
+            db.Subscriptions.AddRange(sub1, sub2, sub3, sub4);
+            db.PredictionRuns.Add(run);
+            db.ChurnPredictions.AddRange(p1, p2, p3, p4);
+            await db.SaveChangesAsync();
+        }
+
+        // Rank desc -> p4 (rank 4), then rank 2 tied broken by Id asc (p3, p2), then p1 (rank 1)
+        var rankDesc = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "sortBy=rank&sortDirection=desc");
+        Assert.Equal([p4.Id, p3.Id, p2.Id, p1.Id], rankDesc.Items.Select(x => x.Id).ToArray());
+
+        // ChurnProbability asc -> p4 (0.2), then 0.6 tied broken by rank/id (p3, p2), then p1 (0.9)
+        var probAsc = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "sortBy=churnProbability&sortDirection=asc");
+        Assert.Equal([p4.Id, p3.Id, p2.Id, p1.Id], probAsc.Items.Select(x => x.Id).ToArray());
+
+        // ChurnProbability default direction -> desc
+        var probDefault = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "sortBy=churnProbability");
+        Assert.Equal([p1.Id, p3.Id, p2.Id, p4.Id], probDefault.Items.Select(x => x.Id).ToArray());
+
+        // MRR desc -> 900 tied (p3 before p2 by Id asc), then 300 (p1), then 100 (p4)
+        var mrrDesc = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "sortBy=mrr&sortDirection=desc");
+        Assert.Equal([p3.Id, p2.Id, p1.Id, p4.Id], mrrDesc.Items.Select(x => x.Id).ToArray());
+
+        // MRR asc -> 100 (p4), 300 (p1), 900 tied (p3, p2)
+        var mrrAsc = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "sortBy=mrr&sortDirection=asc");
+        Assert.Equal([p4.Id, p1.Id, p3.Id, p2.Id], mrrAsc.Items.Select(x => x.Id).ToArray());
+
+        // ScoredAt desc -> tLate tied (p3, p2), tMid (p1), tEarly (p4)
+        var scoredDesc = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "sortBy=scoredAt&sortDirection=desc");
+        Assert.Equal([p3.Id, p2.Id, p1.Id, p4.Id], scoredDesc.Items.Select(x => x.Id).ToArray());
+
+        // ScoredAt asc -> tEarly (p4), tMid (p1), tLate tied (p3, p2)
+        var scoredAsc = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, "sortBy=scoredAt&sortDirection=asc");
+        Assert.Equal([p4.Id, p1.Id, p3.Id, p2.Id], scoredAsc.Items.Select(x => x.Id).ToArray());
+    }
+
+    [Fact]
+    public async Task List_ShouldApplyCombinedFiltersAndSortingBeforePagination_AndReturnAccurateTotalCount()
+    {
+        using var factory = CreateFactory(Guid.NewGuid().ToString());
+        using var client = factory.CreateClient();
+
+        var owner = await RegisterAsync(client, "combined@acme.io");
+        var tenant = await CreateTenantAsync(client, owner.AccessToken, "Acme", "acme");
+
+        var mv = CreateModelVersion();
+        var accEnterprise = CreateAccount(tenant.TenantId, "ACC-ENT");
+        accEnterprise.AccountName = "Enterprise Corp";
+        accEnterprise.Segment = "Enterprise";
+
+        var accSmb = CreateAccount(tenant.TenantId, "ACC-SMB");
+        accSmb.AccountName = "Small Biz";
+        accSmb.Segment = "SMB";
+
+        var subEntLowMrr = CreateSubscription(tenant.TenantId, accEnterprise.Id, "SUB-ENT-1");
+        subEntLowMrr.MrrAmount = 200m;
+        var subEntHighMrr = CreateSubscription(tenant.TenantId, accEnterprise.Id, "SUB-ENT-2");
+        subEntHighMrr.MrrAmount = 1500m;
+        var subEntMidMrr = CreateSubscription(tenant.TenantId, accEnterprise.Id, "SUB-ENT-3");
+        subEntMidMrr.MrrAmount = 800m;
+        var subEntOutOfProbRange = CreateSubscription(tenant.TenantId, accEnterprise.Id, "SUB-ENT-4");
+        subEntOutOfProbRange.MrrAmount = 5000m;
+        var subSmbInProbRange = CreateSubscription(tenant.TenantId, accSmb.Id, "SUB-SMB-1");
+        subSmbInProbRange.MrrAmount = 3000m;
+
+        var run = CreatePredictionRun(tenant.TenantId, mv.Id);
+        var pEntLowMrr = CreatePrediction(tenant.TenantId, run.Id, subEntLowMrr.Id, 0.55m, 3);
+        var pEntHighMrr = CreatePrediction(tenant.TenantId, run.Id, subEntHighMrr.Id, 0.75m, 1);
+        var pEntMidMrr = CreatePrediction(tenant.TenantId, run.Id, subEntMidMrr.Id, 0.65m, 2);
+        var pEntTooLow = CreatePrediction(tenant.TenantId, run.Id, subEntOutOfProbRange.Id, 0.10m, 5);
+        var pSmbInRange = CreatePrediction(tenant.TenantId, run.Id, subSmbInProbRange.Id, 0.70m, 4);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var setter = scope.ServiceProvider.GetRequiredService<ITenantContextSetter>();
+            setter.SetTenant(tenant.TenantId, TenantRoles.Owner);
+
+            db.ModelVersions.Add(mv);
+            db.Accounts.AddRange(accEnterprise, accSmb);
+            db.Subscriptions.AddRange(subEntLowMrr, subEntHighMrr, subEntMidMrr, subEntOutOfProbRange, subSmbInProbRange);
+            db.PredictionRuns.Add(run);
+            db.ChurnPredictions.AddRange(pEntLowMrr, pEntHighMrr, pEntMidMrr, pEntTooLow, pSmbInRange);
+            await db.SaveChangesAsync();
+        }
+
+        // Combined filter matches 3 Enterprise predictions in [0.50, 0.80], sorted by MRR desc:
+        // Expected order: pEntHighMrr (1500), pEntMidMrr (800), pEntLowMrr (200)
+        const string filterQuery = "search=enterprise&minProbability=0.5&maxProbability=0.8&sortBy=mrr&sortDirection=desc";
+
+        var page1 = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, $"page=1&pageSize=2&{filterQuery}");
+        Assert.Equal(3, page1.TotalCount);
+        Assert.Equal(1, page1.Page);
+        Assert.Equal(2, page1.PageSize);
+        Assert.Equal([pEntHighMrr.Id, pEntMidMrr.Id], page1.Items.Select(x => x.Id).ToArray());
+
+        var page2 = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, $"page=2&pageSize=2&{filterQuery}");
+        Assert.Equal(3, page2.TotalCount);
+        Assert.Equal(2, page2.Page);
+        Assert.Equal([pEntLowMrr.Id], page2.Items.Select(x => x.Id).ToArray());
+
+        var page3 = await SendListAsync(client, owner.AccessToken, tenant.TenantId, run.Id, $"page=3&pageSize=2&{filterQuery}");
+        Assert.Equal(3, page3.TotalCount);
+        Assert.Empty(page3.Items);
+    }
+
+    [Theory]
+    [InlineData("minProbability=-0.01")]
+    [InlineData("minProbability=1.01")]
+    [InlineData("maxProbability=-0.5")]
+    [InlineData("maxProbability=1.5")]
+    [InlineData("minProbability=0.8&maxProbability=0.2")]
+    [InlineData("minProbability=abc")]
+    [InlineData("maxProbability=abc")]
+    [InlineData("sortBy=unknownField")]
+    [InlineData("sortBy=RANK")]
+    [InlineData("sortDirection=up")]
+    [InlineData("sortDirection=DESC")]
+    public async Task List_ShouldReturnBadRequest_WhenFilterOrSortParametersAreInvalid(string query)
+    {
+        using var factory = CreateFactory(Guid.NewGuid().ToString());
+        using var client = factory.CreateClient();
+
+        var owner = await RegisterAsync(client, "invalid-query@acme.io");
+        var tenant = await CreateTenantAsync(client, owner.AccessToken, "Acme", "acme");
+
+        using var req = CreateTenantRequestMessage(
+            HttpMethod.Get,
+            $"/api/prediction-runs/{Guid.CreateVersion7()}/predictions?{query}",
+            owner.AccessToken,
+            tenant.TenantId);
+        var res = await client.SendAsync(req);
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task List_ShouldReturnBadRequest_WhenSearchExceedsMaxLength()
+    {
+        using var factory = CreateFactory(Guid.NewGuid().ToString());
+        using var client = factory.CreateClient();
+
+        var owner = await RegisterAsync(client, "long-search@acme.io");
+        var tenant = await CreateTenantAsync(client, owner.AccessToken, "Acme", "acme");
+
+        var tooLongSearch = new string('a', 201);
+        using var req = CreateTenantRequestMessage(
+            HttpMethod.Get,
+            $"/api/prediction-runs/{Guid.CreateVersion7()}/predictions?search={tooLongSearch}",
+            owner.AccessToken,
+            tenant.TenantId);
+        var res = await client.SendAsync(req);
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    private static async Task<PagedResult<ChurnPredictionDto>> SendListAsync(
+        HttpClient client,
+        string token,
+        Guid tenantId,
+        Guid runId,
+        string queryString)
+    {
+        using var req = CreateTenantRequestMessage(
+            HttpMethod.Get,
+            $"/api/prediction-runs/{runId}/predictions?{queryString}",
+            token,
+            tenantId);
+        var res = await client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var payload = await res.Content.ReadFromJsonAsync<PagedResult<ChurnPredictionDto>>();
+        Assert.NotNull(payload);
+        return payload;
+    }
 }

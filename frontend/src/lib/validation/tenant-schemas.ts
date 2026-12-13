@@ -91,3 +91,51 @@ export const selectTenantApiResponseSchema: z.ZodType<SelectTenantApiResponse> =
   z.object({
     context: tenantContextResponseSchema,
   });
+
+export const TENANT_MEMBER_STATUSES = [
+  "active",
+  "invited",
+  "disabled",
+] as const;
+
+export const ASSIGNABLE_TENANT_ROLES = [
+  "admin",
+  "analyst",
+  "viewer",
+] as const;
+
+export const assignableTenantRoleSchema = z.enum(ASSIGNABLE_TENANT_ROLES, {
+  error: "Rol admin, analyst veya viewer olmalıdır.",
+});
+
+export const tenantMemberUserIdSchema = z
+  .string({ error: "Kullanıcı kimliği zorunludur." })
+  .pipe(z.uuid("Geçerli bir kullanıcı kimliği (UUID) girin."))
+  .refine((value) => value.toLowerCase() !== NIL_UUID, {
+    message: "Kullanıcı kimliği boş UUID olamaz.",
+  });
+
+export const tenantMemberDtoSchema = z.object({
+  userId: tenantMemberUserIdSchema,
+  email: z.string(),
+  userName: z.string(),
+  role: tenantRoleSchema,
+  status: z.enum(TENANT_MEMBER_STATUSES),
+  joinedAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
+});
+
+export const tenantMembersListResponseSchema = z.array(tenantMemberDtoSchema);
+
+export const addTenantMemberSchema = z.object({
+  email: z
+    .string({ error: "E-posta adresi zorunludur." })
+    .trim()
+    .min(1, "E-posta adresi boş olamaz.")
+    .pipe(z.email("Geçerli bir e-posta adresi girin.")),
+  role: assignableTenantRoleSchema,
+});
+
+export const updateTenantMemberRoleSchema = z.object({
+  role: assignableTenantRoleSchema,
+});

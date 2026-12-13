@@ -48,6 +48,9 @@ export function validateBackendUserPayload(payload: unknown): AuthUserResponse {
   return parsed.data;
 }
 
+const AUTH_MUTATION_TIMEOUT_MS = 15_000;
+const SESSION_VERIFY_TIMEOUT_MS = 10_000;
+
 export async function loginWithBackend(
   input: LoginInput
 ): Promise<BackendAuthResponse> {
@@ -57,6 +60,7 @@ export async function loginWithBackend(
       email: input.email,
       password: input.password,
     },
+    timeoutMs: AUTH_MUTATION_TIMEOUT_MS,
   });
 
   return validateBackendAuthPayload(result.data);
@@ -71,6 +75,7 @@ export async function registerWithBackend(
       email: input.email,
       password: input.password,
     },
+    timeoutMs: AUTH_MUTATION_TIMEOUT_MS,
   });
 
   return validateBackendAuthPayload(result.data);
@@ -82,6 +87,7 @@ export async function fetchSessionUserByToken(
   const result = await backendFetchJson(BACKEND_API_PATHS.authMe, {
     method: "GET",
     accessToken,
+    timeoutMs: SESSION_VERIFY_TIMEOUT_MS,
   });
 
   return validateBackendUserPayload(result.data);

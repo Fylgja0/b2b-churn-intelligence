@@ -138,7 +138,7 @@ public sealed class InterventionDecisionWorkflowEndpointTests
             ArtifactSha256 = new string('a', 64),
             ObservationDate = new DateOnly(2024, 12, 31),
             DatasetCutoffDate = new DateOnly(2025, 12, 31),
-            ValidationStatus = "prototype_historical_demo_candidate",
+            ValidationStatus = "validated",
             IsActive = true,
             FeatureSchema = "{}",
             ModelParameters = "{}",

@@ -21,6 +21,7 @@ public sealed class PredictionRunExecutionService(
     ILogger<PredictionRunExecutionService> logger) : IPredictionRunExecutionService
 {
     public const string HistoricalSimulationRunType = "historical_simulation";
+    public const string HistoricalDemoRunType = "historical_demo";
     public const string RunningStatus = "running";
     public const string CompletedStatus = "completed";
     public const string FailedStatus = "failed";
@@ -34,9 +35,29 @@ public sealed class PredictionRunExecutionService(
         PropertyNameCaseInsensitive = false
     };
 
-    public async Task<HistoricalSimulationExecutionResult> ExecuteHistoricalSimulationAsync(
+    public Task<HistoricalSimulationExecutionResult> ExecuteHistoricalSimulationAsync(
         ExecuteHistoricalSimulationCommand command,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ExecuteCohortRunAsync(
+            command,
+            HistoricalSimulationRunType,
+            historicalCohortService.PrepareHistoricalCohortAsync,
+            cancellationToken);
+
+    public Task<HistoricalSimulationExecutionResult> ExecuteHistoricalDemoAsync(
+        ExecuteHistoricalSimulationCommand command,
+        CancellationToken cancellationToken = default) =>
+        ExecuteCohortRunAsync(
+            command,
+            HistoricalDemoRunType,
+            historicalCohortService.PrepareHistoricalDemoCohortAsync,
+            cancellationToken);
+
+    private async Task<HistoricalSimulationExecutionResult> ExecuteCohortRunAsync(
+        ExecuteHistoricalSimulationCommand command,
+        string runType,
+        Func<CancellationToken, Task<HistoricalCohortPreparationResult>> prepareCohortAsync,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
 
@@ -47,7 +68,7 @@ public sealed class PredictionRunExecutionService(
             throw new ArgumentException("InitiatedByUserId must be a non-empty GUID.", nameof(command));
         }
 
-        var preparation = await historicalCohortService.PrepareHistoricalCohortAsync(cancellationToken);
+        var preparation = await prepareCohortAsync(cancellationToken);
 
         if (!preparation.Succeeded)
         {
@@ -87,14 +108,16 @@ public sealed class PredictionRunExecutionService(
             ExcludedEndedOnOrBeforeObservationDate: summary.ExcludedEndedOnOrBeforeObservationDate,
             ModelVersion: summary.ModelVersion,
             ObservationDate: summary.ObservationDate,
-            DatasetCutoffDate: summary.DatasetCutoffDate);
+            DatasetCutoffDate: summary.DatasetCutoffDate,
+            ValidationStatus: summary.ValidationStatus,
+            IsDemo: string.Equals(runType, HistoricalDemoRunType, StringComparison.Ordinal));
 
         var run = new PredictionRun
         {
             TenantId = tenantId,
             ModelVersionId = modelVersionId,
             InitiatedByUserId = command.InitiatedByUserId,
-            RunType = HistoricalSimulationRunType,
+            RunType = runType,
             ObservationDate = summary.ObservationDate,
             Status = RunningStatus,
             TotalScored = 0,
@@ -466,5 +489,7 @@ public sealed class PredictionRunExecutionService(
         [property: JsonPropertyName("excluded_ended_on_or_before_observation_date")] int ExcludedEndedOnOrBeforeObservationDate,
         [property: JsonPropertyName("model_version")] string ModelVersion,
         [property: JsonPropertyName("observation_date")] DateOnly ObservationDate,
-        [property: JsonPropertyName("dataset_cutoff_date")] DateOnly DatasetCutoffDate);
+        [property: JsonPropertyName("dataset_cutoff_date")] DateOnly DatasetCutoffDate,
+        [property: JsonPropertyName("validation_status")] string ValidationStatus,
+        [property: JsonPropertyName("is_demo")] bool IsDemo);
 }

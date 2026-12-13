@@ -39,6 +39,13 @@ public sealed class PredictionRunExecutionServiceTests
             CallCount++;
             return Task.FromResult(result);
         }
+
+        public Task<HistoricalCohortPreparationResult> PrepareHistoricalDemoCohortAsync(
+            CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return Task.FromResult(result);
+        }
     }
 
     private sealed class FakeChurnInferenceClient(

@@ -570,7 +570,7 @@ namespace ChurnIntelligence.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_prediction_runs_total_scored_nonneg", "total_scored >= 0");
 
-                            t.HasCheckConstraint("ck_prediction_runs_type", "run_type IN ('historical_simulation', 'batch_scoring', 'ad_hoc')");
+                            t.HasCheckConstraint("ck_prediction_runs_type", "run_type IN ('historical_simulation', 'historical_demo', 'batch_scoring', 'ad_hoc')");
                         });
                 });
 

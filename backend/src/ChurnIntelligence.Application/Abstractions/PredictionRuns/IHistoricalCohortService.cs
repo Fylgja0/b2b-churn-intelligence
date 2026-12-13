@@ -4,7 +4,11 @@ public enum HistoricalCohortFailureReason
 {
     None = 0,
     ActiveModelNotFound = 1,
-    MultipleActiveModelsFound = 2
+    MultipleActiveModelsFound = 2,
+    ActiveModelNotValidated = 3,
+    HistoricalDemoDisabled = 4,
+    DemoCandidateNotFound = 5,
+    MultipleDemoCandidatesFound = 6
 }
 
 public sealed record HistoricalCohortFeatureRecord(
@@ -25,7 +29,10 @@ public sealed record HistoricalCohortSummaryDto(
     int EligibleSubscriptions,
     int ExcludedStartedAfterObservationDate,
     int ExcludedEndedOnOrBeforeObservationDate,
-    int PreparedRecordCount);
+    int PreparedRecordCount,
+    string ValidationStatus = "validated",
+    string RunType = "historical_simulation",
+    bool IsDemo = false);
 
 public sealed record HistoricalCohortPreparationResult(
     bool Succeeded,
@@ -38,5 +45,8 @@ public sealed record HistoricalCohortPreparationResult(
 public interface IHistoricalCohortService
 {
     Task<HistoricalCohortPreparationResult> PrepareHistoricalCohortAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<HistoricalCohortPreparationResult> PrepareHistoricalDemoCohortAsync(
         CancellationToken cancellationToken = default);
 }

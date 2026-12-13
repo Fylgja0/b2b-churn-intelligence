@@ -51,6 +51,7 @@ async function DashboardAccessGate({
 
   return (
     <DashboardShell
+      userId={access.user.id}
       userEmail={access.user.email}
       activeTenant={access.tenant}
     >

@@ -12,7 +12,7 @@ public sealed class PredictionRunConfiguration : IEntityTypeConfiguration<Predic
         {
             t.HasCheckConstraint(
                 "ck_prediction_runs_type",
-                "run_type IN ('historical_simulation', 'batch_scoring', 'ad_hoc')");
+                "run_type IN ('historical_simulation', 'historical_demo', 'batch_scoring', 'ad_hoc')");
             t.HasCheckConstraint(
                 "ck_prediction_runs_status",
                 "status IN ('pending', 'running', 'completed', 'failed')");

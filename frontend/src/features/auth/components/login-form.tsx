@@ -16,6 +16,8 @@ import {
 import { AuthFormError } from "@/features/auth/components/auth-form-error";
 import { AuthFormField } from "@/features/auth/components/auth-form-field";
 import {
+  AUTH_NETWORK_ERROR_MESSAGE,
+  LOGIN_TIMEOUT_ERROR_MESSAGE,
   parseAuthApiError,
   validateAuthSuccessResponse,
   type AuthFieldErrors,
@@ -25,6 +27,8 @@ import {
   loginSchema,
 } from "@/lib/validation/auth-schemas";
 
+const LOGIN_REQUEST_TIMEOUT_MS = 20_000;
+
 export function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = React.useState("");
@@ -33,9 +37,23 @@ export function LoginForm() {
   const [formError, setFormError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
+  const activeControllerRef = React.useRef<AbortController | null>(null);
+  const submitInFlightRef = React.useRef(false);
+  const isMountedRef = React.useRef(true);
+
+  React.useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      activeControllerRef.current?.abort();
+      activeControllerRef.current = null;
+      submitInFlightRef.current = false;
+    };
+  }, []);
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting) {
+    if (submitInFlightRef.current || isSubmitting) {
       return;
     }
 
@@ -52,12 +70,22 @@ export function LoginForm() {
     }
 
     setFieldErrors({});
+    submitInFlightRef.current = true;
     setIsSubmitting(true);
+
+    const controller = new AbortController();
+    activeControllerRef.current = controller;
+    let didTimeout = false;
+    const timeoutId = setTimeout(() => {
+      didTimeout = true;
+      controller.abort();
+    }, LOGIN_REQUEST_TIMEOUT_MS);
 
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         credentials: "same-origin",
+        cache: "no-store",
         headers: {
           "Content-Type": "application/json",
         },
@@ -65,30 +93,53 @@ export function LoginForm() {
           email: parsed.data.email,
           password: parsed.data.password,
         }),
+        signal: controller.signal,
       });
+
+      if (!isMountedRef.current) {
+        return;
+      }
 
       if (!response.ok) {
         const apiError = await parseAuthApiError(response, "login");
+        if (!isMountedRef.current) {
+          return;
+        }
         setFormError(apiError.formError);
         setFieldErrors(apiError.fieldErrors);
-        setIsSubmitting(false);
         return;
       }
 
       const validationError = await validateAuthSuccessResponse(response, 200);
+      if (!isMountedRef.current) {
+        return;
+      }
       if (validationError) {
         setFormError(validationError);
-        setIsSubmitting(false);
         return;
       }
 
       router.replace("/tenants");
       router.refresh();
     } catch {
-      setFormError(
-        "Sunucu ile bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin."
-      );
-      setIsSubmitting(false);
+      if (!isMountedRef.current) {
+        return;
+      }
+
+      if (didTimeout) {
+        setFormError(LOGIN_TIMEOUT_ERROR_MESSAGE);
+      } else {
+        setFormError(AUTH_NETWORK_ERROR_MESSAGE);
+      }
+    } finally {
+      clearTimeout(timeoutId);
+      if (activeControllerRef.current === controller) {
+        activeControllerRef.current = null;
+      }
+      submitInFlightRef.current = false;
+      if (isMountedRef.current) {
+        setIsSubmitting(false);
+      }
     }
   }
 
@@ -104,7 +155,7 @@ export function LoginForm() {
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <form method="post" onSubmit={handleSubmit} noValidate className="space-y-4">
           <AuthFormError message={formError} />
 
           <AuthFormField

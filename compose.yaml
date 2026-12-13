@@ -37,6 +37,7 @@ services:
       Jwt__AccessTokenMinutes: ${Jwt__AccessTokenMinutes:-15}
       MlInference__BaseAddress: ${MlInference__BaseAddress:-http://ml-inference:8000}
       MlInference__TimeoutSeconds: ${MlInference__TimeoutSeconds:-30}
+      PredictionRuns__EnableHistoricalDemo: ${PredictionRuns__EnableHistoricalDemo:-false}
     depends_on:
       ml-inference:
         condition: service_healthy

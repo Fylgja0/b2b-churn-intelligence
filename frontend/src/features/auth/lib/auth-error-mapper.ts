@@ -1,5 +1,11 @@
 import { sessionResponseSchema } from "@/lib/validation/auth-schemas";
 
+export const LOGIN_TIMEOUT_ERROR_MESSAGE =
+  "Giriş isteği zaman aşımına uğradı. Lütfen tekrar deneyin.";
+
+export const AUTH_NETWORK_ERROR_MESSAGE =
+  "Sunucu ile bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.";
+
 export interface AuthFieldErrors {
   email?: string;
   password?: string;
@@ -40,6 +46,14 @@ function extractFieldErrors(rawErrors: unknown): AuthFieldErrors {
   return fieldErrors;
 }
 
+function isAbortError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+
+  return (error as { name?: unknown }).name === "AbortError";
+}
+
 export async function parseAuthApiError(
   response: Response,
   mode: "login" | "register"
@@ -51,7 +65,10 @@ export async function parseAuthApiError(
     if (json && typeof json === "object" && !Array.isArray(json)) {
       payload = json as Record<string, unknown>;
     }
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
     payload = null;
   }
 
@@ -99,10 +116,18 @@ export async function parseAuthApiError(
     };
   }
 
+  if (response.status === 503) {
+    return {
+      formError:
+        "Uygulama servisine şu anda ulaşılamıyor veya istek zaman aşımına uğradı. Lütfen tekrar deneyin.",
+      fieldErrors: {},
+    };
+  }
+
   if (response.status >= 500) {
     return {
       formError:
-        "Uygulama servisine şu anda ulaşılamıyor. Lütfen daha sonra tekrar deneyin.",
+        "Sunucu tarafında beklenmeyen bir hata oluştu. Lütfen daha sonra tekrar deneyin.",
       fieldErrors: {},
     };
   }
@@ -133,7 +158,10 @@ export async function validateAuthSuccessResponse(
   let payload: unknown;
   try {
     payload = await response.json();
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error;
+    }
     return "Oturum yanıtı okunamadı. Lütfen tekrar deneyin.";
   }
 

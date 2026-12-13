@@ -47,7 +47,7 @@ public sealed class HistoricalCohortPostgreSqlTests(PostgreSqlContainerFixture f
         ArtifactSha256 = new string('a', 64),
         ObservationDate = ObservationDate,
         DatasetCutoffDate = DatasetCutoffDate,
-        ValidationStatus = "prototype_historical_demo_candidate",
+        ValidationStatus = "validated",
         IsActive = isActive,
         FeatureSchema = "{}",
         ModelParameters = "{}",

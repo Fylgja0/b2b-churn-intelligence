@@ -177,3 +177,14 @@ Oluşturulan çalışma ve tahminler, mevcut tenant-scoped `TenantRead` (`owner`
 İlgili operasyon belgeleri:
 - [Model Sürümü Yönetişimi](model-version-governance.md)
 - [Tahmin Sonuçlarının Kaydedilmesi ve Gözlem Penceresi](prediction-outcome-management.md)
+
+---
+
+## 7. Tarihsel Prototip Demo Modu (Yalnızca Development)
+
+Üretim için doğrulanmamış prototip modellerin (`validation_status = "prototype_historical_demo_candidate"`) geliştirme ortamında güvenle gösterilebilmesi için, standart doğrulamalı tarihsel simülasyondan tamamen izole edilmiş bir **Tarihsel Prototip Demo** akışı bulunur:
+
+- **Doğrulanmış Tarihsel Simülasyon (`historical_simulation`):** Yalnızca `IsActive = true` ve `ValidationStatus = "validated"` olan tek bir aktif model sürümünü kabul eder. Etkin bir doğrulanmış model yoksa pasif prototip adaylarına sessizce düşmez.
+- **Tarihsel Prototip Demo (`historical_demo`):** Yalnızca hem `ASPNETCORE_ENVIRONMENT=Development` hem de `PredictionRuns:EnableHistoricalDemo=true` (varsayılan `false`) aynı anda sağlandığında etkinleşir. Yalnızca `IsActive = false` ve `ValidationStatus = "prototype_historical_demo_candidate"` olan tek bir pasif prototip adayını seçer; modeli hiçbir zaman aktif (`IsActive = true`) yapmaz.
+- **Neden Prototip Modeller Terfi Ettirilmez:** `1.0.0-prototype` gibi prototip modeller bağımsız tutma (holdout) veya güncel üretim verisi üzerinde doğrulanmadığı için model yönetişim kuralları (`ModelValidationStatuses.IsPromotionEligible`) yalnızca `"validated"` durumundaki modellerin üretime terfi etmesine izin verir.
+- **Operasyonel İş Akışlarından İzolasyon:** Tamamlanmış `historical_demo` çalıştırmalarının tahmin skorları gösterim amacıyla incelenebilir; ancak `InterventionDecisionService`, `InterventionEventService` ve `PredictionOutcomeService` hem `RunType == "historical_demo"` olan çalıştırmaları hem de `ValidationStatus != "validated"` olan modellerle üretilen çalıştırmaları HTTP `409 Conflict` ile reddeder. Böylece prototip skorları operasyonel müdahale önerilerine veya gerçek tahmin sonuç kayıtlarına karışmaz.

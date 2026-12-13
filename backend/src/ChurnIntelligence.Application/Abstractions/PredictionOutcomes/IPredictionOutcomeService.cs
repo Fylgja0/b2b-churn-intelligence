@@ -23,7 +23,8 @@ public enum PredictionOutcomeCreationStatus
     PredictionNotFound,
     AlreadyExists,
     ObservationWindowIncomplete,
-    ValidationError
+    ValidationError,
+    NonOperationalPredictionRun
 }
 
 public sealed record PredictionOutcomeCreationResult(

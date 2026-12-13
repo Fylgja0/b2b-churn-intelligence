@@ -59,6 +59,10 @@ public sealed class PredictionRunExecutionPostgreSqlTests(PostgreSqlContainerFix
         public Task<HistoricalCohortPreparationResult> PrepareHistoricalCohortAsync(
             CancellationToken cancellationToken = default) =>
             Task.FromResult(result);
+
+        public Task<HistoricalCohortPreparationResult> PrepareHistoricalDemoCohortAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(result);
     }
 
     [Fact]

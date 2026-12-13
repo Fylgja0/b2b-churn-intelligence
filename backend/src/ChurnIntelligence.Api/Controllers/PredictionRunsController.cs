@@ -74,21 +74,24 @@ public sealed class PredictionRunsController(
 
         if (!result.Succeeded)
         {
-            return result.FailureReason switch
-            {
-                HistoricalCohortFailureReason.ActiveModelNotFound => Problem(
-                    title: "Active model version not found.",
-                    detail: result.ErrorMessage,
-                    statusCode: StatusCodes.Status404NotFound),
-                HistoricalCohortFailureReason.MultipleActiveModelsFound => Problem(
-                    title: "Multiple active model versions found.",
-                    detail: result.ErrorMessage,
-                    statusCode: StatusCodes.Status409Conflict),
-                _ => Problem(
-                    title: "Historical cohort preview failed.",
-                    detail: result.ErrorMessage,
-                    statusCode: StatusCodes.Status500InternalServerError)
-            };
+            return MapCohortFailure(result.FailureReason, result.ErrorMessage, "Historical cohort preview failed.");
+        }
+
+        return Ok(result.Summary);
+    }
+
+    [HttpGet("historical-demo/preview")]
+    [Authorize(Policy = TenantPolicies.TenantRead)]
+    [ProducesResponseType<HistoricalCohortSummaryDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> PreviewHistoricalDemo(CancellationToken cancellationToken)
+    {
+        var result = await historicalCohortService.PrepareHistoricalDemoCohortAsync(cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return MapCohortFailure(result.FailureReason, result.ErrorMessage, "Historical demo preview failed.");
         }
 
         return Ok(result.Summary);
@@ -100,8 +103,31 @@ public sealed class PredictionRunsController(
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> ExecuteHistoricalSimulation(
+    public Task<IActionResult> ExecuteHistoricalSimulation(
         [FromServices] IPredictionRunExecutionService predictionRunExecutionService,
+        CancellationToken cancellationToken) =>
+        ExecuteCohortRunAsync(
+            predictionRunExecutionService.ExecuteHistoricalSimulationAsync,
+            "Historical simulation failed.",
+            cancellationToken);
+
+    [HttpPost("historical-demo")]
+    [Authorize(Policy = TenantPolicies.TenantWrite)]
+    [ProducesResponseType<PredictionRunDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> ExecuteHistoricalDemo(
+        [FromServices] IPredictionRunExecutionService predictionRunExecutionService,
+        CancellationToken cancellationToken) =>
+        ExecuteCohortRunAsync(
+            predictionRunExecutionService.ExecuteHistoricalDemoAsync,
+            "Historical demo failed.",
+            cancellationToken);
+
+    private async Task<IActionResult> ExecuteCohortRunAsync(
+        Func<ExecuteHistoricalSimulationCommand, CancellationToken, Task<HistoricalSimulationExecutionResult>> executeAsync,
+        string fallbackErrorTitle,
         CancellationToken cancellationToken)
     {
         var subjectClaim = User.FindFirstValue(JwtRegisteredClaimNames.Sub);
@@ -110,27 +136,16 @@ public sealed class PredictionRunsController(
             return Unauthorized();
         }
 
-        var executionResult = await predictionRunExecutionService.ExecuteHistoricalSimulationAsync(
+        var executionResult = await executeAsync(
             new ExecuteHistoricalSimulationCommand(userId),
             cancellationToken);
 
         if (!executionResult.RunCreated)
         {
-            return executionResult.PreparationFailureReason switch
-            {
-                HistoricalCohortFailureReason.ActiveModelNotFound => Problem(
-                    title: "Active model version not found.",
-                    detail: executionResult.ErrorMessage,
-                    statusCode: StatusCodes.Status404NotFound),
-                HistoricalCohortFailureReason.MultipleActiveModelsFound => Problem(
-                    title: "Multiple active model versions found.",
-                    detail: executionResult.ErrorMessage,
-                    statusCode: StatusCodes.Status409Conflict),
-                _ => Problem(
-                    title: "Historical simulation failed.",
-                    detail: executionResult.ErrorMessage,
-                    statusCode: StatusCodes.Status500InternalServerError)
-            };
+            return MapCohortFailure(
+                executionResult.PreparationFailureReason,
+                executionResult.ErrorMessage,
+                fallbackErrorTitle);
         }
 
         var predictionRun = await predictionRunService.GetByIdAsync(
@@ -148,4 +163,40 @@ public sealed class PredictionRunsController(
             new { id = predictionRun.Id },
             predictionRun);
     }
+
+    private IActionResult MapCohortFailure(
+        HistoricalCohortFailureReason failureReason,
+        string? errorMessage,
+        string fallbackErrorTitle) =>
+        failureReason switch
+        {
+            HistoricalCohortFailureReason.ActiveModelNotFound => Problem(
+                title: "Active model version not found.",
+                detail: errorMessage,
+                statusCode: StatusCodes.Status404NotFound),
+            HistoricalCohortFailureReason.MultipleActiveModelsFound => Problem(
+                title: "Multiple active model versions found.",
+                detail: errorMessage,
+                statusCode: StatusCodes.Status409Conflict),
+            HistoricalCohortFailureReason.ActiveModelNotValidated => Problem(
+                title: "Active model version is not validated.",
+                detail: errorMessage,
+                statusCode: StatusCodes.Status409Conflict),
+            HistoricalCohortFailureReason.HistoricalDemoDisabled => Problem(
+                title: "Historical demo mode is disabled.",
+                detail: errorMessage,
+                statusCode: StatusCodes.Status404NotFound),
+            HistoricalCohortFailureReason.DemoCandidateNotFound => Problem(
+                title: "Historical demo candidate model not found.",
+                detail: errorMessage,
+                statusCode: StatusCodes.Status404NotFound),
+            HistoricalCohortFailureReason.MultipleDemoCandidatesFound => Problem(
+                title: "Multiple historical demo candidate models found.",
+                detail: errorMessage,
+                statusCode: StatusCodes.Status409Conflict),
+            _ => Problem(
+                title: fallbackErrorTitle,
+                detail: errorMessage,
+                statusCode: StatusCodes.Status500InternalServerError)
+        };
 }

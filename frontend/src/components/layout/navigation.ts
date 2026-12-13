@@ -6,6 +6,7 @@ import {
   Layers,
   LayoutDashboard,
   ShieldAlert,
+  Users,
 } from "lucide-react";
 
 export interface NavItem {
@@ -74,6 +75,17 @@ export const DASHBOARD_NAV_GROUPS: readonly NavGroup[] = [
         href: "/interventions",
         icon: ShieldAlert,
         description: "Müşteri elde tutma aksiyonları ve takip kayıtları",
+      },
+    ],
+  },
+  {
+    label: "Ayarlar",
+    items: [
+      {
+        title: "Üye Yönetimi",
+        href: "/settings/members",
+        icon: Users,
+        description: "Çalışma alanı üyeleri, roller ve erişim yönetimi",
       },
     ],
   },

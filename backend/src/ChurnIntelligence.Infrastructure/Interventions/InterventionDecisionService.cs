@@ -4,6 +4,7 @@ using ChurnIntelligence.Application.Abstractions.Interventions;
 using ChurnIntelligence.Application.Abstractions.Tenancy;
 using ChurnIntelligence.Domain.Entities;
 using ChurnIntelligence.Domain.Interventions;
+using ChurnIntelligence.Domain.Modeling;
 using ChurnIntelligence.Infrastructure.Persistence;
 using ChurnIntelligence.Infrastructure.PredictionRuns;
 using Microsoft.EntityFrameworkCore;
@@ -47,10 +48,19 @@ public sealed class InterventionDecisionService(
                 Response: null);
         }
 
-        var run = await dbContext.PredictionRuns
-            .AsNoTracking()
-            .Where(r => r.Id == command.PredictionRunId)
-            .Select(r => new { r.Id, r.Status, r.TotalScored })
+        var run = await (
+                from r in dbContext.PredictionRuns.AsNoTracking()
+                join mv in dbContext.ModelVersions.AsNoTracking()
+                    on r.ModelVersionId equals mv.Id
+                where r.Id == command.PredictionRunId
+                select new
+                {
+                    r.Id,
+                    r.Status,
+                    r.TotalScored,
+                    r.RunType,
+                    ModelValidationStatus = mv.ValidationStatus
+                })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (run is null)
@@ -59,6 +69,15 @@ public sealed class InterventionDecisionService(
                 Succeeded: false,
                 FailureReason: GenerateTopKRecommendationsFailureReason.PredictionRunNotFound,
                 ErrorMessage: "Prediction run was not found.",
+                Response: null);
+        }
+
+        if (!IsOperationalRun(run.RunType, run.ModelValidationStatus))
+        {
+            return new GenerateTopKRecommendationsResult(
+                Succeeded: false,
+                FailureReason: GenerateTopKRecommendationsFailureReason.NonOperationalPredictionRun,
+                ErrorMessage: "Intervention recommendations cannot be generated for historical demo or unvalidated-model prediction runs.",
                 Response: null);
         }
 
@@ -268,6 +287,15 @@ public sealed class InterventionDecisionService(
                 RecommendationId: null);
         }
 
+        if (!await IsOperationalPredictionRunAsync(command.PredictionRunId, cancellationToken))
+        {
+            return new UpdateRecommendationResult(
+                Succeeded: false,
+                FailureReason: UpdateRecommendationFailureReason.NonOperationalPredictionRun,
+                ErrorMessage: "Operational intervention updates are not allowed for historical demo or unvalidated-model prediction runs.",
+                RecommendationId: recommendation.Id);
+        }
+
         if (!InterventionRecommendationStatuses.CanAssign(recommendation.Status))
         {
             return new UpdateRecommendationResult(
@@ -377,6 +405,15 @@ public sealed class InterventionDecisionService(
                 FailureReason: UpdateRecommendationFailureReason.NotFound,
                 ErrorMessage: "Intervention recommendation was not found.",
                 RecommendationId: null);
+        }
+
+        if (!await IsOperationalPredictionRunAsync(command.PredictionRunId, cancellationToken))
+        {
+            return new UpdateRecommendationResult(
+                Succeeded: false,
+                FailureReason: UpdateRecommendationFailureReason.NonOperationalPredictionRun,
+                ErrorMessage: "Operational intervention updates are not allowed for historical demo or unvalidated-model prediction runs.",
+                RecommendationId: recommendation.Id);
         }
 
         if (!InterventionRecommendationStatuses.CanTransition(recommendation.Status, normalizedStatus))
@@ -548,6 +585,25 @@ public sealed class InterventionDecisionService(
         isValid = true;
         return trimmed;
     }
+
+    private async Task<bool> IsOperationalPredictionRunAsync(
+        Guid predictionRunId,
+        CancellationToken cancellationToken)
+    {
+        var runInfo = await (
+                from r in dbContext.PredictionRuns.AsNoTracking()
+                join mv in dbContext.ModelVersions.AsNoTracking()
+                    on r.ModelVersionId equals mv.Id
+                where r.Id == predictionRunId
+                select new { r.RunType, mv.ValidationStatus })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return runInfo is not null && IsOperationalRun(runInfo.RunType, runInfo.ValidationStatus);
+    }
+
+    private static bool IsOperationalRun(string runType, string validationStatus) =>
+        !string.Equals(runType, PredictionRunExecutionService.HistoricalDemoRunType, StringComparison.Ordinal)
+        && ModelValidationStatuses.IsPromotionEligible(validationStatus);
 
     private Guid EnsureActiveTenant()
     {

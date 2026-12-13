@@ -15,4 +15,8 @@ public interface IPredictionRunExecutionService
     Task<HistoricalSimulationExecutionResult> ExecuteHistoricalSimulationAsync(
         ExecuteHistoricalSimulationCommand command,
         CancellationToken cancellationToken = default);
+
+    Task<HistoricalSimulationExecutionResult> ExecuteHistoricalDemoAsync(
+        ExecuteHistoricalSimulationCommand command,
+        CancellationToken cancellationToken = default);
 }

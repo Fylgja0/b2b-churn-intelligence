@@ -3,13 +3,18 @@ using ChurnIntelligence.Application.Abstractions.Tenancy;
 using ChurnIntelligence.Domain.Modeling;
 using ChurnIntelligence.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace ChurnIntelligence.Infrastructure.PredictionRuns;
 
 public sealed class HistoricalCohortService(
     AppDbContext dbContext,
-    ITenantContext tenantContext) : IHistoricalCohortService
+    ITenantContext tenantContext,
+    IHostEnvironment? hostEnvironment = null,
+    IOptions<PredictionRunOptions>? predictionRunOptions = null) : IHistoricalCohortService
 {
+    public const string PrototypeHistoricalDemoCandidateStatus = "prototype_historical_demo_candidate";
     private const int MaxCategoricalFeatureLength = 64;
 
     public async Task<HistoricalCohortPreparationResult> PrepareHistoricalCohortAsync(
@@ -20,46 +25,104 @@ public sealed class HistoricalCohortService(
         var activeModels = await dbContext.ModelVersions
             .AsNoTracking()
             .Where(mv => mv.IsActive)
-            .Select(mv => new
-            {
+            .Select(mv => new SelectedModelVersion(
                 mv.Id,
                 mv.Version,
                 mv.ArtifactSha256,
                 mv.ObservationDate,
-                mv.DatasetCutoffDate
-            })
+                mv.DatasetCutoffDate,
+                mv.ValidationStatus))
             .ToListAsync(cancellationToken);
 
         if (activeModels.Count == 0)
         {
-            return new HistoricalCohortPreparationResult(
-                Succeeded: false,
-                FailureReason: HistoricalCohortFailureReason.ActiveModelNotFound,
-                ErrorMessage: "No active model version was found.",
-                ModelVersionId: null,
-                Summary: null,
-                Records: []);
+            return Failure(
+                HistoricalCohortFailureReason.ActiveModelNotFound,
+                "No active model version was found.");
         }
 
         if (activeModels.Count > 1)
         {
-            return new HistoricalCohortPreparationResult(
-                Succeeded: false,
-                FailureReason: HistoricalCohortFailureReason.MultipleActiveModelsFound,
-                ErrorMessage: $"Expected a single active model version, but found {activeModels.Count}.",
-                ModelVersionId: null,
-                Summary: null,
-                Records: []);
+            return Failure(
+                HistoricalCohortFailureReason.MultipleActiveModelsFound,
+                $"Expected a single active model version, but found {activeModels.Count}.");
         }
 
         var activeModel = activeModels[0];
-        if (!ArtifactSha256Validator.IsValid(activeModel.ArtifactSha256))
+        if (!ModelValidationStatuses.IsPromotionEligible(activeModel.ValidationStatus))
         {
-            throw new InvalidOperationException(
-                $"Active model version '{activeModel.Version}' does not have a valid lowercase 64-character SHA-256 artifact digest.");
+            return Failure(
+                HistoricalCohortFailureReason.ActiveModelNotValidated,
+                $"Active model version '{activeModel.Version}' has validation status '{activeModel.ValidationStatus}' and is not validated for historical simulation.");
         }
 
-        var observationDate = activeModel.ObservationDate;
+        return await PrepareCohortFromModelAsync(
+            activeModel,
+            runType: PredictionRunExecutionService.HistoricalSimulationRunType,
+            isDemo: false,
+            cancellationToken);
+    }
+
+    public async Task<HistoricalCohortPreparationResult> PrepareHistoricalDemoCohortAsync(
+        CancellationToken cancellationToken = default)
+    {
+        EnsureActiveTenant();
+
+        var isDevelopment = hostEnvironment?.IsDevelopment() == true;
+        var isFlagEnabled = predictionRunOptions?.Value.EnableHistoricalDemo == true;
+        if (!isDevelopment || !isFlagEnabled)
+        {
+            return Failure(
+                HistoricalCohortFailureReason.HistoricalDemoDisabled,
+                "Historical prototype demo mode is disabled. It requires Development environment and PredictionRuns:EnableHistoricalDemo=true.");
+        }
+
+        var demoCandidates = await dbContext.ModelVersions
+            .AsNoTracking()
+            .Where(mv => !mv.IsActive && mv.ValidationStatus == PrototypeHistoricalDemoCandidateStatus)
+            .Select(mv => new SelectedModelVersion(
+                mv.Id,
+                mv.Version,
+                mv.ArtifactSha256,
+                mv.ObservationDate,
+                mv.DatasetCutoffDate,
+                mv.ValidationStatus))
+            .ToListAsync(cancellationToken);
+
+        if (demoCandidates.Count == 0)
+        {
+            return Failure(
+                HistoricalCohortFailureReason.DemoCandidateNotFound,
+                "No inactive prototype historical demo candidate model version was found.");
+        }
+
+        if (demoCandidates.Count > 1)
+        {
+            return Failure(
+                HistoricalCohortFailureReason.MultipleDemoCandidatesFound,
+                $"Expected a single inactive prototype historical demo candidate model version, but found {demoCandidates.Count}.");
+        }
+
+        return await PrepareCohortFromModelAsync(
+            demoCandidates[0],
+            runType: PredictionRunExecutionService.HistoricalDemoRunType,
+            isDemo: true,
+            cancellationToken);
+    }
+
+    private async Task<HistoricalCohortPreparationResult> PrepareCohortFromModelAsync(
+        SelectedModelVersion selectedModel,
+        string runType,
+        bool isDemo,
+        CancellationToken cancellationToken)
+    {
+        if (!ArtifactSha256Validator.IsValid(selectedModel.ArtifactSha256))
+        {
+            throw new InvalidOperationException(
+                $"Model version '{selectedModel.Version}' does not have a valid lowercase 64-character SHA-256 artifact digest.");
+        }
+
+        var observationDate = selectedModel.ObservationDate;
 
         var subscriptionsQuery = dbContext.Subscriptions.AsNoTracking();
 
@@ -147,24 +210,46 @@ public sealed class HistoricalCohortService(
         }
 
         var summary = new HistoricalCohortSummaryDto(
-            ModelVersion: activeModel.Version,
-            ArtifactSha256: activeModel.ArtifactSha256,
+            ModelVersion: selectedModel.Version,
+            ArtifactSha256: selectedModel.ArtifactSha256,
             ObservationDate: observationDate,
-            DatasetCutoffDate: activeModel.DatasetCutoffDate,
+            DatasetCutoffDate: selectedModel.DatasetCutoffDate,
             TotalSubscriptions: totalSubscriptions,
             EligibleSubscriptions: eligibleSubscriptions,
             ExcludedStartedAfterObservationDate: excludedStartedAfterObservationDate,
             ExcludedEndedOnOrBeforeObservationDate: excludedEndedOnOrBeforeObservationDate,
-            PreparedRecordCount: records.Count);
+            PreparedRecordCount: records.Count,
+            ValidationStatus: selectedModel.ValidationStatus,
+            RunType: runType,
+            IsDemo: isDemo);
 
         return new HistoricalCohortPreparationResult(
             Succeeded: true,
             FailureReason: HistoricalCohortFailureReason.None,
             ErrorMessage: null,
-            ModelVersionId: activeModel.Id,
+            ModelVersionId: selectedModel.Id,
             Summary: summary,
             Records: records);
     }
+
+    private static HistoricalCohortPreparationResult Failure(
+        HistoricalCohortFailureReason reason,
+        string errorMessage) =>
+        new(
+            Succeeded: false,
+            FailureReason: reason,
+            ErrorMessage: errorMessage,
+            ModelVersionId: null,
+            Summary: null,
+            Records: []);
+
+    private sealed record SelectedModelVersion(
+        Guid Id,
+        string Version,
+        string ArtifactSha256,
+        DateOnly ObservationDate,
+        DateOnly DatasetCutoffDate,
+        string ValidationStatus);
 
     private static void ValidateCategoricalFeature(
         string value,

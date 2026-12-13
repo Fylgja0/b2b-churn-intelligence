@@ -34,7 +34,8 @@ public enum CreateInterventionEventFailureReason
     None = 0,
     RecommendationNotFound = 1,
     InvalidInput = 2,
-    TerminalRecommendation = 3
+    TerminalRecommendation = 3,
+    NonOperationalPredictionRun = 4
 }
 
 public sealed record CreateInterventionEventResult(

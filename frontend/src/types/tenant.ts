@@ -31,3 +31,30 @@ export interface CreateTenantApiResponse {
 export interface SelectTenantApiResponse {
   context: TenantContextResponse;
 }
+
+export type TenantMemberStatus = "active" | "invited" | "disabled";
+
+export type AssignableTenantRole = "admin" | "analyst" | "viewer";
+
+export interface TenantMemberDto {
+  userId: string;
+  email: string;
+  userName: string;
+  role: TenantRole;
+  status: TenantMemberStatus;
+  joinedAt: string;
+  updatedAt: string;
+}
+
+export interface TenantMembersListResponse {
+  members: TenantMemberDto[];
+}
+
+export interface AddTenantMemberInput {
+  email: string;
+  role: AssignableTenantRole;
+}
+
+export interface UpdateTenantMemberRoleInput {
+  role: AssignableTenantRole;
+}

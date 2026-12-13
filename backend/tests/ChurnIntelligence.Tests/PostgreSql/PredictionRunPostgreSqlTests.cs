@@ -88,5 +88,31 @@ public sealed class PredictionRunPostgreSqlTests(PostgreSqlContainerFixture fixt
         // Tenant A must not see Tenant B's PredictionRun via GetByIdAsync
         var crossTenantDetail = await serviceA.GetByIdAsync(runBId);
         Assert.Null(crossTenantDetail);
+
+        // historical_demo run_type should be accepted by ck_prediction_runs_type constraint
+        await using (var demoDb = _testDb.CreateDbContext(CreateContext(tenantAId)))
+        {
+            demoDb.PredictionRuns.Add(new Domain.Entities.PredictionRun
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantAId,
+                ModelVersionId = modelVersionId,
+                RunType = PredictionRunExecutionService.HistoricalDemoRunType,
+                ObservationDate = new DateOnly(2024, 12, 31),
+                Status = PredictionRunExecutionService.CompletedStatus,
+                TotalScored = 5,
+                StartedAt = DateTimeOffset.UtcNow,
+                CompletedAt = DateTimeOffset.UtcNow,
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await demoDb.SaveChangesAsync();
+        }
+
+        var demoList = await serviceA.ListAsync(new ListPredictionRunsQuery(
+            Page: 1,
+            PageSize: 20,
+            RunType: PredictionRunExecutionService.HistoricalDemoRunType));
+        Assert.Equal(1, demoList.TotalCount);
+        Assert.Equal(PredictionRunExecutionService.HistoricalDemoRunType, demoList.Items[0].RunType);
     }
 }

@@ -60,6 +60,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<ITenantContextSetter>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<ITenantProvisioningService, TenantProvisioningService>();
+        services.AddScoped<ITenantMemberService, TenantMemberService>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<ISubscriptionService, SubscriptionService>();
         services.AddScoped<IModelVersionService, ModelVersionService>();
@@ -72,6 +73,11 @@ public static class DependencyInjection
         services.AddScoped<IInterventionRecommendationService, InterventionRecommendationService>();
         services.AddScoped<IInterventionDecisionService, InterventionDecisionService>();
         services.AddScoped<IInterventionEventService, InterventionEventService>();
+
+        services.AddOptions<PredictionRunOptions>()
+            .Bind(configuration.GetSection(PredictionRunOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PredictionRunOptions>, PredictionRunOptionsValidator>();
 
         services.AddOptions<MlInferenceOptions>()
             .Bind(configuration.GetSection(MlInferenceOptions.SectionName));

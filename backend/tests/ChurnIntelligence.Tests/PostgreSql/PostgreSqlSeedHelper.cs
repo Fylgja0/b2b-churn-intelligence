@@ -107,7 +107,9 @@ internal static class PostgreSqlSeedHelper
     public static async Task<ModelVersion> CreateModelVersionAsync(
         AppDbContext db,
         string version = "1.0.0-prototype",
-        string targetName = "target_churn_365d")
+        string targetName = "target_churn_365d",
+        string validationStatus = "validated",
+        bool isActive = true)
     {
         var model = new ModelVersion
         {
@@ -122,8 +124,8 @@ internal static class PostgreSqlSeedHelper
             ArtifactSha256 = new string('a', 64),
             ObservationDate = new DateOnly(2024, 12, 31),
             DatasetCutoffDate = new DateOnly(2025, 12, 31),
-            ValidationStatus = "prototype_historical_demo_candidate",
-            IsActive = true,
+            ValidationStatus = validationStatus,
+            IsActive = isActive,
             FeatureSchema = "{\"features\":[\"segment\",\"acquisition_channel\",\"account_age_days_at_t0\",\"subscription_tenure_days_at_t0\",\"subscription_start_month\",\"plan_name\"]}",
             ModelParameters = "{\"n_estimators\":100}",
             CreatedAt = DateTimeOffset.UtcNow

@@ -13,7 +13,8 @@ public enum GenerateTopKRecommendationsFailureReason
     PredictionRunNotCompleted = 3,
     EmptyScoredRun = 4,
     DataIntegrityViolation = 5,
-    ExistingRecommendationsMismatch = 6
+    ExistingRecommendationsMismatch = 6,
+    NonOperationalPredictionRun = 7
 }
 
 public sealed record GenerateTopKRecommendationsResponseDto(
@@ -53,7 +54,8 @@ public enum UpdateRecommendationFailureReason
     InvalidAssignee = 3,
     TerminalStatus = 4,
     InvalidStatusTransition = 5,
-    ConcurrencyConflict = 6
+    ConcurrencyConflict = 6,
+    NonOperationalPredictionRun = 7
 }
 
 public sealed record UpdateRecommendationResult(

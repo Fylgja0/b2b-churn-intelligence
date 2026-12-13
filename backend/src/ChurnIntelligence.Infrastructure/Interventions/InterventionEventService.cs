@@ -5,7 +5,9 @@ using ChurnIntelligence.Application.Abstractions.Interventions;
 using ChurnIntelligence.Application.Abstractions.Tenancy;
 using ChurnIntelligence.Domain.Entities;
 using ChurnIntelligence.Domain.Interventions;
+using ChurnIntelligence.Domain.Modeling;
 using ChurnIntelligence.Infrastructure.Persistence;
+using ChurnIntelligence.Infrastructure.PredictionRuns;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -168,6 +170,15 @@ public sealed class InterventionEventService(
                     Event: null);
             }
 
+            if (!await IsOperationalPredictionRunAsync(command.PredictionRunId, cancellationToken))
+            {
+                return new CreateInterventionEventResult(
+                    Succeeded: false,
+                    FailureReason: CreateInterventionEventFailureReason.NonOperationalPredictionRun,
+                    ErrorMessage: "Operational intervention events cannot be recorded for historical demo or unvalidated-model prediction runs.",
+                    Event: null);
+            }
+
             if (InterventionRecommendationStatuses.IsTerminal(recommendationStatus))
             {
                 return new CreateInterventionEventResult(
@@ -283,6 +294,23 @@ public sealed class InterventionEventService(
                 where p.PredictionRunId == predictionRunId && r.Id == recommendationId
                 select r.Status)
             .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    private async Task<bool> IsOperationalPredictionRunAsync(
+        Guid predictionRunId,
+        CancellationToken cancellationToken)
+    {
+        var runInfo = await (
+                from r in dbContext.PredictionRuns.AsNoTracking()
+                join mv in dbContext.ModelVersions.AsNoTracking()
+                    on r.ModelVersionId equals mv.Id
+                where r.Id == predictionRunId
+                select new { r.RunType, mv.ValidationStatus })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return runInfo is not null
+               && !string.Equals(runInfo.RunType, PredictionRunExecutionService.HistoricalDemoRunType, StringComparison.Ordinal)
+               && ModelValidationStatuses.IsPromotionEligible(runInfo.ValidationStatus);
     }
 
     private Guid EnsureActiveTenant()

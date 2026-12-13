@@ -83,6 +83,30 @@ public sealed class ChurnPredictionPostgreSqlTests(PostgreSqlContainerFixture fi
         Assert.Equal("SUB-A1", listA.Items[0].Subscription.ExternalSubscriptionId);
         Assert.Equal("ACC-A1", listA.Items[0].Subscription.Account.ExternalAccountId);
 
+        // Filtering and sorting execute cleanly on PostgreSQL
+        var filteredA = await serviceA.ListByRunAsync(new ListChurnPredictionsQuery(
+            runAId,
+            Page: 1,
+            PageSize: 10,
+            Search: "sub-a2",
+            MinProbability: 0.40m,
+            MaxProbability: 0.50m,
+            SortBy: ChurnPredictionSortFields.ChurnProbability,
+            SortDirection: ChurnPredictionSortDirections.Asc));
+        Assert.NotNull(filteredA);
+        Assert.Equal(1, filteredA.TotalCount);
+        Assert.Equal([predA2Id], filteredA.Items.Select(x => x.Id).ToArray());
+
+        var sortedByProbAsc = await serviceA.ListByRunAsync(new ListChurnPredictionsQuery(
+            runAId,
+            Page: 1,
+            PageSize: 10,
+            SortBy: ChurnPredictionSortFields.ChurnProbability,
+            SortDirection: ChurnPredictionSortDirections.Asc));
+        Assert.NotNull(sortedByProbAsc);
+        Assert.Equal(2, sortedByProbAsc.TotalCount);
+        Assert.Equal([predA2Id, predA1Id], sortedByProbAsc.Items.Select(x => x.Id).ToArray());
+
         var detailA1 = await serviceA.GetByIdAsync(runAId, predA1Id);
         Assert.NotNull(detailA1);
         Assert.Equal(predA1Id, detailA1.Id);

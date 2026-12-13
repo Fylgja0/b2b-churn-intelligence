@@ -130,7 +130,8 @@ public sealed class InterventionRecommendationsController(
                 GenerateTopKRecommendationsFailureReason.PredictionRunNotCompleted
                     or GenerateTopKRecommendationsFailureReason.EmptyScoredRun
                     or GenerateTopKRecommendationsFailureReason.DataIntegrityViolation
-                    or GenerateTopKRecommendationsFailureReason.ExistingRecommendationsMismatch => Problem(
+                    or GenerateTopKRecommendationsFailureReason.ExistingRecommendationsMismatch
+                    or GenerateTopKRecommendationsFailureReason.NonOperationalPredictionRun => Problem(
                         title: "Recommendation generation conflict.",
                         detail: result.ErrorMessage,
                         statusCode: StatusCodes.Status409Conflict),
@@ -335,6 +336,10 @@ public sealed class InterventionRecommendationsController(
                     title: "Recommendation is in a terminal state.",
                     detail: result.ErrorMessage,
                     statusCode: StatusCodes.Status409Conflict),
+                CreateInterventionEventFailureReason.NonOperationalPredictionRun => Problem(
+                    title: "Non-operational prediction run.",
+                    detail: result.ErrorMessage,
+                    statusCode: StatusCodes.Status409Conflict),
                 _ => Problem(
                     title: "Failed to record intervention event.",
                     detail: result.ErrorMessage,
@@ -364,6 +369,10 @@ public sealed class InterventionRecommendationsController(
                     statusCode: StatusCodes.Status409Conflict),
             UpdateRecommendationFailureReason.ConcurrencyConflict => Problem(
                 title: "Recommendation concurrency conflict.",
+                detail: result.ErrorMessage,
+                statusCode: StatusCodes.Status409Conflict),
+            UpdateRecommendationFailureReason.NonOperationalPredictionRun => Problem(
+                title: "Non-operational prediction run.",
                 detail: result.ErrorMessage,
                 statusCode: StatusCodes.Status409Conflict),
             _ => Problem(

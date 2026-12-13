@@ -74,6 +74,12 @@ public sealed class PredictionOutcomesController(IPredictionOutcomeService predi
                 Title = "Observation window incomplete.",
                 Detail = result.ErrorMessage ?? "The observation window has not completed yet."
             }),
+            PredictionOutcomeCreationStatus.NonOperationalPredictionRun => Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Non-operational prediction run.",
+                Detail = result.ErrorMessage ?? "Prediction outcomes cannot be recorded for historical demo or unvalidated-model prediction runs."
+            }),
             PredictionOutcomeCreationStatus.ValidationError => ValidationError(result.ErrorField, result.ErrorMessage),
             _ => BadRequest()
         };

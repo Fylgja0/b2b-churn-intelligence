@@ -31,10 +31,43 @@ public sealed record ChurnPredictionDto(
     DateTimeOffset CreatedAt,
     ChurnPredictionSubscriptionSummaryDto Subscription);
 
+public static class ChurnPredictionSortFields
+{
+    public const string Rank = "rank";
+    public const string ChurnProbability = "churnProbability";
+    public const string Mrr = "mrr";
+    public const string ScoredAt = "scoredAt";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Rank,
+        ChurnProbability,
+        Mrr,
+        ScoredAt
+    };
+}
+
+public static class ChurnPredictionSortDirections
+{
+    public const string Asc = "asc";
+    public const string Desc = "desc";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Asc,
+        Desc
+    };
+}
+
 public sealed record ListChurnPredictionsQuery(
     Guid PredictionRunId,
     int Page = 1,
-    int PageSize = 20);
+    int PageSize = 20,
+    string? Search = null,
+    decimal? MinProbability = null,
+    decimal? MaxProbability = null,
+    string? SortBy = null,
+    string? SortDirection = null);
 
 public interface IChurnPredictionService
 {

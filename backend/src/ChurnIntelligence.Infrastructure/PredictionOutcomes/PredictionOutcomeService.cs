@@ -3,6 +3,7 @@ using ChurnIntelligence.Application.Abstractions.Tenancy;
 using ChurnIntelligence.Domain.Entities;
 using ChurnIntelligence.Domain.Modeling;
 using ChurnIntelligence.Infrastructure.Persistence;
+using ChurnIntelligence.Infrastructure.PredictionRuns;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -60,12 +61,20 @@ public sealed class PredictionOutcomeService(
                 join mv in dbContext.ModelVersions.AsNoTracking()
                     on r.ModelVersionId equals mv.Id
                 where p.PredictionRunId == command.PredictionRunId && p.Id == command.ChurnPredictionId
-                select new { p.Id, r.ObservationDate, mv.TargetName })
+                select new { p.Id, r.ObservationDate, r.RunType, mv.TargetName, mv.ValidationStatus })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (predictionInfo is null)
         {
             return new PredictionOutcomeCreationResult(PredictionOutcomeCreationStatus.PredictionNotFound);
+        }
+
+        if (string.Equals(predictionInfo.RunType, PredictionRunExecutionService.HistoricalDemoRunType, StringComparison.Ordinal)
+            || !ModelValidationStatuses.IsPromotionEligible(predictionInfo.ValidationStatus))
+        {
+            return new PredictionOutcomeCreationResult(
+                PredictionOutcomeCreationStatus.NonOperationalPredictionRun,
+                ErrorMessage: "Prediction outcomes cannot be recorded for historical demo or unvalidated-model prediction runs.");
         }
 
         var outcomeExists = await dbContext.PredictionOutcomes

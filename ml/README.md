@@ -1,17 +1,25 @@
-# SaaS Customer Churn Intelligence – Python Veri Altyapısı ve EDA
+# B2B Churn Intelligence — Python ML Pipeline, Modelleme ve Değerlendirme
 
-Bu repository, B2B SaaS şirketleri için müşteri kaybı (*Customer Churn*) tahmini ve karar destek altyapısı sunan projenin **Python Veri İşleme, Doğrulama ve Keşifsel Veri Analizi (EDA)** katmanını içerir.
+Bu dizin, B2B Churn Intelligence platformunun **veri işleme, bütünlük doğrulama, keşifsel veri analizi (EDA), zaman noktası tabanlı özellik mühendisliği, deneysel modelleme, temporal validation/backtest ve FastAPI inference** katmanlarını içerir.
 
 ---
 
 ## 1. Mimari ve Klasör Yapısı
 
-```
+```text
 ml/
-├── README.md                           # Proje dokümantasyonu ve iş akışı
-├── requirements.txt                    # Python bağımlılıkları
+├── README.md                           # ML pipeline, deney ve değerlendirme dokümantasyonu
+├── requirements.txt                    # Geliştirme, modelleme ve test Python bağımlılıkları
+├── api/                                # Bağımsız stateless FastAPI ML inference servisi
+│   ├── README.md                       # FastAPI servis dokümantasyonu
+│   ├── Dockerfile                      # Runtime-only container tanımı
+│   ├── requirements.txt                # Sabitlenmiş inference bağımlılıkları (scikit-learn==1.9.1, joblib==1.6.0)
+│   ├── main.py                         # /health ve /v1/predict endpoint'leri
+│   ├── schemas.py                      # Katı 6-feature ve PredictResponse (artifact_sha256 dahil) şemaları
+│   ├── dependencies.py                 # Model ve metadata yaşam döngüsü yönetimi
+│   └── tests/test_api.py               # Mock estimator tabanlı FastAPI testleri
 ├── data/
-│   ├── raw/                            # Orijinal ham CSV veri setleri (Değiştirilmez)
+│   ├── raw/                            # Orijinal ham CSV veri setleri (değiştirilmez)
 │   │   ├── accounts.csv
 │   │   ├── invoices.csv
 │   │   ├── payments.csv
@@ -19,15 +27,8 @@ ml/
 │   │   └── subscriptions.csv
 │   └── processed/
 │       ├── tables/                     # Temizlenmiş ve tipleri normalize edilmiş tekil tablolar
-│       │   ├── accounts.csv
-│       │   ├── invoices.csv
-│       │   ├── payments.csv
-│       │   ├── plans.csv
-│       │   └── subscriptions.csv
-│       ├── merged/                     # Analiz amaçlı birleştirilmiş veri seti (1 satır = 1 hesap/abone)
-│       │   └── account_level_eda_dataset.csv
+│       ├── merged/                     # Analiz amaçlı birleştirilmiş veri seti (account_level_eda_dataset.csv)
 │       └── modeling/                   # Point-in-time güvenli modelleme veri seti (T0=2024-12-31)
-│           └── churn_modeling_dataset.csv
 ├── src/
 │   ├── data/
 │   │   ├── preprocess.py               # Veri ön işleme, tekilleştirme, tip ve format standardizasyonu
@@ -37,123 +38,37 @@ ml/
 │   │   └── eda.py                      # İstatistiksel analiz ve 12 adet görselleştirme üretici
 │   ├── features/
 │   │   └── build_features.py           # Zaman noktası tabanlı sızıntısız özellik mühendisliği ve kohort oluşturucu
-│   ├── models/                         # Ortak ML modelleme altyapısı (Baseline deneyleri yapıldı; nihai model henüz seçilmedi)
-│   │   ├── __init__.py
+│   ├── models/                         # Modelleme deneyleri, final prototip üreticisi ve inference sözleşmesi
 │   │   ├── experiment_config.py        # feature_manifest.json tabanlı senaryo konfigürasyonu
 │   │   ├── preprocessing.py            # Sızıntısız scikit-learn ColumnTransformer & Pipeline
 │   │   ├── model_registry.py           # Genişletilebilir baseline model kayıt defteri
+│   │   ├── balanced_sample_weight.py   # Fold-local dengeli örnek ağırlıklandırma sarmalayıcısı
 │   │   ├── cross_validation.py         # Deterministik StratifiedKFold ve OOF tahmin motoru
 │   │   ├── train.py                    # Tek ortak deney çalıştırıcı ve CLI
-│   │   ├── temporal_feature_ablation.py # Bağımsız zamansal özellik (age vs tenure) ablation deneyi
+│   │   ├── temporal_feature_ablation.py # Zamansal özellik (age vs tenure) ablation deneyi
 │   │   ├── class_imbalance_experiment.py # Sınıf dengesizliği (baseline, sample weight, SMOTENC) CV deneyi
-│   │   ├── probability_calibration_experiment.py # İç içe (nested) CV olasılık kalibrasyonu deneyi
-│   │   ├── threshold_optimization_experiment.py # İç içe (nested) CV karar eşiği ve Top-K optimizasyonu deneyi
-│   │   ├── hyperparameter_optimization_experiment.py # İç içe (nested) CV Gradient Boosting hiperparametre optimizasyonu deneyi
+│   │   ├── probability_calibration_experiment.py # Nested CV olasılık kalibrasyonu deneyi
+│   │   ├── threshold_optimization_experiment.py # Nested CV karar eşiği ve Top-K optimizasyonu deneyi
+│   │   ├── hyperparameter_optimization_experiment.py # Nested CV Gradient Boosting hiperparametre optimizasyonu
 │   │   ├── build_final_model.py        # Final prototip model artifact ve metadata üreticisi
 │   │   └── inference.py                # Giriş doğrulama, tekli ve batch predict_proba inference sözleşmesi
-│   └── evaluation/                     # Merkezi metrik, görselleştirme ve senaryo karşılaştırma
-│       ├── __init__.py
+│   └── evaluation/                     # Metrikler, görseller, senaryo karşılaştırma ve temporal backtest
 │       ├── metrics.py                  # Önceliklendirilmiş ikili sınıflandırma metrikleri
 │       ├── plots.py                    # PR/ROC eğrileri ve senaryo karşılaştırma grafikleri
-│       └── compare_experiments.py      # region_included vs region_excluded karşılaştırıcı
+│       ├── compare_experiments.py      # region_included vs region_excluded karşılaştırıcı
+│       ├── build_temporal_validation.py # Account-disjoint temporal split oluşturucu (T0=2023 vs T0=2024)
+│       └── run_temporal_backtest.py    # Temporal backtest yürütücüsü ve Dummy Prior karşılaştırması
 ├── reports/
-│   ├── cleaning/                       # Temizlik ve doğrulama JSON ve Markdown raporları
-│   │   ├── cleaning_report.md
-│   │   ├── cleaning_summary.json
-│   │   ├── validation_report.md
-│   │   ├── validation_report.json
-│   │   └── dataset_build_summary.json
-│   ├── eda/                            # EDA özet raporları ve yüksek çözünürlüklü grafikler
-│   │   ├── eda_summary_report.md
-│   │   ├── eda_metrics.json
-│   │   └── figures/
-│   │       ├── 01_churn_distribution.png
-│   │       ├── 02_churn_by_plan.png
-│   │       ├── 03_churn_by_segment.png
-│   │       ├── 04_churn_by_region.png
-│   │       ├── 05_churn_by_acquisition_channel.png
-│   │       ├── 06_mrr_distribution_by_churn.png
-│   │       ├── 07_tenure_distribution_by_churn.png
-│   │       ├── 08_missing_values_matrix.png
-│   │       ├── 09_numeric_distributions.png
-│   │       ├── 10_monthly_churn_trend.png
-│   │       ├── 11_payment_failures_vs_churn_cohort.png
-│   │       └── 12_invoice_coverage_breakdown.png
-│   └── modeling/                       # Modelleme kohortu, feature manifest ve deney rapor alanları
-│       ├── modeling_dataset_report.md
-│       ├── modeling_dataset_summary.json
+│   ├── cleaning/                       # Temizlik ve doğrulama JSON/Markdown raporları
+│   ├── eda/                            # EDA özet raporları ve 12 grafik (figures/*.png)
+│   └── modeling/                       # Kohort raporları, feature_manifest.json ve deney çıktıları
 │       ├── feature_manifest.json
-│       ├── feature_ablation_experiment_report.md
-│       ├── temporal_feature_ablation_report.md
-│       ├── final_model/                # Final prototip model metadata ve model card çıktıları
-│       │   ├── model_metadata.json
-│       │   └── model_card.md
-│       └── experiments/                # Deney çıktıları ve senaryo karşılaştırma alanı
-│           ├── region_included/
-│           ├── region_excluded/
-│           ├── comparison/
-│           ├── temporal_feature_ablation/
-│           │   ├── ablation_summary.json
-│           │   ├── summary_metrics.csv
-│           │   ├── fold_metrics.csv
-│           │   ├── paired_fold_comparisons.csv
-│           │   └── paired_summary.csv
-│           ├── class_imbalance/
-│           │   ├── experiment_summary.json
-│           │   ├── experiment_report.md
-│           │   ├── summary_metrics.csv
-│           │   ├── fold_metrics.csv
-│           │   ├── oof_predictions.csv
-│           │   ├── paired_fold_comparisons.csv
-│           │   └── paired_summary.csv
-│           ├── probability_calibration/
-│           │   ├── experiment_summary.json
-│           │   ├── experiment_report.md
-│           │   ├── summary_metrics.csv
-│           │   ├── fold_metrics.csv
-│           │   ├── oof_predictions.csv
-│           │   ├── paired_fold_comparisons.csv
-│           │   ├── paired_summary.csv
-│           │   ├── reliability_bins.csv
-│           │   └── reliability_diagram.png
-│           ├── threshold_optimization/
-│           │   ├── experiment_summary.json
-│           │   ├── experiment_report.md
-│           │   ├── summary_metrics.csv
-│           │   ├── fold_metrics.csv
-│           │   ├── oof_predictions.csv
-│           │   ├── decision_predictions.csv
-│           │   ├── threshold_selection.csv
-│           │   └── decision_strategy_comparison.png
-│           └── hyperparameter_optimization/
-│               ├── experiment_summary.json
-│               ├── experiment_report.md
-│               ├── search_results.csv
-│               ├── fold_metrics.csv
-│               ├── oof_predictions.csv
-│               ├── summary_metrics.csv
-│               ├── paired_comparisons.csv
-│               └── hyperparameter_comparison.png
+│       ├── final_model/                # Final prototip model_metadata.json ve model_card.md
+│       ├── temporal_validation/        # Temporal split ve temporal backtest JSON/Markdown raporları
+│       └── experiments/                # Baseline, ablation, imbalance, calibration, threshold, HPO çıktıları
 ├── artifacts/
-│   └── models/                         # Eğitilen .joblib modeller için yerel çıktı alanı (.gitignore ile Git dışında tutulur)
-│       ├── region_included/
-│       ├── region_excluded/
-│       └── final/                      # Final prototip .joblib artifact'ı (yerel, Git dışında)
-└── tests/                              # Pytest test paketi (145 adet pozitif ve negatif test)
-    ├── test_preprocess.py              # Ham veri varlığı, temizlik, tekilleştirme ve tip testleri (5 test)
-    ├── test_validation.py              # 39 doğrulama kontrolü, dinamik kardinalite ve 18 negatif test (28 test)
-    ├── test_build_dataset.py           # 2 aşamalı birleştirme ve tane seviyesi testleri (4 test)
-    ├── test_eda.py                     # Ki-kare, Cochran kuralı, Cochran ihlali ve dejenere matris testleri (6 test)
-    ├── test_features.py                # Kohort, hedef pencereleri, leakage koruması ve zamansal testler (23 test)
-    ├── test_vize_dashboard.py          # Vize dashboard ve bulgu raporu tutarlılık testleri (6 test)
-    ├── test_models.py                  # Model registry, senaryo ayrımı, leakage ve CV/OOF testleri (18 test)
-    ├── test_temporal_feature_ablation.py # Zamansal özellik ablation, paired fold ve değişmezlik testleri (2 test)
-    ├── test_class_imbalance_experiment.py # Sample weight, SMOTENC, CV/OOF ve paired fold testleri (5 test)
-    ├── test_probability_calibration_experiment.py # Nested kalibrasyon, wrapper, leakage koruması ve OOF testleri (7 test)
-    ├── test_threshold_optimization_experiment.py # Nested F1 eşiği, Top-K politikası, leakage ve OOF testleri (15 test)
-    ├── test_hyperparameter_optimization_experiment.py # Nested GridSearchCV, 17 aday, leakage ve OOF testleri (8 test)
-    ├── test_build_final_model.py       # Final model artifact, metadata ve inference sözleşmesi testleri (5 test)
-    └── test_evaluation.py              # Metrik doğruluğu, sınıf dağılımı, grafik ve karşılaştırma testleri (13 test)
+│   └── models/                         # Eğitilen .joblib modeller için yerel alan (.gitignore ile Git dışında)
+└── tests/                              # Veri, EDA, özellik, modelleme, temporal validation ve backtest pytest paketi
 ```
 
 ---
@@ -233,10 +148,11 @@ python -m ml.src.features.build_features
 *Çıktılar*: `ml/data/processed/modeling/churn_modeling_dataset.csv`, `ml/reports/modeling/modeling_dataset_report.md`, `ml/reports/modeling/modeling_dataset_summary.json`, `ml/reports/modeling/feature_manifest.json`
 
 ### Adım 6: Otomatik Testlerin Çalıştırılması (Testing)
-Veri işleme, bütünlük ve birleştirme kurallarının yanı sıra EDA varsayım kontrolleri, zaman noktası tabanlı özellik mühendisliği, vize dashboard tutarlılığı ve ML modelleme / değerlendirme altyapısını `pytest` ile test eder. Test paketi pozitif ve negatif kontroller, dinamik kardinalite testleri, Cochran varsayım denetimleri, kohort sınır koşulları, leakage izolasyon testleri, senaryo konfigürasyonu, CV/OOF determinizmi ve metrik doğrulamasını içerir (**Toplam 145 test**).
+Veri işleme, bütünlük ve birleştirme kurallarının yanı sıra EDA varsayım kontrolleri, zaman noktası tabanlı özellik mühendisliği, modelleme deneyleri, temporal validation/backtest ve FastAPI inference sözleşmesi `pytest` ile test edilir. Test paketi pozitif ve negatif kontroller, dinamik kardinalite testleri, Cochran varsayım denetimleri, kohort sınır koşulları, leakage izolasyon testleri, senaryo konfigürasyonu, CV/OOF determinizmi, account-disjoint temporal split kuralları ve mock estimator tabanlı API doğrulamalarını kapsar.
 
 ```bash
-pytest ml/tests -v
+# Tüm ML ve FastAPI testleri (CI ile birebir aynı komut)
+pytest ml/tests ml/api/tests -v
 ```
 
 ---
@@ -264,7 +180,7 @@ pytest ml/tests -v
 > - İptal edilmiş müşterilerde: `ended_at - started_at`
 > - Aktif müşterilerde: `2025-12-31 - started_at`
 > olarak hesaplanmıştır (farklı referans noktaları kullanılmıştır).
-> 
+>
 > Bu hesaplama tanımlayıcı analiz (EDA) için uygundur; ancak **tahmin modelinde doğrudan girdi özniteliği olarak kullanılırsa Hedef Sızıntısına (Target Leakage) yol açar**, çünkü `ended_at` bilgisi gelecekte gerçekleşen churn olayının sonucudur. Model geliştirmeden önce bir tahmin referans zamanı ($T_0$) sabitlenmeli ve tenure yalnızca $T_0$ anına kadar geçen süre olarak türetilmelidir.
 
 ### 5.3. Aylık Churn Grafiği: Hacim vs Oran Ayrımı
@@ -276,7 +192,7 @@ pytest ml/tests -v
 ## 6. Makine Öğrenmesi Modelleme Altyapısı
 
 > [!IMPORTANT]
-> **Durum Notu – Baseline, Feature Ablation ve Class Imbalance Deneyleri Tamamlandı (Nihai Model Henüz Seçilmedi)**:
+> **Durum Notu – Modelleme Deneyleri, Prototip Artifact ve Temporal Backtest Tamamlandı**:
 > - Gerçek veri seti (`churn_modeling_dataset.csv`) üzerinde 4 baseline algoritma ve 2 bölge senaryosu için çapraz doğrulama ve feature ablation deneyleri çalıştırılmıştır; bu deneyler sonucunda 8 öznitelikli **Slim-No-Lag (v1.1.0)** özellik seti kalıcı hale getirilmiştir (detaylar için bkz. [`feature_ablation_experiment_report.md`](reports/modeling/feature_ablation_experiment_report.md)).
 > - Ek olarak, yüksek korelasyonlu iki zamansal özelliği değerlendiren bağımsız **Temporal Feature Ablation** deneyi (`3` özellik varyantı × `2` bölge senaryosu × `4` baseline modeli, `5-fold` Stratified CV) tamamlanmıştır; sonuçlar doğrultusunda `account_age_days_at_t0` ve `subscription_tenure_days_at_t0` özelliklerinin **birlikte korunmasına** karar verilmiştir (detaylar için bkz. [`temporal_feature_ablation_report.md`](reports/modeling/temporal_feature_ablation_report.md)).
 > - **Class Imbalance Deneyleri** (`26` koşul, `5-fold` Stratified CV, `130` fold değerlendirmesi; baseline, balanced sample weighting ve SMOTENC `0.5`/`1.0`) tamamlanmıştır (detaylar için bkz. [`experiments/class_imbalance/experiment_report.md`](reports/modeling/experiments/class_imbalance/experiment_report.md)):
@@ -362,7 +278,7 @@ MVP prototip aşaması için seçilen model adayı (`target_churn_365d` hedefi) 
 - **Dengesizlik Yönetimi**: `BalancedSampleWeightClassifier` (her eğitim katmanında fold-local balanced sample weighting)
 - **Kalibrasyon**: `Sigmoid` (Platt scaling), 5-fold `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` OOF tahminleri üzerinden `CalibratedClassifierCV(ensemble=False)` ile eğitilir ve ardından temel estimator tüm uygun veri üzerinde fit edilir.
 - **Model Version**: `1.0.0-prototype`
-- **Giriş Özellikleri (6 özellik, kesin sıra)**: `segment`, `acquisition_channel`, `account_age_days_at_t0`, `subscription_tenure_days_at_t0`, `subscription_start_month`, `plan_name`. (`subscription_id`, `account_id`, `region`, `region_missing_flag` ve hedef sütunları model girdisinde yer almaz.)
+- **Giriş Özellikleri (6 özellik, kesin sıra)**: `feature_manifest.json` dosyası `8` aday feature tanımlar; final `balanced_gb_region_excluded` prototip artifact'ı ise `region` ve `region_missing_flag` özelliklerini dışarıda bırakarak tam olarak `6` feature kullanır: `segment`, `acquisition_channel`, `account_age_days_at_t0`, `subscription_tenure_days_at_t0`, `subscription_start_month`, `plan_name`. (`subscription_id`, `account_id`, `region`, `region_missing_flag` ve hedef sütunları model girdisinde yer almaz.)
 
 Artifact, metadata (`ml/reports/modeling/final_model/model_metadata.json`) ve model card (`ml/reports/modeling/final_model/model_card.md`) oluşturma komutu:
 
@@ -386,15 +302,59 @@ python -m ml.src.models.build_final_model
 
 ---
 
-## 7. Kapsam Dışı Bırakılan Unsurlar (Sonraki Aşamalar)
+### 6.8. Account-Disjoint Temporal Validation ve Temporal Backtest
 
-Bu fazda kasıtlı olarak kapsam dışı bırakılan ve sonraki adımlarda yürütülecek çalışmalar:
-- Nihai model, kalibrasyon ve iş maliyeti tabanlı karar politikasının seçimi
-- Ek model aileleri (XGBoost, LightGBM, CatBoost vb.)
-- Model tahmin API'si
-- C# / ASP.NET Core Web API backend servisi
-- Next.js kullanıcı arayüzü (frontend)
-- SQL Server veritabanı şeması ve entegrasyonu
+Rastgele Stratified CV sonuçlarını zamansal ayrım altında test etmek için PR #30 ve PR #31 ile **account-disjoint temporal validation split** (`ml/src/evaluation/build_temporal_validation.py`) ve **temporal backtest** (`ml/src/evaluation/run_temporal_backtest.py`) hatları uygulanmıştır.
+
+```bash
+# 1) Account-disjoint temporal split oluşturma
+python -m ml.src.evaluation.build_temporal_validation
+
+# 2) Temporal backtest çalıştırma
+python -m ml.src.evaluation.run_temporal_backtest
+```
+
+*Çıktılar:* `ml/reports/modeling/temporal_validation/temporal_split_report.md`, `temporal_split_summary.json`, `evaluation/temporal_backtest_report.md`, `evaluation/temporal_backtest_summary.json`.
+
+#### Veri Bölünmesi (`account_disjoint_temporal_backtest`)
+
+- **Eğitim Kohortu (`T0 = 2023-12-31`, pencere bitişi `2024-12-30`):** `660` satır, `128` pozitif (`%19.39`).
+- **Account-Disjoint Test Kohortu (`T0 = 2024-12-31`, pencere bitişi `2025-12-31`):** 2024 kohortundaki `1.242` kayıttan eğitim kohortuyla ortak `532` hesap çıkarılarak **`710` satır**, `129` pozitif (`%18.17`) elde edilmiştir (`account_id` ve `subscription_id` çakışması `0`).
+
+#### Temporal Backtest Sonuçları (`target_churn_365d`, 710 satırlık test kohortu)
+
+Eğitim setindeki 5-fold Stratified CV'de birinci seçilen backtest adayı **`baseline_gb_region_included__baseline`** olmuştur (`region_included`, 7 özellik, dengelenmemiş baseline Gradient Boosting, kalibrasyonsuz; eğitim CV AP: `0.2632 ± 0.0641`).
+
+> [!NOTE]
+> **Backtest Adayı ile Mevcut Prototip Artifact Ayrımı:** Burada değerlendirilen `baseline_gb_region_included__baseline`, yalnızca backtest eğitim kohortunda seçilmiş ayrı bir değerlendirme adayıdır. Depodaki mevcut `1.0.0-prototype` final artifact'ı ise `balanced_gb_region_excluded` konfigürasyonunu, sigmoid kalibrasyonunu ve `6` giriş özelliğini kullanır. Bu nedenle aşağıdaki tablodaki metrikler doğrudan mevcut final artifact'ın performans metrikleri olarak yorumlanmamalıdır; backtest çalışması mevcut `.joblib` artifact'ını değiştirmemiştir.
+
+| Metrik | Seçilen Aday (`baseline_gb_region_included__baseline`, kalibrasyonsuz) | Dummy Prior Referans (`0.1939`) | Yorum |
+| --- | ---: | ---: | --- |
+| **Average Precision (AP)** | **`0.1952`** | `0.1817` | Model `+0.0135` farkla Dummy Prior'ın yalnızca hafifçe üzerindedir |
+| **ROC-AUC** | **`0.4927`** | `0.5000` | Model `-0.0073` ile rastgele/Dummy Prior eşiğinin altındadır |
+| **Brier Score** | **`0.1630`** | `0.1488` | Kalibrasyonsuz modelin olasılık hatası Dummy Prior'dan daha kötüdür (`+0.0142`) |
+| **Log Loss** | **`0.5266`** | `0.4744` | Kalibrasyonsuz modelin Log Loss değeri Dummy Prior'dan daha kötüdür (`+0.0522`) |
+
+Top-K test kovalarında (`Top-5%`: Precision `0.2000`, Lift `1.10x`; `Top-10%`: `0.1831`, `1.01x`; `Top-15%`: `0.1981`, `1.09x`; `Top-20%`: `0.1761`, `0.97x`) anlamlı ve istikrarlı bir üretim kazanımı görülmemiştir.
+
+> [!CAUTION]
+> **Metodolojik Sınırlar ve Üretim Uyarısı:**
+> 1. **Bağımsız Dış Holdout Değildir (`is_independent_external_holdout: false`):** Test kohortu (`T0 = 2024-12-31`), önceki rastgele CV, ablation ve model seçimi deneylerinde zaten kullanılmıştır.
+> 2. **Kaynak Olay Eksiksizliği Doğrulanmamıştır:** Beyan edilen `2025-12-31` cutoff tarihine kadar kaynak olayların eksiksizliği bağımsız olarak doğrulanmamıştır (`source_coverage.independently_verified: false`).
+> 3. **Tarihsel Özellik Değişmezliği Varsayımı:** Geçmiş anlık görüntüler (*historical snapshots*) bulunmadığından `region`, `segment` ve `plan_name` alanlarının zaman içinde değişmediği varsayılmıştır.
+> 4. **Üretim Kanıtı Değildir:** Temporal backtest sonuçları, burada değerlendirilen ayrı adayın (`baseline_gb_region_included__baseline`) üretim başarısını kanıtlamaz. Depodaki mevcut `1.0.0-prototype` artifact'ının yalnızca tarihsel prototip / demo sınırında tutulması ise bu backtest sonuçlarından değil, kendi `prototype_historical_demo_candidate` validation durumundan ve bağımsız dış doğrulamasının bulunmamasından kaynaklanır.
+> 5. **Artifact Değişmezliği:** Temporal backtest aşamasında kalibrasyon veya eşik optimizasyonu yapılmamış ve üretim/prototip `.joblib` model artifact'ı değiştirilmemiş ya da üzerine yazılmamıştır.
+
+---
+
+## 7. Güncel Sınırlamalar ve Gelecek Geliştirme Alanları
+
+FastAPI inference servisi (`ml/api/`), .NET 10 Backend API (`backend/`), PostgreSQL/Neon şeması ve Next.js BFF frontend (`frontend/`) tamamlanarak depoya entegre edilmiştir. ML tarafında henüz yapılmamış ve gelecek aşamalara bırakılan çalışmalar şunlardır:
+
+- Bağımsız, daha önce model seçiminde hiç kullanılmamış gerçek/canlı müşteri verisi üzerinde dış doğrulama (*true external holdout*) ve `validated` statüsüne terfi edebilecek yeni model geliştirme.
+- Fatura, ödeme, ürün kullanım ve destek sinyalleri gibi tüm popülasyonu kapsayan zengin davranışsal özelliklerin toplanması.
+- Ek model ailelerinin (ör. LightGBM, CatBoost, XGBoost) ve iş maliyeti tabanlı karar politikalarının doğrulanmış canlı veri üzerinde değerlendirilmesi.
+- Üretim ortamında veri/kavram kayması (*data/concept drift*) izleme ve periyodik yeniden eğitim otomasyonu.
 
 ---
 

@@ -33,7 +33,7 @@ Tüm istekler tenant kapsamındadır (`[RequireTenant]`, `X-Tenant-Id` zorunlu b
   - **`201 Created`:** Outcome başarıyla kaydedildi (`Location` başlığıyla `GET` yoluna işaret eder).
   - **`400 Bad Request`:** Giriş veya tarih doğrulama hatası (`ProblemDetails` / `ValidationProblem`).
   - **`404 Not Found`:** İlgili `predictionRunId` / `predictionId` aktif kiracı kapsamında bulunamadı.
-  - **`409 Conflict`:** Aynı tahmin için zaten bir outcome kaydı mevcutsa (`AlreadyExists`) veya negatif sonuç için gözlem penceresi henüz tamamlanmamışsa (`ObservationWindowIncomplete`).
+  - **`409 Conflict`:** Aynı tahmin için zaten bir outcome kaydı mevcutsa (`AlreadyExists`), negatif sonuç için gözlem penceresi henüz tamamlanmamışsa (`ObservationWindowIncomplete`) veya ilgili çalıştırma `historical_demo` / doğrulanmamış model çalıştırmasıysa (`NonOperationalPredictionRun`).
 
 `ObservedAt` ve `CreatedAt` zaman damgaları istemciden alınmaz; sunucu tarafında `TimeProvider` (UTC) ile üretilir.
 

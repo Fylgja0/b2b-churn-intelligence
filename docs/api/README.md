@@ -1,0 +1,153 @@
+# Backend API Referansı
+
+Bu belge, .NET 10 Backend API (`backend/src/ChurnIntelligence.Api`) üzerindeki tüm REST endpoint'leri, yetkilendirme politikalarını, `X-Tenant-Id` gereksinimlerini, sayfalama/filtreleme/sıralama kurallarını ve standart yanıt kodlarını tek merkezde toplar.
+
+## 1. Backend API ve Frontend BFF Ayrımı
+
+- **Backend API (`.NET 10`, varsayılan `http://127.0.0.1:8080`):** Kimlik doğrulama, veritabanı tabanlı tenant üyeliği/rol yetkilendirmesi ve tüm iş kurallarının nihai otoritesidir. Doğrudan `Authorization: Bearer <jwt>` ve kiracı kapsamlı uçlarda `X-Tenant-Id: <tenant_guid>` başlıklarını bekler.
+- **Frontend BFF (`Next.js Route Handlers`, `/api/*`, varsayılan `http://localhost:3000`):** Tarayıcı ile .NET API arasındaki sunucu taraflı proxy ve güvenlik sınırıdır. Tarayıcıdan `HttpOnly` çerez (`ci_access_token`, `ci_active_tenant`) ve durum değiştiren isteklerde `Origin` (CSRF) başlığı alır; backend çağrılarını sunucu tarafında yapar ve JWT'yi tarayıcıya açmaz.
+
+Bu referans yalnızca **.NET Backend API** sözleşmesini belgeler.
+
+## 2. Ortak Kurallar
+
+- **OpenAPI:** `GET /openapi/v1.json` yalnızca `ASPNETCORE_ENVIRONMENT=Development` ortamında açılır (`app.MapOpenApi().AllowAnonymous()`).
+- **Yetkilendirme Politikaları:**
+  - `TenantRead`: `owner`, `admin`, `analyst`, `viewer`
+  - `TenantWrite`: `owner`, `admin`, `analyst`
+  - `TenantManageMembers`: `owner`, `admin`
+  - `TenantOwner`: `owner`
+- **Ortak Hata Kodları (`[RequireTenant]` uçlarında):**
+  - `401 Unauthorized`: Eksik veya geçersiz JWT.
+  - `400 Bad Request`: Eksik, birden fazla veya geçersiz GUID `X-Tenant-Id` başlığı ya da geçersiz query/body parametresi.
+  - `403 Forbidden`: Kullanıcının aktif tenant rolü ilgili policy veya iş kuralı için yetersiz.
+  - `404 Not Found`: Aktif tenant/üyelik bulunamadı veya istenen kaynak aktif tenant kapsamında mevcut değil.
+- **Sayfalama Varsayılanları:** Sayfalı liste endpoint'leri `page` (varsayılan `1`, `>= 1`) ve `pageSize` (varsayılan `20`, `1..100`) kabul eder ve `PagedResult<T>` (`items`, `page`, `pageSize`, `totalCount`, `totalPages`) döner.
+
+---
+
+## 3. Health Endpoint'leri
+
+| Method | Route | Policy | `X-Tenant-Id` | Amaç | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/health/live` | `[AllowAnonymous]` | Hayır | Süreç canlılık kontrolü (dış bağımlılık çağırmaz) | `200` | — |
+| `GET` | `/health/ready` | `[AllowAnonymous]` | Hayır | PostgreSQL ve ML inference hazırlık kontrolü | `200` | `503` |
+
+---
+
+## 4. Kimlik Doğrulama (`AuthController`)
+
+| Method | Route | Policy | `X-Tenant-Id` | İstek Parametreleri / Body | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST` | `/api/auth/register` | `[AllowAnonymous]` | Hayır | Body: `email`, `password` (en az 12 karakter) | `201` (`AuthResponse`) | `400`, `409` |
+| `POST` | `/api/auth/login` | `[AllowAnonymous]` | Hayır | Body: `email`, `password` | `200` (`AuthResponse`) | `401` |
+| `GET` | `/api/auth/me` | `[Authorize]` | Hayır | — | `200` (`AuthUserResponse`) | `401` |
+
+---
+
+## 5. Workspace ve Tenant Bağlamı (`TenantsController`, `TenancyController`)
+
+| Method | Route | Policy | `X-Tenant-Id` | İstek Parametreleri / Body | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST` | `/api/tenants` | `[Authorize]` | Hayır | Body: `name`, `slug` (oluşturan kullanıcı `owner` olur) | `201` (`CreateTenantResponse`) | `400`, `401`, `409` |
+| `GET` | `/api/tenants` | `[Authorize]` | Hayır | Kullanıcının aktif üyeliğe sahip olduğu workspace listesi | `200` (`TenantSummaryResponse[]`) | `401` |
+| `GET` | `/api/tenancy/context` | `TenantRead` | Evet | Aktif tenant kimliği, kullanıcı kimliği ve DB'den çözülen rol | `200` (`TenantContextResponse`) | `400`, `401`, `403`, `404` |
+
+---
+
+## 6. Üye Yönetimi (`TenantMembersController`)
+
+Tüm uçlar `[RequireTenant]` ve `TenantManageMembers` (`owner`, `admin`) gerektirir. Rol kısıtları (`owner` atanamaz/değiştirilemez/kaldırılamaz; `admin` yalnızca `analyst`/`viewer` yönetebilir) backend servisinde zorunlu kılınır.
+
+| Method | Route | Policy | `X-Tenant-Id` | İstek Parametreleri / Body | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/tenancy/members` | `TenantManageMembers` | Evet | Aktif tenant üye listesi | `200` (`TenantMemberDto[]`) | `400`, `401`, `403`, `404` |
+| `POST` | `/api/tenancy/members` | `TenantManageMembers` | Evet | Body: `email` (kayıtlı kullanıcı), `role` (`admin` / `analyst` / `viewer`) | `201` (`TenantMemberDto`) | `400`, `403`, `404`, `409` |
+| `PATCH` | `/api/tenancy/members/{userId:guid}/role` | `TenantManageMembers` | Evet | Body: `role` | `200` (`TenantMemberDto`) | `400`, `403`, `404`, `409` |
+| `DELETE` | `/api/tenancy/members/{userId:guid}` | `TenantManageMembers` | Evet | Üyeliği `disabled` durumuna alır (fiziksel silme yapmaz) | `200` (`TenantMemberDto`) | `400`, `403`, `404`, `409` |
+
+---
+
+## 7. Hesaplar ve Abonelikler (`AccountsController`, `SubscriptionsController`)
+
+| Method | Route | Policy | `X-Tenant-Id` | Query / Body | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/accounts` | `TenantRead` | Evet | Query: `page`, `pageSize`, `segment?`, `acquisitionChannel?` | `200` (`PagedResult<AccountDto>`) | `400` |
+| `GET` | `/api/accounts/{id:guid}` | `TenantRead` | Evet | — | `200` (`AccountDto`) | `404` |
+| `POST` | `/api/accounts` | `TenantWrite` | Evet | Body: `CreateAccountRequest` | `201` (`AccountDto`) | `400`, `409` |
+| `PUT` | `/api/accounts/{id:guid}` | `TenantWrite` | Evet | Body: `UpdateAccountRequest` | `200` (`AccountDto`) | `400`, `404`, `409` |
+| `DELETE` | `/api/accounts/{id:guid}` | `TenantWrite` | Evet | — | `204` | `404`, `409` |
+| `GET` | `/api/subscriptions` | `TenantRead` | Evet | Query: `page`, `pageSize`, `accountId?`, `status?` | `200` (`PagedResult<SubscriptionDto>`) | `400` |
+| `GET` | `/api/subscriptions/{id:guid}` | `TenantRead` | Evet | — | `200` (`SubscriptionDto`) | `404` |
+| `POST` | `/api/subscriptions` | `TenantWrite` | Evet | Body: `CreateSubscriptionRequest` | `201` (`SubscriptionDto`) | `400`, `404`, `409` |
+| `PUT` | `/api/subscriptions/{id:guid}` | `TenantWrite` | Evet | Body: `UpdateSubscriptionRequest` | `200` (`SubscriptionDto`) | `400`, `404`, `409` |
+| `DELETE` | `/api/subscriptions/{id:guid}` | `TenantWrite` | Evet | — | `204` | `404`, `409` |
+
+---
+
+## 8. Model Sürüm Kataloğu (`ModelVersionsController`)
+
+`ModelVersion` kayıtları paylaşılan katalogdur; HTTP API üzerinden salt okunurdur (içe aktarma ve promotion CLI araçlarıyla yapılır).
+
+| Method | Route | Policy | `X-Tenant-Id` | Query | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/model-versions` | `TenantRead` | Evet | `page`, `pageSize`, `modelName?`, `configurationKey?`, `isActive?` | `200` (`PagedResult<ModelVersionDto>`) | `400` |
+| `GET` | `/api/model-versions/{id:guid}` | `TenantRead` | Evet | — | `200` (`ModelVersionDto`) | `404` |
+
+---
+
+## 9. Tahmin Çalıştırmaları (`PredictionRunsController`)
+
+| Method | Route | Policy | `X-Tenant-Id` | Amaç ve Parametreler | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/prediction-runs` | `TenantRead` | Evet | Query: `page`, `pageSize`, `status?`, `runType?`, `modelVersionId?` | `200` (`PagedResult<PredictionRunDto>`) | `400` |
+| `GET` | `/api/prediction-runs/{id:guid}` | `TenantRead` | Evet | Çalıştırma detayı (`errorMessage` dahil) | `200` (`PredictionRunDto`) | `404` |
+| `GET` | `/api/prediction-runs/historical-cohort/preview` | `TenantRead` | Evet | Aktif ve `validated` model için tarihsel kohort özeti | `200` (`HistoricalCohortSummaryDto`) | `404`, `409` |
+| `GET` | `/api/prediction-runs/historical-demo/preview` | `TenantRead` | Evet | Geliştirme demo kohort özeti (yalnızca `Development` + açık konfigürasyon) | `200` (`HistoricalCohortSummaryDto`) | `404`, `409` |
+| `POST` | `/api/prediction-runs/historical-simulation` | `TenantWrite` | Evet | Aktif `validated` modelle batch skorlama + atomik kayıt (`completed` veya `failed`) | `201` (`PredictionRunDto`) | `401`, `404`, `409` |
+| `POST` | `/api/prediction-runs/historical-demo` | `TenantWrite` | Evet | Prototip demo çalıştırması (`Development` + `PredictionRuns__EnableHistoricalDemo=true` gerektirir) | `201` (`PredictionRunDto`) | `401`, `404`, `409` |
+
+---
+
+## 10. Churn Tahmin Sonuçları (`ChurnPredictionsController`)
+
+| Method | Route | Policy | `X-Tenant-Id` | Query Parametreleri | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/prediction-runs/{predictionRunId:guid}/predictions` | `TenantRead` | Evet | `page`, `pageSize`, `search?`, `minProbability?`, `maxProbability?`, `sortBy?`, `sortDirection?` | `200` (`PagedResult<ChurnPredictionDto>`) | `400`, `404` |
+| `GET` | `/api/prediction-runs/{predictionRunId:guid}/predictions/{predictionId:guid}` | `TenantRead` | Evet | Tekil tahmin detayı (`inputFeatures` dahil) | `200` (`ChurnPredictionDto`) | `404` |
+
+### Filtreleme ve Sıralama Kuralları
+
+- **Arama (`search`):** Hesap ve abonelik alanlarında büyük/küçük harf duyarsız anahtar kelime araması uygular.
+- **Olasılık Aralığı (`minProbability`, `maxProbability`):** `[0, 1]` aralığında olmalıdır; `minProbability > maxProbability` ise `400 Bad Request` döner.
+- **Sıralama (`sortBy`, `sortDirection`):**
+  - İzin verilen `sortBy` değerleri: `rank`, `churnProbability`, `mrr`, `scoredAt` (varsayılan `rank`).
+  - `sortDirection`: `asc` veya `desc`.
+  - Filtreleme ve sıralama **sayfalamadan önce** uygulanır; deterministik tie-breaker (`rank_position`, `id`) ile sıralama kararlılığı korunur ve `totalCount` filtrelenmiş toplamı yansıtır.
+
+---
+
+## 11. Müdahale Önerileri ve Olayları (`InterventionRecommendationsController`)
+
+Tüm yazma işlemleri `historical_demo` ve doğrulanmamış model çalıştırmalarında `409 Conflict` (`NonOperationalPredictionRun`) ile reddedilir. Durum ve atama güncellemeleri `concurrency_version` optimistic concurrency kullanır.
+
+| Method | Route | Policy | `X-Tenant-Id` | Query / Body | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/prediction-runs/{predictionRunId:guid}/recommendations` | `TenantRead` | Evet | Query: `page`, `pageSize`, `status?` | `200` (`PagedResult<InterventionRecommendationDto>`) | `400`, `404` |
+| `GET` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/{recommendationId:guid}` | `TenantRead` | Evet | — | `200` (`InterventionRecommendationDto`) | `404` |
+| `POST` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/generate` | `TenantWrite` | Evet | Body: `capacityPct` (`5`, `10`, `15`, `20`); idempotent | `201` / `200` (`GenerateTopKRecommendationsResponseDto`) | `400`, `401`, `404`, `409` |
+| `PATCH` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/{recommendationId:guid}/assignee` | `TenantWrite` | Evet | Body: `assignedToUserId?` (aktif tenant üyesi veya `null`) | `200` (`InterventionRecommendationDto`) | `400`, `401`, `404`, `409` |
+| `PATCH` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/{recommendationId:guid}/status` | `TenantWrite` | Evet | Body: `status` (`in_progress`, `completed`, `dismissed`), `notes?` | `200` (`InterventionRecommendationDto`) | `400`, `401`, `404`, `409` |
+| `GET` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/{recommendationId:guid}/events` | `TenantRead` | Evet | Query: `page`, `pageSize` (kronolojik append-only geçmiş) | `200` (`PagedResult<InterventionEventDto>`) | `400`, `404` |
+| `POST` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/{recommendationId:guid}/events` | `TenantWrite` | Evet | Body: `eventType` (`contacted`, `offer_sent`), `channel`, `notes?`, `eventPayload?` | `201` (`InterventionEventDto`) | `400`, `401`, `404`, `409` |
+
+---
+
+## 12. Tahmin Sonuçları (`PredictionOutcomesController`)
+
+| Method | Route | Policy | `X-Tenant-Id` | Body | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/prediction-runs/{predictionRunId:guid}/predictions/{predictionId:guid}/outcome` | `TenantRead` | Evet | — | `200` (`PredictionOutcomeDto`) | `404` |
+| `POST` | `/api/prediction-runs/{predictionRunId:guid}/predictions/{predictionId:guid}/outcome` | `TenantWrite` | Evet | Body: `observedChurn`, `outcomeDate?`, `outcomeSource` (`manual_review`, `subscription_status_sync`, `historical_backfill`) | `201` (`PredictionOutcomeDto`) | `400`, `404`, `409` |
+
+`POST .../outcome` gözlem penceresi (`observation_date` + hedef ufuk) kurallarını denetler; `historical_demo` veya doğrulanmamış model çalıştırmalarında `409 Conflict` döner. Ayrıntılar için bkz. [`../operations/prediction-outcome-management.md`](../operations/prediction-outcome-management.md).

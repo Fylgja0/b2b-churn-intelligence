@@ -120,7 +120,7 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 
 | Alan Adı | PostgreSQL Veri Tipi | Nullable | PK / FK | Açıklama |
 |---|---|---|---|---|
-| `id` | `uuid` | `NOT NULL` | PK | Identity kullanıcı UUID birincil anahtarı (`IdentityUser<Guid>`) |
+| `id` | `uuid` | `NOT NULL` | PK | Identity kullanıcı UUID birincil anahtarı (`AppUser : IdentityUser<Guid>`) |
 | `user_name` | `varchar(256)` | `NULL` | — | Kullanıcı adı |
 | `normalized_user_name` | `varchar(256)` | `NULL` | — | Büyük harfe normalize edilmiş kullanıcı adı |
 | `email` | `varchar(256)` | `NULL` | — | E-posta adresi |
@@ -139,11 +139,13 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 
 - **Primary Key**: `pk_asp_net_users (id)`
 - **Foreign Keys**: Yok
-- **Unique Constraints**: `ix_asp_net_users_normalized_user_name (normalized_user_name)` (`WHERE normalized_user_name IS NOT NULL`)
+- **Unique Constraints**:
+  - `ix_asp_net_users_normalized_user_name (normalized_user_name)` (`WHERE normalized_user_name IS NOT NULL`)
+  - `ix_asp_net_users_normalized_email (normalized_email)` (`WHERE normalized_email IS NOT NULL`) *(`EnforceUniqueNormalizedEmail` migration'ı ile benzersiz yapılmıştır)*
 - **Check Constraints**: `ck_asp_net_users_access_failed_nonneg`: `access_failed_count >= 0`
 - **İndeksler**:
   - `ix_asp_net_users_normalized_user_name` (unique filtered B-tree on `normalized_user_name`)
-  - `ix_asp_net_users_normalized_email` (B-tree on `normalized_email`)
+  - `ix_asp_net_users_normalized_email` (unique filtered B-tree on `normalized_email`)
 
 ---
 
@@ -301,7 +303,7 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 | `tenant_id` | `uuid` | `NOT NULL` | FK | Kiracı kimliği |
 | `model_version_id` | `uuid` | `NOT NULL` | FK | Kullanılan model sürümü |
 | `initiated_by_user_id` | `uuid` | `NULL` | FK | Çalıştırmayı tetikleyen tenant üyesi (`tenant_members` üzerinden; sistem işi ise `NULL`) |
-| `run_type` | `text` | `NOT NULL` | — | Çalıştırma tipi (`historical_simulation`, `batch_scoring`, `ad_hoc`) |
+| `run_type` | `text` | `NOT NULL` | — | Çalıştırma tipi (`historical_simulation`, `historical_demo`, `batch_scoring`, `ad_hoc`) |
 | `observation_date` | `date` | `NOT NULL` | — | Tahmin referans tarihi (`T0`, simülasyonda `2024-12-31`) |
 | `status` | `text` | `NOT NULL` | — | Çalıştırma durumu (`pending`, `running`, `completed`, `failed`) |
 | `total_scored` | `integer` | `NOT NULL` | — | Skorlanan abonelik sayısı (varsayılan `0`) |
@@ -319,13 +321,15 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 - **Unique Constraints**:
   - `uq_prediction_runs_tenant_id`: `(tenant_id, id)` *(alt tablo bileşik FK izolasyonu için)*
 - **Check Constraints**:
-  - `ck_prediction_runs_type`: `run_type IN ('historical_simulation', 'batch_scoring', 'ad_hoc')`
+  - `ck_prediction_runs_type`: `run_type IN ('historical_simulation', 'historical_demo', 'batch_scoring', 'ad_hoc')` *(`AddHistoricalDemoRunType` migration'ı ile `historical_demo` eklenmiştir)*
   - `ck_prediction_runs_status`: `status IN ('pending', 'running', 'completed', 'failed')`
   - `ck_prediction_runs_total_scored_nonneg`: `total_scored >= 0`
   - `ck_prediction_runs_times_order`: `completed_at IS NULL OR started_at IS NULL OR completed_at >= started_at`
 - **İndeksler**:
   - `ix_prediction_runs_tenant_created` (B-tree on `(tenant_id, created_at DESC)`)
   - `ix_prediction_runs_tenant_status` (B-tree on `(tenant_id, status)`)
+  - `ix_prediction_runs_model_version_id` (B-tree on `(model_version_id)`)
+  - `ix_prediction_runs_tenant_id_initiated_by_user_id` (B-tree on `(tenant_id, initiated_by_user_id)`)
 
 ---
 
@@ -509,7 +513,7 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 
 ---
 
-## 8. Açık Kalan Tasarım Kararları
+## 8. Uygulamayla Netleşen ve İleri Faza Bırakılan Konular
 
-1. **Merkezi Top-K Varsayılan Değerleri**: C# Application katmanında kullanılacak varsayılan Top-K yüzdesi (örn. `%10` vs `%15`) ve kural eşik parametreleri Application katmanı tasarımında netleştirilecektir.
-2. **FastAPI Çağrı Dayanıklılığı**: ASP.NET Core ile FastAPI ML inference servisi arasındaki batch skorlama çağrılarının timeout, retry ve `prediction_runs.status = 'failed'` hata yönetimi politikaları servis entegrasyonu aşamasında belirlenecektir.
+- **Netleşenler:** Top-K kapasite seçenekleri (`%5`, `%10`, `%15`, `%20`) ve FastAPI batch skorlama zaman aşımı (`MlInference__TimeoutSeconds`, varsayılan `30s`) ile atomik `failed`/`completed` run yönetimi Application ve Infrastructure katmanlarında uygulanmıştır (bkz. [`../operations/historical-prediction-execution.md`](../operations/historical-prediction-execution.md) ve [`../operations/intervention-decision-workflow.md`](../operations/intervention-decision-workflow.md)).
+- **İleri Faza Bırakılanlar:** PostgreSQL Row-Level Security (RLS) politikaları ve canlı üretim verisine yönelik periyodik batch/ad-hoc skorlama otomasyonu sonraki aşamalara bırakılmıştır.

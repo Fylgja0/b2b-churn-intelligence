@@ -83,6 +83,7 @@ openssl rand -base64 48
 
 | Değişken | Açıklama |
 | --- | --- |
+| `ASPNETCORE_ENVIRONMENT` | Çalışma ortamı (`Production` varsayılan; geliştirme amaçlı `Development`) |
 | `ConnectionStrings__DefaultConnection` | Harici Neon PostgreSQL bağlantı dizesi (`SSL Mode=Require`) |
 | `Jwt__Issuer` | JWT issuer değeri (örn. `https://auth.churn-intelligence.local`) |
 | `Jwt__Audience` | JWT audience değeri (örn. `churn-intelligence-api`) |
@@ -90,6 +91,7 @@ openssl rand -base64 48
 | `Jwt__AccessTokenMinutes` | Access token geçerlilik süresi (dakika, varsayılan `15`) |
 | `MlInference__BaseAddress` | Docker ağı içindeki ML servis adresi (`http://ml-inference:8000`) |
 | `MlInference__TimeoutSeconds` | Tahmin HTTP zaman aşımı süresi (saniye, varsayılan `30`) |
+| `PredictionRuns__EnableHistoricalDemo` | Varsayılan `false`; `compose.yaml` üzerinden kapalıdır, yalnızca `Development` ortamında açık konfigürasyonla etkinleştirilir |
 
 > [!CAUTION]
 > `.env` dosyasını asla Git'e eklemeyin. Gerçek Neon bağlantı dizelerini veya JWT anahtarlarını dokümanlara veya commit'lere yazmayın.

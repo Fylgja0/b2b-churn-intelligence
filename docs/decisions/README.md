@@ -1,0 +1,16 @@
+# Mimari Karar Kayıtları (ADR)
+
+Bu dizin, B2B Churn Intelligence platformunun mimarisini, güvenlik sınırlarını, veri tasarımını ve ML yönetişim kurallarını şekillendiren geçmişte alınmış ve uygulamaya geçirilmiş temel kararların geriye dönük (*retrospective*) kayıtlarını içerir.
+
+Her ADR, yalnızca kaynak kod, migration geçmişi, deney raporları ve birleştirilmiş PR'larla doğrulanabilen kararları ve ödünleşimleri belgeler.
+
+| ADR | Başlık | Durum | Tarih | İlgili PR'lar |
+| --- | --- | --- | --- | --- |
+| [ADR-0001](ADR-0001-layered-backend-architecture.md) | Katmanlı Backend Mimarisi (`Domain` / `Application` / `Infrastructure` / `Api`) | Kabul Edildi (Uygulandı) | 2026-12-07 | PR #9 |
+| [ADR-0002](ADR-0002-postgresql-and-database-design.md) | PostgreSQL/Neon ve Çok Kiracılı Veritabanı Tasarım Tercihleri | Kabul Edildi (Uygulandı) | 2026-12-06 | PR #8, PR #14 |
+| [ADR-0003](ADR-0003-multi-tenant-security.md) | Veritabanı Tabanlı Tenant Çözümleme, İzolasyon ve Rol Yetkilendirmesi | Kabul Edildi (Uygulandı) | 2026-12-07 | PR #10, PR #11, PR #12, PR #33 |
+| [ADR-0004](ADR-0004-frontend-bff-authentication.md) | Next.js BFF ve HttpOnly Cookie Tabanlı Authentication Sınırı | Kabul Edildi (Uygulandı) | 2026-12-14 | PR #33 |
+| [ADR-0005](ADR-0005-ml-inference-boundary.md) | .NET Orkestrasyonu ile Stateless FastAPI ML Inference Sorumluluk Ayrımı | Kabul Edildi (Uygulandı) | 2026-12-09 | PR #23, PR #25, PR #26, PR #32 |
+| [ADR-0006](ADR-0006-model-governance-and-prototype-safety.md) | Model Yönetişimi, Yalnızca `validated` Promotion ve Prototip Güvenlik Sınırları | Kabul Edildi (Uygulandı) | 2026-12-11 | PR #21, PR #32, PR #33 |
+| [ADR-0007](ADR-0007-temporal-model-evaluation.md) | Account-Disjoint Temporal Model Değerlendirme ve Metodolojik Sınırlar | Kabul Edildi (Uygulandı) | 2026-12-10 | PR #30, PR #31 |
+| [ADR-0008](ADR-0008-human-in-the-loop-interventions.md) | İnsan Denetimli Top-K Müdahale Önerileri ve Otomatik Aksiyonlardan Kaçınma | Kabul Edildi (Uygulandı) | 2026-12-09 | PR #27, PR #33 |

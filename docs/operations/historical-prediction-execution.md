@@ -44,9 +44,9 @@ FastAPI servisini yerel geliştirme ortamında başlatmak için bkz. [`ml/api/RE
 
 ## 3. Çalışma Akışı, Artifact Bütünlüğü ve Batch Sınırı
 
-1. Aktif `ModelVersion` (`is_active = true`) kaydı tek sorguda seçilir; modelin `Version` ve `ArtifactSha256` bilgileri aynı kayıt üzerinden alınarak aktif tenant için `T0 = ObservationDate` tarihindeki uygun tarihsel kohort hazırlanır.
+1. Aktif `ModelVersion` (`is_active = true`) kaydı tek sorguda seçilir; modelin `Version`, `ValidationStatus` ve `ArtifactSha256` bilgileri aynı kayıt üzerinden alınarak aktif tenant için `T0 = ObservationDate` tarihindeki uygun tarihsel kohort hazırlanır.
    - Aktif model yoksa: **`404 Not Found`** (`ProblemDetails`), `PredictionRun` oluşturulmaz.
-   - Birden fazla aktif model varsa: **`409 Conflict`** (`ProblemDetails`), `PredictionRun` oluşturulmaz.
+   - Birden fazla aktif model varsa veya aktif modelin `validation_status` değeri `"validated"` değilse (`ActiveModelNotValidated`): **`409 Conflict`** (`ProblemDetails`), `PredictionRun` oluşturulmaz.
    - Aktif model sürümünün nasıl seçildiği ve etkinleştirildiği için bkz. [Model Sürümü Yönetişimi](model-version-governance.md).
 2. `PredictionRun` kaydı `status = "running"`, `run_type = "historical_simulation"`, `total_scored = 0` ve JSONB `run_config` metaverileri ile PostgreSQL'e kaydedilir.
 3. Uygun abonelik sayısı `0` ise FastAPI servisine hiçbir HTTP isteği gönderilmez; çalışma doğrudan `status = "completed"`, `total_scored = 0` olarak tamamlanır.
@@ -101,12 +101,12 @@ Aşağıdaki JSON çıktısındaki `artifact_sha256` değeri yalnızca biçimi g
 ### İstek
 
 ```bash
-curl -i -X POST http://localhost:5277/api/prediction-runs/historical-simulation \
+curl -i -X POST http://127.0.0.1:8080/api/prediction-runs/historical-simulation \
   -H "Authorization: Bearer <ACCESS_TOKEN>" \
   -H "X-Tenant-Id: <TENANT_ID>"
 ```
 
-### Başarılı Çalışma Yanıtı (`201 Created`)
+### Varsayımsal `validated` Model İçin Başarılı Çalışma Yanıtı Sözleşme Örneği (`201 Created`)
 
 ```json
 {
@@ -114,13 +114,13 @@ curl -i -X POST http://localhost:5277/api/prediction-runs/historical-simulation 
   "tenantId": "01950000-0000-7000-8000-000000000001",
   "modelVersionId": "01950000-0000-7000-8000-000000000010",
   "modelVersion": {
-    "version": "1.0.0-prototype",
-    "modelName": "gradient_boosting",
-    "configurationKey": "balanced_gb_region_excluded",
+    "version": "<VALIDATED_MODEL_VERSION>",
+    "modelName": "<MODEL_NAME>",
+    "configurationKey": "<CONFIGURATION_KEY>",
     "targetName": "target_churn_365d",
-    "calibrationMethod": "sigmoid",
-    "scenario": "region_excluded",
-    "validationStatus": "prototype_historical_demo_candidate",
+    "calibrationMethod": "<CALIBRATION_METHOD>",
+    "scenario": "<SCENARIO>",
+    "validationStatus": "validated",
     "isActive": true
   },
   "runType": "historical_simulation",
@@ -134,7 +134,7 @@ curl -i -X POST http://localhost:5277/api/prediction-runs/historical-simulation 
 }
 ```
 
-### Başarısız Çalışma Yanıtı (`201 Created`, `status: "failed"`)
+### Varsayımsal `validated` Model İçin Başarısız Çalışma Yanıtı Sözleşme Örneği (`201 Created`, `status: "failed"`)
 
 ```json
 {
@@ -142,13 +142,13 @@ curl -i -X POST http://localhost:5277/api/prediction-runs/historical-simulation 
   "tenantId": "01950000-0000-7000-8000-000000000001",
   "modelVersionId": "01950000-0000-7000-8000-000000000010",
   "modelVersion": {
-    "version": "1.0.0-prototype",
-    "modelName": "gradient_boosting",
-    "configurationKey": "balanced_gb_region_excluded",
+    "version": "<VALIDATED_MODEL_VERSION>",
+    "modelName": "<MODEL_NAME>",
+    "configurationKey": "<CONFIGURATION_KEY>",
     "targetName": "target_churn_365d",
-    "calibrationMethod": "sigmoid",
-    "scenario": "region_excluded",
-    "validationStatus": "prototype_historical_demo_candidate",
+    "calibrationMethod": "<CALIBRATION_METHOD>",
+    "scenario": "<SCENARIO>",
+    "validationStatus": "validated",
     "isActive": true
   },
   "runType": "historical_simulation",
@@ -162,6 +162,8 @@ curl -i -X POST http://localhost:5277/api/prediction-runs/historical-simulation 
 }
 ```
 
+> **Not:** Yukarıdaki örnekler yalnızca `historical_simulation` endpoint'inin `PredictionRunDto` sözleşmesini göstermek amacıyla **varsayımsal yer tutucularla** verilmiştir. Depodaki mevcut model artifact'ı (`version: "1.0.0-prototype"`, `configurationKey: "balanced_gb_region_excluded"`, `validationStatus: "prototype_historical_demo_candidate"`) doğrulanmış bir üretim modeli değildir; bu nedenle `historical_simulation` için promote edilemez ve yalnızca Bölüm 7'de açıklanan `historical_demo` modunda (`isActive: false`) çalıştırılabilir.
+
 ---
 
 ## 6. Sonuçların Mevcut GET Endpoint'lerinden Okunması ve İlgili Belgeler
@@ -170,9 +172,10 @@ Oluşturulan çalışma ve tahminler, mevcut tenant-scoped `TenantRead` (`owner`
 
 - **Çalışma listesi:** `GET /api/prediction-runs?page=1&pageSize=20&status=completed&runType=historical_simulation`
 - **Çalışma detayı:** `GET /api/prediction-runs/{predictionRunId}`
-- **Sıralı tahmin sonuçları:** `GET /api/prediction-runs/{predictionRunId}/predictions?page=1&pageSize=20`
+- **Sıralı tahmin sonuçları (arama, olasılık filtresi ve sıralama destekli):** `GET /api/prediction-runs/{predictionRunId}/predictions?page=1&pageSize=20`
 - **Tekil tahmin detayı:** `GET /api/prediction-runs/{predictionRunId}/predictions/{predictionId}`
-- **Kohort önizleme (skorlama yapmadan):** `GET /api/prediction-runs/historical-cohort/preview`
+- **Doğrulanmış kohort önizleme (skorlama yapmadan):** `GET /api/prediction-runs/historical-cohort/preview`
+- **Geliştirme demo önizleme ve çalıştırma (yalnızca `Development` + açık konfigürasyon):** `GET /api/prediction-runs/historical-demo/preview` (`TenantRead`) ve `POST /api/prediction-runs/historical-demo` (`TenantWrite`)
 
 İlgili operasyon belgeleri:
 - [Model Sürümü Yönetişimi](model-version-governance.md)

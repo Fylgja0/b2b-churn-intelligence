@@ -36,9 +36,13 @@ venv.bak/
 
 # Environment variables & secrets
 .env
+.env.e2e
 .env.local
 .env.*.local
 !.env.example
+!.env.e2e.example
+frontend/playwright-report/
+frontend/test-results/
 
 # Testing & code quality caches
 .pytest_cache/
@@ -69,6 +73,7 @@ desktop.ini
 ml/artifacts/models/**/*.joblib
 ml/artifacts/models/**/*.pkl
 ml/artifacts/models/**/*.pickle
+ml/artifacts/e2e/
 
 # Explicit inclusions: Ensure critical data, reports, figures and documentation are tracked
 !ml/data/raw/*.csv

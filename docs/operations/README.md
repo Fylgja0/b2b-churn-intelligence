@@ -13,6 +13,7 @@ Bu dizin, B2B Churn Intelligence platformunun veri içe aktarma, model yönetiş
 | 4 | [Müdahale Karar İş Akışı (`intervention-decision-workflow.md`)](intervention-decision-workflow.md) | Top-K (`%5`/`%10`/`%15`/`%20`) öneri üretimi, üye atama, durum geçişleri ve append-only olay geçmişi |
 | 5 | [Tahmin Sonuç Yönetimi (`prediction-outcome-management.md`)](prediction-outcome-management.md) | Gözlem penceresi doğrulamalı `PredictionOutcome` kaydı ve demo/doğrulanmamış çalıştırma koruması |
 | 6 | [Çalışma Zamanı ve Docker Dağıtımı (`runtime-and-docker-deployment.md`)](runtime-and-docker-deployment.md) | `compose.yaml` (`api` + `ml-inference`), dış PostgreSQL/Neon gereksinimi, ortam değişkenleri ve `/health/*` kontrolleri |
+| 7 | [Tam Yığın E2E ve Sürüm Hazırlığı (`e2e-and-release-readiness.md`)](e2e-and-release-readiness.md) | `compose.e2e.yaml` ile 4 servisli izole stack, `db-bootstrap`, Playwright E2E testleri ve sürüm kontrol listesi |
 
 ## Temel Operasyonel Güvenlik İlkeleri
 

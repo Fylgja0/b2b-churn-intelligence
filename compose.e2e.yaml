@@ -1,0 +1,125 @@
+name: churn-intelligence-e2e
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${E2E_POSTGRES_DB:-churn_intelligence_e2e}
+      POSTGRES_USER: ${E2E_POSTGRES_USER:-churn_e2e}
+      POSTGRES_PASSWORD: ${E2E_POSTGRES_PASSWORD:-churn_e2e_local_only_password}
+    volumes:
+      - e2e_pgdata:/var/lib/postgresql/data
+    networks:
+      - e2e-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${E2E_POSTGRES_USER:-churn_e2e} -d ${E2E_POSTGRES_DB:-churn_intelligence_e2e}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 5s
+
+  db-bootstrap:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.e2e-bootstrap
+    restart: "no"
+    environment:
+      CHURN_E2E_BOOTSTRAP_ALLOWED: "true"
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${E2E_POSTGRES_DB:-churn_intelligence_e2e};Username=${E2E_POSTGRES_USER:-churn_e2e};Password=${E2E_POSTGRES_PASSWORD:-churn_e2e_local_only_password};SSL Mode=Disable
+      E2E_MODEL_METADATA_PATH: /app/ml/artifacts/e2e/model_metadata.json
+      E2E_MODEL_ARTIFACT_PATH: /app/ml/artifacts/e2e/target_churn_365d_balanced_gb_region_excluded_sigmoid.joblib
+    volumes:
+      - ./ml/artifacts/e2e:/app/ml/artifacts/e2e:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - e2e-net
+
+  ml-inference:
+    build:
+      context: .
+      dockerfile: ml/api/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      CHURN_MODEL_ARTIFACT_PATH: /app/ml/artifacts/e2e/target_churn_365d_balanced_gb_region_excluded_sigmoid.joblib
+      CHURN_MODEL_METADATA_PATH: /app/ml/artifacts/e2e/model_metadata.json
+    volumes:
+      - ./ml/artifacts/e2e:/app/ml/artifacts/e2e:ro
+    networks:
+      - e2e-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${E2E_POSTGRES_DB:-churn_intelligence_e2e};Username=${E2E_POSTGRES_USER:-churn_e2e};Password=${E2E_POSTGRES_PASSWORD:-churn_e2e_local_only_password};SSL Mode=Disable
+      Jwt__Issuer: ${Jwt__Issuer:-https://auth.churn-intelligence.e2e.local}
+      Jwt__Audience: ${Jwt__Audience:-churn-intelligence-api}
+      Jwt__SigningKey: ${Jwt__SigningKey:?Jwt__SigningKey must be set}
+      Jwt__AccessTokenMinutes: ${Jwt__AccessTokenMinutes:-15}
+      MlInference__BaseAddress: http://ml-inference:8000
+      MlInference__TimeoutSeconds: ${MlInference__TimeoutSeconds:-30}
+      PredictionRuns__EnableHistoricalDemo: ${PredictionRuns__EnableHistoricalDemo:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-bootstrap:
+        condition: service_completed_successfully
+      ml-inference:
+        condition: service_healthy
+    networks:
+      - e2e-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${E2E_FRONTEND_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      BACKEND_API_BASE_URL: http://api:8080
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - e2e-net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+volumes:
+  e2e_pgdata:
+
+networks:
+  e2e-net:
+    driver: bridge

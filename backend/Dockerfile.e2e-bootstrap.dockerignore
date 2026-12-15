@@ -1,0 +1,12 @@
+**/bin
+**/obj
+**/TestResults
+.vs
+*.user
+*.suo
+*.userosscache
+.env
+.env.*
+tests
+tools/ChurnIntelligence.HistoricalImport
+tools/ChurnIntelligence.ModelGovernance

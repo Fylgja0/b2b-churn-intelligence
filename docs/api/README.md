@@ -166,3 +166,21 @@ Kiracı kapsamlı `Account` ve `Subscription` CSV dosyalarını `multipart/form-
 - **Güvenlik ve İzolasyon:** İstekten `tenantId`, kullanıcı kimliği, rol veya dosya sistemi yolu kabul edilmez; aktif kiracı yalnızca `ITenantContext` üzerinden çözülür.
 - **Tekrarlanabilirlik (Idempotency):** Mevcut `external_account_id` ve `external_subscription_id` kayıtları korunur, üzerine yazılmaz. Mevcut bir aboneliğin farklı bir hesaba bağlanması reddedilir (`400 Bad Request`).
 - Ayrıntılı CSV şablonları, sınırlar ve yanıt örnekleri için bkz. [`../operations/tenant-data-import.md`](../operations/tenant-data-import.md).
+
+---
+
+## 14. Canlı Genel Bakış Özeti (`DashboardController`)
+
+Aktif kiracı kapsamındaki özet KPI sayılarını, son 5 tahmin çalıştırmasını ve son 5 açık müdahale önerisini veritabanı düzeyinde toplulaştırma ve projeksiyonlarla döner.
+
+| Method | Route | Policy | `X-Tenant-Id` | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/dashboard/summary` | `TenantRead` | Evet | `200` (`DashboardSummaryDto`) | `400`, `401`, `403`, `404` |
+
+- **Metrik Tanımları:**
+  - `totalAccounts`: Aktif kiracıdaki toplam hesap sayısı.
+  - `activeSubscriptions`: `status = "active"` olan abonelik sayısı.
+  - `totalPredictionRuns` / `completedPredictionRuns`: Toplam ve `status = "completed"` tahmin çalıştırması sayıları.
+  - `openInterventions`: `status` değeri `pending` veya `in_progress` olan müdahale önerisi sayısı.
+  - `recentPredictionRuns`: En güncel 5 tahmin çalıştırması (`modelVersion`, `modelName`, `totalScored`, `status` dahil).
+  - `recentOpenInterventions`: En güncel 5 açık müdahale önerisi (`accountId`, `accountDisplayName`, `predictionRunId`, `priorityRank`, `status` dahil).

@@ -46,15 +46,16 @@ frontend/src/
 │   ├── (auth)/                  # Oturum açma ve kayıt sayfaları (/login, /register)
 │   ├── (workspace)/             # Aktif workspace / tenant seçimi (/tenants)
 │   ├── (dashboard)/             # Tenant bağlamı gerektiren korumalı ekranlar
-│   │   ├── dashboard/           # Genel bakış
+│   │   ├── dashboard/           # Canlı kiracı özeti (/api/dashboard/summary)
 │   │   ├── accounts/            # Hesap listesi ve detay sayfaları
 │   │   ├── subscriptions/       # Abonelik listesi ve detay sayfaları
+│   │   ├── data-imports/        # Kiracı CSV veri içe aktarma (/data-imports)
 │   │   ├── prediction-runs/     # Tahmin çalıştırmaları, detay ve churn sonuçları
 │   │   ├── interventions/       # Müdahale önerileri ve durum yönetimi
 │   │   ├── model-versions/      # Model sürüm kataloğu
 │   │   └── settings/members/    # Workspace üye yönetimi (Owner / Admin)
-│   └── api/                     # Next.js BFF Route Handler'ları
-├── features/                    # İş alanına göre ayrılmış modüller (auth, tenants, accounts, subscriptions, prediction-runs, interventions, model-versions, members)
+│   └── api/                     # Next.js BFF Route Handler'ları (/api/data-imports/*, /api/dashboard/summary vb.)
+├── features/                    # İş alanına göre ayrılmış modüller (auth, tenants, dashboard, data-imports, accounts, subscriptions, prediction-runs, interventions, model-versions, members)
 ├── components/                  # Ortak layout, navigasyon ve UI bileşenleri
 └── lib/
     ├── api/                     # server-only backend-client.ts ve ortak hata yardımcıları
@@ -84,8 +85,12 @@ Frontend uygulaması, tarayıcı ile .NET API arasında katı bir güven sınır
   - `Authorization: Bearer <token>` ve `X-Tenant-Id: <tenantId>` başlıklarını yalnızca HttpOnly çerezlerden okuyarak backend'e iletir.
   - `cache: "no-store"` ile yanıt önbelleklemesini kapatır; varsayılan zaman aşımı `30_000 ms` (tarihsel simülasyon/demo çalıştırmalarında `120_000 ms`) olarak uygulanır ve `5xx` hata ayrıntılarını istemciye sızdırmadan maskeler.
 - **Yetki Farkındalıklı Navigasyon ve Sunucu Korumaları (`lib/auth/guards.ts`):**
-  - Sayfa erişimleri ve menü görünürlüğü aktif tenant bağlamındaki kullanıcı rolüne (`owner`, `admin`, `analyst`, `viewer`) göre şekillenir. Örneğin `/settings/members` yalnızca `owner` ve `admin` rollerine açıktır.
+  - Sayfa erişimleri ve menü görünürlüğü aktif tenant bağlamındaki kullanıcı rolüne (`owner`, `admin`, `analyst`, `viewer`) göre şekillenir. Örneğin `/settings/members` yalnızca `owner` ve `admin` rollerine, `/data-imports` yazma işlemleri (`owner`, `admin`, `analyst`) rollerine açıktır; `viewer` rolü işlem kontrollerini görmez.
   - Arayüzdeki rol kontrolleri yalnızca kullanıcı deneyimi içindir; nihai yetkilendirme ve tenant izolasyonu her zaman .NET Backend API tarafından zorunlu kılınır.
+- **Multipart BFF İletimi (`/api/data-imports/preview`, `/api/data-imports/apply`):**
+  - `POST` isteklerinde CSRF `Origin` ve HttpOnly oturum/kiracı çerezleri doğrulanır; yalnızca `plansFile`, `accountsFile`, `subscriptionsFile` alanları `FormData` ile backend'e iletilir (`Content-Type` sınırı runtime tarafından üretilir).
+- **Canlı Genel Bakış (`/dashboard`, `/api/dashboard/summary`):**
+  - Genel Bakış sayfası sunucu tarafında `GET /api/dashboard/summary` üzerinden kiracıya özgü gerçek hesap, aktif abonelik, tahmin çalıştırması ve açık müdahale özetini yükler.
 
 ## 5. Form ve API Doğrulaması
 

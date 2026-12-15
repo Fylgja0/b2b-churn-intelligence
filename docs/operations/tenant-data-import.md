@@ -145,3 +145,11 @@ S2,A2,PLN_PRO,2024-02-20,2024-06-20,cancelled,12,199.50
   "skippedRecords": []
 }
 ```
+
+---
+
+## 7. Frontend (`/data-imports`) ve BFF Akışı
+
+- **Sayfa ve Yetki:** `/data-imports` sayfası yalnızca `owner`, `admin` ve `analyst` rollerine işlem kontrollerini gösterir; `viewer` rolü salt okunur uyarı görür ve doğrudan BFF istekleri de backend tarafından `403 Forbidden` ile reddedilir.
+- **BFF Uçları:** `POST /api/data-imports/preview` ve `POST /api/data-imports/apply` Next.js Route Handler'ları CSRF `Origin` doğrulaması, HttpOnly `ci_access_token` / `ci_active_tenant` çerez kontrolü ve `Cache-Control: no-store` uygular; istemciden gelen `FormData` yalnızca üç CSV dosya alanını içerecek şekilde backend'e iletilir (`Content-Type` sınırı runtime tarafından oluşturulur).
+- **Önizleme Geçersizleştirme ve Onay:** Seçilen dosyalarda herhangi bir değişiklik yapıldığında önceki önizleme raporu sıfırlanır. `Veritabanına Uygula` işlemi öncesinde onay penceresi gösterilir ve backend uygulama sırasında dosyaları yeniden doğrular.

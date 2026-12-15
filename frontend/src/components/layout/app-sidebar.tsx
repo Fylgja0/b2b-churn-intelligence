@@ -6,7 +6,6 @@ import { Radar } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -15,14 +14,15 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
-  SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { DASHBOARD_NAV_GROUPS } from "@/components/layout/navigation";
+import { useTenantPermissions } from "@/features/tenants/components/tenant-permissions-provider";
 
 export function AppSidebar() {
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
+  const { canWrite } = useTenantPermissions();
 
   const handleNavigate = () => {
     if (isMobile) {
@@ -58,60 +58,50 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="py-2">
-        {DASHBOARD_NAV_GROUPS.map((group) => (
-          <SidebarGroup key={group.label} className="py-1.5">
-            <SidebarGroupLabel className="text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
-              {group.label}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu className="gap-0.5">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const isActive =
-                    pathname === item.href ||
-                    pathname.startsWith(`${item.href}/`);
+        {DASHBOARD_NAV_GROUPS.map((group) => {
+          const visibleItems = group.items.filter(
+            (item) => item.href !== "/data-imports" || canWrite
+          );
+          if (visibleItems.length === 0) {
+            return null;
+          }
 
-                  return (
-                    <SidebarMenuItem key={item.href}>
-                      <SidebarMenuButton
-                        isActive={isActive}
-                        tooltip={item.title}
-                        aria-current={isActive ? "page" : undefined}
-                        render={
-                          <Link href={item.href} onClick={handleNavigate} />
-                        }
-                        className="h-9 rounded-lg px-2.5 text-sidebar-foreground/85 transition-colors hover:text-sidebar-foreground data-active:bg-sidebar-primary data-active:font-medium data-active:text-sidebar-primary-foreground data-active:shadow-2xs data-active:hover:bg-sidebar-primary/90 data-active:hover:text-sidebar-primary-foreground"
-                      >
-                        <Icon className="size-4" aria-hidden="true" />
-                        <span>{item.title}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
+          return (
+            <SidebarGroup key={group.label} className="py-1.5">
+              <SidebarGroupLabel className="text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
+                {group.label}
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu className="gap-0.5">
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive =
+                      pathname === item.href ||
+                      pathname.startsWith(`${item.href}/`);
+
+                    return (
+                      <SidebarMenuItem key={item.href}>
+                        <SidebarMenuButton
+                          isActive={isActive}
+                          tooltip={item.title}
+                          aria-current={isActive ? "page" : undefined}
+                          render={
+                            <Link href={item.href} onClick={handleNavigate} />
+                          }
+                          className="h-9 rounded-lg px-2.5 text-sidebar-foreground/85 transition-colors hover:text-sidebar-foreground data-active:bg-sidebar-primary data-active:font-medium data-active:text-sidebar-primary-foreground data-active:shadow-2xs data-active:hover:bg-sidebar-primary/90 data-active:hover:text-sidebar-primary-foreground"
+                        >
+                          <Icon className="size-4" aria-hidden="true" />
+                          <span>{item.title}</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          );
+        })}
       </SidebarContent>
-
-      <SidebarSeparator className="mx-0" />
-
-      <SidebarFooter className="p-2.5">
-        <div className="flex items-center gap-2.5 rounded-lg border border-sidebar-border/80 bg-background/80 px-2.5 py-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:px-0">
-          <span
-            aria-hidden="true"
-            className="size-2 shrink-0 rounded-full bg-indigo-500 ring-4 ring-indigo-500/15"
-          />
-          <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-            <p className="truncate text-xs font-medium text-sidebar-foreground">
-              Önizleme Modu
-            </p>
-            <p className="truncate text-[11px] text-muted-foreground">
-              Örnek veri katmanı aktif
-            </p>
-          </div>
-        </div>
-      </SidebarFooter>
 
       <SidebarRail aria-label="Kenar çubuğunu daralt veya genişlet" title="Kenar çubuğunu daralt veya genişlet" />
     </Sidebar>

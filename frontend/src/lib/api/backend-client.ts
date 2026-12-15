@@ -19,6 +19,9 @@ export const BACKEND_API_PATHS = {
   tenancyMembers: "/api/tenancy/members",
   accounts: "/api/accounts",
   subscriptions: "/api/subscriptions",
+  dataImportsPreview: "/api/data-imports/preview",
+  dataImportsApply: "/api/data-imports/apply",
+  dashboardSummary: "/api/dashboard/summary",
   predictionRuns: "/api/prediction-runs",
   historicalCohortPreview: "/api/prediction-runs/historical-cohort/preview",
   historicalSimulation: "/api/prediction-runs/historical-simulation",
@@ -316,6 +319,14 @@ export interface BackendFetchOptions {
   timeoutMs?: number;
 }
 
+export interface BackendMultipartFetchOptions {
+  formData: FormData;
+  accessToken?: string;
+  tenantId?: string;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
 export interface BackendJsonResult<T = unknown> {
   status: number;
   data: T;
@@ -325,9 +336,6 @@ export async function backendFetchJson<T = unknown>(
   path: BackendApiPath,
   options: BackendFetchOptions = {}
 ): Promise<BackendJsonResult<T>> {
-  assertServerOnly();
-
-  const url = buildBackendUrl(path, options.query);
   const headers = new Headers({
     Accept: "application/json",
   });
@@ -335,6 +343,56 @@ export async function backendFetchJson<T = unknown>(
   if (options.body !== undefined) {
     headers.set("Content-Type", "application/json");
   }
+
+  return executeBackendFetch<T>(path, {
+    method: options.method ?? "GET",
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    query: options.query,
+    accessToken: options.accessToken,
+    tenantId: options.tenantId,
+    signal: options.signal,
+    timeoutMs: options.timeoutMs,
+  });
+}
+
+export async function backendFetchMultipart<T = unknown>(
+  path: BackendApiPath,
+  options: BackendMultipartFetchOptions
+): Promise<BackendJsonResult<T>> {
+  const headers = new Headers({
+    Accept: "application/json",
+  });
+
+  // Do NOT set Content-Type for FormData; let fetch runtime generate the multipart boundary.
+  return executeBackendFetch<T>(path, {
+    method: "POST",
+    headers,
+    body: options.formData,
+    accessToken: options.accessToken,
+    tenantId: options.tenantId,
+    signal: options.signal,
+    timeoutMs: options.timeoutMs,
+  });
+}
+
+async function executeBackendFetch<T>(
+  path: BackendApiPath,
+  options: {
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+    headers: Headers;
+    body?: BodyInit;
+    query?: BackendQueryParams;
+    accessToken?: string;
+    tenantId?: string;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  }
+): Promise<BackendJsonResult<T>> {
+  assertServerOnly();
+
+  const url = buildBackendUrl(path, options.query);
+  const { headers } = options;
 
   if (options.accessToken) {
     headers.set("Authorization", `Bearer ${options.accessToken}`);
@@ -389,10 +447,9 @@ export async function backendFetchJson<T = unknown>(
     let response: Response;
     try {
       response = await fetch(url, {
-        method: options.method ?? "GET",
+        method: options.method,
         headers,
-        body:
-          options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        body: options.body,
         cache: "no-store",
         signal: controller.signal,
       });

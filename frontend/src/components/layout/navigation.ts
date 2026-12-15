@@ -6,6 +6,7 @@ import {
   Layers,
   LayoutDashboard,
   ShieldAlert,
+  Upload,
   Users,
 } from "lucide-react";
 
@@ -47,6 +48,12 @@ export const DASHBOARD_NAV_GROUPS: readonly NavGroup[] = [
         href: "/subscriptions",
         icon: CreditCard,
         description: "Aktif sözleşmeler, planlar ve yenileme dönemleri",
+      },
+      {
+        title: "Veri İçe Aktarma",
+        href: "/data-imports",
+        icon: Upload,
+        description: "CSV dosyaları ile hesap ve abonelik verilerini içe aktarın",
       },
     ],
   },

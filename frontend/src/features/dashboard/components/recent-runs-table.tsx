@@ -18,25 +18,34 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { StatusBadge } from "@/components/shared/status-badge";
-import type { DemoPredictionRun } from "@/features/dashboard/data/dashboard-demo-data";
+import {
+  formatRunStatus,
+  formatRunType,
+} from "@/features/dashboard/lib/dashboard-api";
 import { cn } from "@/lib/utils";
+import type { DashboardRecentRunDto } from "@/types/dashboard";
 
 export interface RecentRunsTableProps {
-  runs: readonly DemoPredictionRun[];
+  runs: readonly DashboardRecentRunDto[];
+}
+
+function formatDateDisplay(isoDate: string): string {
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) {
+    return isoDate;
+  }
+  return `${parts[2]}.${parts[1]}.${parts[0]}`;
 }
 
 export function RecentRunsTable({ runs }: RecentRunsTableProps) {
   return (
     <Card className="h-full shadow-2xs">
       <CardHeader className="border-b border-border/60">
-        <div className="flex flex-wrap items-center gap-2">
-          <CardTitle className="text-base font-semibold">
-            Son Tahmin Çalıştırmaları
-          </CardTitle>
-          <StatusBadge label="Örnek Veri" tone="demo" />
-        </div>
+        <CardTitle className="text-base font-semibold">
+          Son Tahmin Çalıştırmaları
+        </CardTitle>
         <CardDescription>
-          Örnek portföy üzerinde listelenen son çalıştırma kayıtları ve işlem
+          Aktif çalışma alanındaki son toplu risk skorlama çalıştırmaları ve
           durumları.
         </CardDescription>
         <CardAction>
@@ -63,8 +72,8 @@ export function RecentRunsTable({ runs }: RecentRunsTableProps) {
               Henüz tahmin çalıştırması bulunmuyor
             </h3>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-              Servis entegrasyonu tamamlandığında yeni çalıştırmalar burada
-              durum ve kapsanan hesap bilgileriyle listelenecektir.
+              Hesap ve abonelik verilerini içe aktardıktan sonra Tahmin
+              Çalıştırmaları sayfasından yeni bir skorlama başlatabilirsiniz.
             </p>
             <Link
               href="/prediction-runs"
@@ -81,52 +90,54 @@ export function RecentRunsTable({ runs }: RecentRunsTableProps) {
             <TableHeader>
               <TableRow className="bg-muted/35 hover:bg-muted/35">
                 <TableHead className="pl-4 text-xs font-semibold text-muted-foreground">
-                  Çalıştırma Kodu
+                  Tür
                 </TableHead>
                 <TableHead className="text-xs font-semibold text-muted-foreground">
-                  Kapsam
+                  Gözlem Tarihi
                 </TableHead>
                 <TableHead className="text-xs font-semibold text-muted-foreground">
                   Model Sürümü
                 </TableHead>
                 <TableHead className="text-right text-xs font-semibold text-muted-foreground">
-                  Hesap
+                  Skorlanan
                 </TableHead>
-                <TableHead className="text-xs font-semibold text-muted-foreground">
+                <TableHead className="pr-4 text-xs font-semibold text-muted-foreground">
                   Durum
-                </TableHead>
-                <TableHead className="pr-4 text-right text-xs font-semibold text-muted-foreground">
-                  Tarih
                 </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {runs.map((run) => (
-                <TableRow key={run.id}>
-                  <TableCell className="pl-4 font-mono text-xs font-medium text-foreground">
-                    {run.runCode}
-                  </TableCell>
-                  <TableCell className="text-xs text-foreground">
-                    {run.periodLabel}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">
-                    {run.modelVersion}
-                  </TableCell>
-                  <TableCell className="text-right text-xs font-medium tabular-nums text-foreground">
-                    {run.evaluatedAccounts}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge
-                      label={run.statusLabel}
-                      tone={run.statusTone}
-                      showDot
-                    />
-                  </TableCell>
-                  <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
-                    {run.executedAt}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {runs.map((run) => {
+                const statusBadge = formatRunStatus(run.status);
+                return (
+                  <TableRow key={run.id}>
+                    <TableCell className="pl-4 text-xs font-medium text-foreground">
+                      <Link
+                        href={`/prediction-runs/${run.id}`}
+                        className="hover:underline"
+                      >
+                        {formatRunType(run.runType)}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
+                      {formatDateDisplay(run.observationDate)}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">
+                      {run.modelVersion}
+                    </TableCell>
+                    <TableCell className="text-right text-xs font-medium tabular-nums text-foreground">
+                      {run.totalScored.toLocaleString("tr-TR")}
+                    </TableCell>
+                    <TableCell className="pr-4">
+                      <StatusBadge
+                        label={statusBadge.label}
+                        tone={statusBadge.tone}
+                        showDot
+                      />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}

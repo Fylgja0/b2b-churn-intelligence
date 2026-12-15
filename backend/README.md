@@ -31,7 +31,7 @@ flowchart TD
 | `ChurnIntelligence.Domain` | Varlıklar (`Tenant`, `TenantMember`, `Account`, `Subscription`, `ModelVersion`, `PredictionRun`, `ChurnPrediction`, `PredictionOutcome`, `InterventionRecommendation`, `InterventionEvent`), `ITenantScopedEntity` ve alan sabitleri | Proje ve NuGet bağımlılığı yok |
 | `ChurnIntelligence.Application` | İş servisleri, soyutlamalar (`IChurnInferenceClient`, `ITenantContext` vb.), DTO'lar, doğrulama kuralları, Top-K öneri ve üyelik yönetimi mantığı | Yalnızca `Domain` |
 | `ChurnIntelligence.Infrastructure` | `AppDbContext`, Fluent API konfigürasyonları, EF Core migration'ları, ASP.NET Core Identity (`AppUser`), JWT Bearer yapılandırması, `ChurnInferenceHttpClient`, readiness health check'leri | `Domain`, `Application` |
-| `ChurnIntelligence.Api` | `Program.cs`, 11 REST Controller, `TenantResolutionMiddleware` (`ChurnIntelligence.Api.Tenancy`), `TenantRoleAuthorizationHandler` (`ChurnIntelligence.Api.Authorization`), Development OpenAPI eşlemesi ve `/health/live`, `/health/ready` endpoint'leri | `Application`, `Infrastructure` |
+| `ChurnIntelligence.Api` | `Program.cs`, 12 REST Controller, `TenantResolutionMiddleware` (`ChurnIntelligence.Api.Tenancy`), `TenantRoleAuthorizationHandler` (`ChurnIntelligence.Api.Authorization`), Development OpenAPI eşlemesi ve `/health/live`, `/health/ready` endpoint'leri | `Application`, `Infrastructure` |
 | `ChurnIntelligence.HistoricalImport` | Tarihsel hesap/abonelik CSV'lerini ve pasif `ModelVersion` metadata'sını veritabanına aktaran CLI | `Application`, `Infrastructure` |
 | `ChurnIntelligence.ModelGovernance` | Kayıtlı `ModelVersion` kayıtlarını listeleyen ve yalnızca `validated` modeli tek aktif model olarak promote eden CLI | `Application`, `Infrastructure` |
 | `ChurnIntelligence.Tests` | xUnit birim, `WebApplicationFactory` API ve Testcontainers PostgreSQL entegrasyon testleri | `Api`, `Application`, `Infrastructure`, `HistoricalImport`, `ModelGovernance` |
@@ -40,12 +40,12 @@ flowchart TD
 
 ## 2. API Endpoint Grupları
 
-Tüm 11 controller'ın tam sözleşmesi, query/body parametreleri ve yanıt kodları [`docs/api/README.md`](../docs/api/README.md) içinde belgelenmiştir:
+Tüm 12 controller'ın tam sözleşmesi, query/body parametreleri ve yanıt kodları [`docs/api/README.md`](../docs/api/README.md) içinde belgelenmiştir:
 
 - **Kimlik Doğrulama (`AuthController`):** `/api/auth/register`, `/api/auth/login`, `/api/auth/me`
 - **Workspace / Tenant (`TenantsController`, `TenancyController`):** `/api/tenants`, `/api/tenancy/context`
 - **Üye Yönetimi (`TenantMembersController`):** `/api/tenancy/members` (listeleme, mevcut kullanıcıyı e-posta ile ekleme, rol güncelleme, devre dışı bırakma)
-- **Kiracı Verisi (`AccountsController`, `SubscriptionsController`):** `/api/accounts`, `/api/subscriptions`
+- **Kiracı Verisi (`AccountsController`, `SubscriptionsController`, `DataImportsController`):** `/api/accounts`, `/api/subscriptions`, `/api/data-imports/preview`, `/api/data-imports/apply`
 - **Model Kataloğu (`ModelVersionsController`):** `/api/model-versions`
 - **Tahmin Çalıştırmaları (`PredictionRunsController`):** `/api/prediction-runs`, `historical-cohort/preview`, `historical-demo/preview`, `historical-simulation`, `historical-demo`
 - **Churn Sonuçları (`ChurnPredictionsController`):** `/api/prediction-runs/{predictionRunId}/predictions` (arama, olasılık filtresi, sıralama ve sayfalama)

@@ -26,15 +26,37 @@ public static class Rfc4180CsvReader
             bufferSize: 4096,
             useAsync: true);
 
-        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        var content = await reader.ReadToEndAsync(cancellationToken);
-
-        return Parse(content, Path.GetFileName(filePath));
+        return await ReadStreamAsync(
+            stream,
+            Path.GetFileName(filePath),
+            maxRows: null,
+            cancellationToken);
     }
 
-    public static CsvTable Parse(string content, string sourceName = "csv")
+    public static async Task<CsvTable> ReadStreamAsync(
+        Stream stream,
+        string sourceName = "csv",
+        int? maxRows = null,
+        CancellationToken cancellationToken = default)
     {
-        var rawRecords = ParseRecords(content, sourceName);
+        ArgumentNullException.ThrowIfNull(stream);
+
+        using var reader = new StreamReader(
+            stream,
+            Encoding.UTF8,
+            detectEncodingFromByteOrderMarks: true,
+            leaveOpen: true);
+        var content = await reader.ReadToEndAsync(cancellationToken);
+
+        return Parse(content, sourceName, maxRows);
+    }
+
+    public static CsvTable Parse(string content, string sourceName = "csv") =>
+        Parse(content, sourceName, maxRows: null);
+
+    public static CsvTable Parse(string content, string sourceName, int? maxRows)
+    {
+        var rawRecords = ParseRecords(content, sourceName, maxRows);
         if (rawRecords.Count == 0)
         {
             throw new HistoricalImportValidationException($"CSV file '{sourceName}' is empty.");
@@ -87,7 +109,7 @@ public static class Rfc4180CsvReader
         return new CsvTable(normalizedHeaders, rows);
     }
 
-    private static List<List<string>> ParseRecords(string content, string sourceName)
+    private static List<List<string>> ParseRecords(string content, string sourceName, int? maxRows)
     {
         var records = new List<List<string>>();
         if (string.IsNullOrEmpty(content))
@@ -157,6 +179,7 @@ public static class Rfc4180CsvReader
                     currentRecord.Add(field.ToString());
                     field.Clear();
                     records.Add(currentRecord);
+                    EnsureMaxRows(records.Count, sourceName, maxRows);
                     currentRecord = [];
                     fieldStart = true;
 
@@ -194,8 +217,18 @@ public static class Rfc4180CsvReader
         {
             currentRecord.Add(field.ToString());
             records.Add(currentRecord);
+            EnsureMaxRows(records.Count, sourceName, maxRows);
         }
 
         return records;
+    }
+
+    private static void EnsureMaxRows(int totalRecordsWithHeader, string sourceName, int? maxRows)
+    {
+        if (maxRows.HasValue && totalRecordsWithHeader - 1 > maxRows.Value)
+        {
+            throw new HistoricalImportValidationException(
+                $"CSV file '{sourceName}' exceeds the maximum allowed data row count of {maxRows.Value}.");
+        }
     }
 }

@@ -50,6 +50,44 @@ public static class HistoricalSourceLoader
         var accountsTable = await Rfc4180CsvReader.ReadFileAsync(Path.Combine(sourceDirectory, "accounts.csv"), cancellationToken);
         var subscriptionsTable = await Rfc4180CsvReader.ReadFileAsync(Path.Combine(sourceDirectory, "subscriptions.csv"), cancellationToken);
 
+        return LoadFromTables(plansTable, accountsTable, subscriptionsTable);
+    }
+
+    public static async Task<LoadedHistoricalSources> LoadFromStreamsAsync(
+        Stream plansStream,
+        Stream accountsStream,
+        Stream subscriptionsStream,
+        int? maxRowsPerFile = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plansStream);
+        ArgumentNullException.ThrowIfNull(accountsStream);
+        ArgumentNullException.ThrowIfNull(subscriptionsStream);
+
+        var plansTable = await Rfc4180CsvReader.ReadStreamAsync(
+            plansStream,
+            "plans.csv",
+            maxRowsPerFile,
+            cancellationToken);
+        var accountsTable = await Rfc4180CsvReader.ReadStreamAsync(
+            accountsStream,
+            "accounts.csv",
+            maxRowsPerFile,
+            cancellationToken);
+        var subscriptionsTable = await Rfc4180CsvReader.ReadStreamAsync(
+            subscriptionsStream,
+            "subscriptions.csv",
+            maxRowsPerFile,
+            cancellationToken);
+
+        return LoadFromTables(plansTable, accountsTable, subscriptionsTable);
+    }
+
+    private static LoadedHistoricalSources LoadFromTables(
+        CsvTable plansTable,
+        CsvTable accountsTable,
+        CsvTable subscriptionsTable)
+    {
         EnsureHeaders(plansTable, "plans.csv", RequiredPlanHeaders);
         EnsureHeaders(accountsTable, "accounts.csv", RequiredAccountHeaders);
         EnsureHeaders(subscriptionsTable, "subscriptions.csv", RequiredSubscriptionHeaders);

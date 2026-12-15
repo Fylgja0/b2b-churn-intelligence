@@ -151,3 +151,18 @@ Tüm yazma işlemleri `historical_demo` ve doğrulanmamış model çalıştırma
 | `POST` | `/api/prediction-runs/{predictionRunId:guid}/predictions/{predictionId:guid}/outcome` | `TenantWrite` | Evet | Body: `observedChurn`, `outcomeDate?`, `outcomeSource` (`manual_review`, `subscription_status_sync`, `historical_backfill`) | `201` (`PredictionOutcomeDto`) | `400`, `404`, `409` |
 
 `POST .../outcome` gözlem penceresi (`observation_date` + hedef ufuk) kurallarını denetler; `historical_demo` veya doğrulanmamış model çalıştırmalarında `409 Conflict` döner. Ayrıntılar için bkz. [`../operations/prediction-outcome-management.md`](../operations/prediction-outcome-management.md).
+
+---
+
+## 13. Kiracı Veri İçe Aktarma (`DataImportsController`)
+
+Kiracı kapsamlı `Account` ve `Subscription` CSV dosyalarını `multipart/form-data` ile doğrulama (`preview`) ve atomik olarak içe aktarma (`apply`) uçlarıdır. `ModelVersion` aktarımı bu iş akışının dışındadır.
+
+| Method | Route | Policy | `X-Tenant-Id` | Form Alanları (`multipart/form-data`) | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- | --- |
+| `POST` | `/api/data-imports/preview` | `TenantWrite` | Evet | `plansFile`, `accountsFile`, `subscriptionsFile` (`.csv`, toplam multipart istek maks. 10 MiB, dosya başına maks. 50.000 satır) | `200` (`TenantDataImportReport`, `applied: false`) | `400`, `401`, `403`, `404`, `413` |
+| `POST` | `/api/data-imports/apply` | `TenantWrite` | Evet | `plansFile`, `accountsFile`, `subscriptionsFile` (`.csv`, toplam multipart istek maks. 10 MiB, dosya başına maks. 50.000 satır) | `200` (`TenantDataImportReport`, `applied: true`) | `400`, `401`, `403`, `404`, `409`, `413` |
+
+- **Güvenlik ve İzolasyon:** İstekten `tenantId`, kullanıcı kimliği, rol veya dosya sistemi yolu kabul edilmez; aktif kiracı yalnızca `ITenantContext` üzerinden çözülür.
+- **Tekrarlanabilirlik (Idempotency):** Mevcut `external_account_id` ve `external_subscription_id` kayıtları korunur, üzerine yazılmaz. Mevcut bir aboneliğin farklı bir hesaba bağlanması reddedilir (`400 Bad Request`).
+- Ayrıntılı CSV şablonları, sınırlar ve yanıt örnekleri için bkz. [`../operations/tenant-data-import.md`](../operations/tenant-data-import.md).

@@ -67,7 +67,7 @@ GitHub Actions CI hatlarının tam detayları için bkz. [`.github/workflows/REA
 
 ## 3. Kontrollü Uçtan Uca Smoke Testleri ve Bilinen Sınırlar
 
-- **Otomatik Tarayıcı E2E Aracı Yoktur:** Mevcut MVP'de Playwright veya Cypress gibi ayrı bir tarayıcı E2E çerçevesi eklenmemiştir. Uçtan uca canlı doğrulamalar yerel çalışan Frontend (`3000`) + Backend (`8080`) + ML Inference (`8000`) üzerinde **kontrollü uçtan uca smoke testleri** olarak yürütülür.
+- **Tam Yığın Tarayıcı E2E Paketi (Playwright):** İzole 4 servisli `compose.e2e.yaml` stack'i (`postgres` → `db-bootstrap` → `ml-inference` + `api` → `frontend`) üzerinde gerçek PostgreSQL ve FastAPI ML Inference ile `cd frontend && npm run test:e2e` (`frontend/e2e/full-stack.spec.ts`) çalıştırılır. Ayrıntılar için bkz. [`../operations/e2e-and-release-readiness.md`](../operations/e2e-and-release-readiness.md).
 - **Oturum / Çerez ve Veritabanı Yazma Ayrımı:**
   - **Oturum ve Çerez Değiştiren Adımlar:** Oturum açma (`POST /api/auth/login`) ve workspace/tenant seçimi salt okunur işlemler değildir; Next.js BFF üzerinde `HttpOnly` oturum ve aktif tenant çerezlerini (`ci_access_token`, `ci_active_tenant`) oluşturur veya günceller.
   - **Veritabanında Kayıt Oluşturan Adımlar:** Tahmin çalıştırmaları (`POST /api/prediction-runs/historical-simulation` veya geliştirme ortamında `POST /api/prediction-runs/historical-demo`) salt okunur değildir; veritabanında `prediction_runs` ve `churn_predictions` kayıtları oluşturur.

@@ -1,0 +1,6 @@
+account_id,created_at,region,segment,acquisition_channel
+E2E-A1,2024-01-10,EMEA,Enterprise,organic
+E2E-A2,2024-02-15,NA,Mid-Market,paid_search
+E2E-A3,2024-03-20,EMEA,SMB,outbound
+E2E-A4,2024-04-05,APAC,Mid-Market,referral
+E2E-A5,2024-05-12,NA,Enterprise,organic

@@ -1,0 +1,6 @@
+subscription_id,account_id,plan_id,started_at,ended_at,status,seats,mrr
+E2E-S1,E2E-A1,PLN_ENT,2024-01-15,,active,25,1200.00
+E2E-S2,E2E-A2,PLN_PRO,2024-02-20,,active,10,350.00
+E2E-S3,E2E-A3,PLN_PRO,2024-03-25,,active,5,150.00
+E2E-S4,E2E-A4,PLN_PRO,2024-04-10,,active,8,299.00
+E2E-S5,E2E-A5,PLN_ENT,2024-05-15,,active,40,1800.00

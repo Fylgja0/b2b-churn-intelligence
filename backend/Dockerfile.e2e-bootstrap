@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props Directory.Packages.props ./
+COPY src/ChurnIntelligence.Domain/ChurnIntelligence.Domain.csproj src/ChurnIntelligence.Domain/
+COPY src/ChurnIntelligence.Application/ChurnIntelligence.Application.csproj src/ChurnIntelligence.Application/
+COPY src/ChurnIntelligence.Infrastructure/ChurnIntelligence.Infrastructure.csproj src/ChurnIntelligence.Infrastructure/
+COPY tools/ChurnIntelligence.E2EBootstrap/ChurnIntelligence.E2EBootstrap.csproj tools/ChurnIntelligence.E2EBootstrap/
+
+RUN dotnet restore tools/ChurnIntelligence.E2EBootstrap/ChurnIntelligence.E2EBootstrap.csproj
+
+COPY src/ src/
+COPY tools/ChurnIntelligence.E2EBootstrap/ tools/ChurnIntelligence.E2EBootstrap/
+
+RUN dotnet publish tools/ChurnIntelligence.E2EBootstrap/ChurnIntelligence.E2EBootstrap.csproj \
+    --configuration Release \
+    --no-restore \
+    --output /app/publish \
+    /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+
+COPY --from=build /app/publish ./
+
+USER $APP_UID
+
+ENTRYPOINT ["dotnet", "ChurnIntelligence.E2EBootstrap.dll"]

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ChurnIntelligence.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ChurnIntelligence.Application\ChurnIntelligence.Application.csproj" />
+    <ProjectReference Include="..\..\src\ChurnIntelligence.Infrastructure\ChurnIntelligence.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

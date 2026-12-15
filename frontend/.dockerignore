@@ -1,0 +1,13 @@
+.git
+.gitignore
+node_modules
+.next
+out
+.env
+.env.*
+playwright-report
+test-results
+coverage
+npm-debug.log*
+src/**/*.test.ts
+e2e

@@ -30,6 +30,7 @@ ml/api/tests
 ml/artifacts/models/**/*.joblib
 ml/artifacts/models/**/*.pkl
 ml/artifacts/models/**/*.pickle
+ml/artifacts/e2e
 ml/reports/cleaning
 ml/reports/eda
 ml/reports/vize

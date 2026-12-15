@@ -110,6 +110,11 @@ npm run lint
 
 # Next.js production build doğrulaması
 npm run build
+
+# Tam yığın Playwright E2E testleri (compose.e2e.yaml ayaktayken)
+npm run test:e2e
 ```
+
+- **Production Container (`frontend/Dockerfile`):** `output: "standalone"` ile Node 22 Alpine üzerinde `nextjs` kullanıcısıyla çalışır; `BACKEND_API_BASE_URL` ve `APP_ORIGIN` çalışma zamanında ortam değişkeni olarak verilir.
 
 > **Not:** `npm run build` yerel veya CI ortamında çalıştırılırken `BACKEND_API_BASE_URL` ve `APP_ORIGIN` ortam değişkenlerinin tanımlı olması gerekir (CI'da gerçek gizli bilgi olmadan yer tutucu değerler kullanılır). Test kapsamı ve stratejisi için bkz. [`docs/development/testing-and-validation.md`](../docs/development/testing-and-validation.md).

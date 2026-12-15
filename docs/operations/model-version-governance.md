@@ -116,7 +116,17 @@ Bu nedenle operatör, bir sürümü promote etmeden önce hedef sürümün `.job
 
 ---
 
-## 8. İlgili Belgeler
+## 8. Yönetişim Durumu, Deneysel Değerlendirme ve Üretim Kabulü Ayrımı
+
+Platformda üç kavram birbirinden ayrı tutulur:
+
+1. **Model Yönetişim Durumu (`validation_status`):** Yalnızca kayıt defteri ve terfi iş akışını yönetir (`validated`, `prototype_historical_demo_candidate`, `unvalidated`). `validated` etiketi bağımsız dış doğrulama veya üretim kabulü anlamına **gelmez**.
+2. **Deneysel Değerlendirme Kanıtı (Temporal Backtest):** Mevcut `1.0.0-prototype` adayı hesap-ayrık zamansal geri testte (`n = 710`, `129` pozitif) `Average Precision ≈ 0.1952` (dummy `0.1817`), `ROC-AUC ≈ 0.4927` (dummy `0.5000`) ve kalibrasyonsuz `Brier ≈ 0.1630` (dummy `0.1488`) vermiştir; ek olarak `2024-12-31` kohortu önceki deneylerde kullanıldığı için bağımsız dış hold-out niteliği taşımaz.
+3. **Üretim Kabulü:** Mevcut model **deneysel prototip** statüsündedir; üretim müşteri kaybı kararları için kabul edilmiş değildir. Bu ayrım frontend `/model-versions` kataloğunda da açıkça gösterilir.
+
+---
+
+## 9. İlgili Belgeler
 
 - [Tarihsel Veri ve Model İçe Aktarma](historical-data-import.md)
 - [Tarihsel Tahmin Çalıştırma](historical-prediction-execution.md)

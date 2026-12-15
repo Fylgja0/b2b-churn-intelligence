@@ -87,12 +87,15 @@ Tüm uçlar `[RequireTenant]` ve `TenantManageMembers` (`owner`, `admin`) gerekt
 
 ## 8. Model Sürüm Kataloğu (`ModelVersionsController`)
 
-`ModelVersion` kayıtları paylaşılan katalogdur; HTTP API üzerinden salt okunurdur (içe aktarma ve promotion CLI araçlarıyla yapılır).
+`ModelVersion` kayıtları global/paylaşılan katalogdur; HTTP API ve Next.js BFF (`/api/model-versions`, `/api/model-versions/[id]`) üzerinden yalnızca salt okunur olarak sunulur (kayıt ve promotion yalnızca CLI araçlarıyla yapılır).
 
 | Method | Route | Policy | `X-Tenant-Id` | Query | Başarı | Hata |
 | --- | --- | --- | --- | --- | --- | --- |
 | `GET` | `/api/model-versions` | `TenantRead` | Evet | `page`, `pageSize`, `modelName?`, `configurationKey?`, `isActive?` | `200` (`PagedResult<ModelVersionDto>`) | `400` |
 | `GET` | `/api/model-versions/{id:guid}` | `TenantRead` | Evet | — | `200` (`ModelVersionDto`) | `404` |
+
+- Güvenlik ve kapsülleme politikası gereği `artifactLocation`, `artifactSha256`, `featureSchema` ve `modelParameters` alanları API yanıtlarında dışa açılmaz.
+- `validationStatus == "validated"` yönetişim durumu sistem içi terfi uygunluğunu gösterir; bağımsız zamansal doğrulama veya üretim kabulü anlamına gelmez.
 
 ---
 

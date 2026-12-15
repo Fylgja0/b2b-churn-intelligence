@@ -8,7 +8,9 @@ import {
   fetchPredictionOutcomeRequest,
   fetchRecommendationsByRunRequest,
   getAllowedNextRecommendationStatuses,
+  isEligibleInterventionRun,
   isTerminalRecommendationStatus,
+  selectDefaultInterventionRunId,
   updateRecommendationAssigneeRequest,
   updateRecommendationStatusRequest,
 } from "@/features/interventions/lib/intervention-api";
@@ -374,5 +376,118 @@ describe("intervention & outcome API client functions", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+});
+
+describe("intervention default run selection", () => {
+  const baseRun = {
+    tenantId: "0195c7c2-0000-7000-8000-000000000001",
+    modelVersionId: "0195c7c2-0000-7000-8000-000000000002",
+    initiatedByUserId: "0195c7c2-0000-7000-8000-000000000003",
+    runType: "historical_simulation",
+    observationDate: "2024-12-31",
+    runConfig: null,
+    errorMessage: null,
+    startedAt: "2025-02-01T09:00:00Z",
+    completedAt: "2025-02-01T09:01:00Z",
+    createdAt: "2025-02-01T09:00:00Z",
+    modelVersion: {
+      id: "0195c7c2-0000-7000-8000-000000000002",
+      version: "1.0.0",
+      modelName: "gradient_boosting",
+      configurationKey: "baseline",
+      targetName: "target_churn_365d",
+      calibrationMethod: "sigmoid",
+      scenario: "region_excluded",
+      validationStatus: "validated",
+      isActive: true,
+    },
+  };
+
+  it("handles empty list, only failed runs, only demo runs, no eligible runs, newly available eligible run, and manual selection preservation", () => {
+    const failedRun = {
+      ...baseRun,
+      id: "0195c7c2-0000-7000-8000-000000000011",
+      status: "failed",
+      totalScored: 0,
+    };
+    const runningRun = {
+      ...baseRun,
+      id: "0195c7c2-0000-7000-8000-000000000012",
+      status: "running",
+      totalScored: 0,
+    };
+    const demoRun = {
+      ...baseRun,
+      id: "0195c7c2-0000-7000-8000-000000000013",
+      runType: "historical_demo",
+      status: "completed",
+      totalScored: 10,
+    };
+    const emptyCompletedRun = {
+      ...baseRun,
+      id: "0195c7c2-0000-7000-8000-000000000014",
+      status: "completed",
+      totalScored: 0,
+    };
+    const eligibleRun = {
+      ...baseRun,
+      id: "0195c7c2-0000-7000-8000-000000000015",
+      status: "completed",
+      totalScored: 25,
+    };
+    const newerEligibleRun = {
+      ...baseRun,
+      id: "0195c7c2-0000-7000-8000-000000000016",
+      status: "completed",
+      totalScored: 30,
+    };
+
+    assert.equal(isEligibleInterventionRun(failedRun), false);
+    assert.equal(isEligibleInterventionRun(runningRun), false);
+    assert.equal(isEligibleInterventionRun(demoRun), false);
+    assert.equal(isEligibleInterventionRun(emptyCompletedRun), false);
+    assert.equal(isEligibleInterventionRun(eligibleRun), true);
+
+    // 1. Empty run list
+    assert.equal(selectDefaultInterventionRunId([]), "");
+
+    // 2. Only failed runs
+    assert.equal(selectDefaultInterventionRunId([failedRun]), "");
+
+    // 3. Only historical-demo runs
+    assert.equal(selectDefaultInterventionRunId([demoRun]), "");
+
+    // 4. Runs exist but none are eligible
+    assert.equal(
+      selectDefaultInterventionRunId([failedRun, runningRun, demoRun, emptyCompletedRun]),
+      ""
+    );
+
+    // 5. An eligible run becomes available later (previousSelectedRunId was "")
+    assert.equal(
+      selectDefaultInterventionRunId(
+        [eligibleRun, failedRun, runningRun, demoRun, emptyCompletedRun],
+        undefined,
+        ""
+      ),
+      eligibleRun.id
+    );
+
+    // 6. Manual eligible-run selection remains intact even when a newer eligible run exists
+    assert.equal(
+      selectDefaultInterventionRunId(
+        [newerEligibleRun, eligibleRun, failedRun],
+        undefined,
+        eligibleRun.id
+      ),
+      eligibleRun.id
+    );
+
+    // Explicit initialRunId is honored
+    assert.equal(
+      selectDefaultInterventionRunId([failedRun, eligibleRun], VALID_RUN_ID),
+      VALID_RUN_ID
+    );
   });
 });

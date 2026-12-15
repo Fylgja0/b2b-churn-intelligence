@@ -699,6 +699,28 @@ export function PredictionRunsWorkspace() {
         />
       ) : null}
 
+      <div
+        role="note"
+        aria-label="Tahmin çalıştırması kapsam açıklaması"
+        className="flex items-start gap-3 rounded-lg border bg-muted/40 px-4 py-3 text-xs leading-relaxed text-muted-foreground"
+      >
+        <Info className="mt-0.5 size-4 shrink-0 text-foreground/70" aria-hidden="true" />
+        <div className="space-y-1">
+          <p className="font-medium text-foreground">
+            Çalıştırma Türleri: Tarihsel Simülasyon ve Tarihsel Demo (Prospektif Skorlama Değildir)
+          </p>
+          <p>
+            <strong>Tarihsel Simülasyon</strong>, aktif ve yönetişim onaylı modelin
+            belirtilen gözlem tarihindeki (<em>T0</em>) geçmiş abonelik kohortunu
+            geriye dönük skorlar; Top-K müdahale önerileri ve gerçekleşme kaydı
+            desteklenir. <strong>Tarihsel Demo</strong> ise yalnızca deneysel
+            prototip model adayı ile gösterim amaçlı çalışır ve operasyonel
+            müdahale üretmez. Her iki mod da güncel canlı portföyünüz için
+            ileriye dönük (prospektif) tahmin çalıştırması değildir.
+          </p>
+        </div>
+      </div>
+
       {isDemoPreview ? (
         <div
           role="status"

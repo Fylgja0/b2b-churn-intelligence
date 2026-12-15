@@ -39,6 +39,7 @@ import {
   generateTopKRecommendationsRequest,
   getRecommendationStatusMeta,
   RECOMMENDATION_STATUS_FILTER_OPTIONS,
+  selectDefaultInterventionRunId,
   TOP_K_CAPACITY_OPTIONS,
 } from "@/features/interventions/lib/intervention-api";
 import {
@@ -133,20 +134,9 @@ export function InterventionsWorkspace({
         const runs = result.data.items;
         setRunsState({ status: "ready", runs });
 
-        setSelectedRunId((prev) => {
-          if (prev && runs.some((run) => run.id === prev)) {
-            return prev;
-          }
-
-          if (initialRunId) {
-            return initialRunId;
-          }
-
-          const firstCompleted = runs.find(
-            (run) => run.status.trim().toLowerCase() === "completed"
-          );
-          return firstCompleted?.id ?? runs[0]?.id ?? "";
-        });
+        setSelectedRunId((prev) =>
+          selectDefaultInterventionRunId(runs, initialRunId, prev)
+        );
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbortError(error)) {
@@ -239,7 +229,13 @@ export function InterventionsWorkspace({
     : false;
 
   async function handleGenerateTopK() {
-    if (!selectedRunId || isGenerating || !canWrite) {
+    if (
+      !selectedRunId ||
+      isGenerating ||
+      !canWrite ||
+      !isSelectedRunCompleted ||
+      !isSelectedRunOperational
+    ) {
       return;
     }
 
@@ -394,6 +390,9 @@ export function InterventionsWorkspace({
                     }
                     className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-2xs transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                   >
+                    <option value="">
+                      Uygun tamamlanmış çalıştırma seçin...
+                    </option>
                     {selectedRunId &&
                     !runsState.runs.some((r) => r.id === selectedRunId) ? (
                       <option value={selectedRunId}>{selectedRunId}</option>
@@ -487,6 +486,31 @@ export function InterventionsWorkspace({
                   </div>
                 ) : null}
               </div>
+
+              {runsState.status === "ready" &&
+              runsState.runs.length > 0 &&
+              !selectedRunId ? (
+                <div
+                  role="status"
+                  className="flex items-start gap-3 rounded-lg border border-muted-foreground/30 bg-muted/40 px-4 py-3 text-sm text-muted-foreground"
+                >
+                  <Activity
+                    className="mt-0.5 size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-1">
+                    <p className="font-medium text-foreground">
+                      Uygun tamamlanmış tahmin çalıştırması bulunamadı
+                    </p>
+                    <p className="text-xs leading-relaxed">
+                      Müdahale önerisi üretebilmek için tamamlanmış, operasyonel
+                      (demo olmayan) ve en az bir skor üretmiş bir çalıştırma
+                      gerekir. Başarısız, devam eden veya tarihsel demo
+                      çalıştırmalar otomatik olarak seçilmez.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
 
               {selectedRun && isSelectedRunDemo ? (
                 <div

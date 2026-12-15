@@ -91,6 +91,10 @@ Frontend uygulaması, tarayıcı ile .NET API arasında katı bir güven sınır
   - `POST` isteklerinde CSRF `Origin` ve HttpOnly oturum/kiracı çerezleri doğrulanır; yalnızca `plansFile`, `accountsFile`, `subscriptionsFile` alanları `FormData` ile backend'e iletilir (`Content-Type` sınırı runtime tarafından üretilir).
 - **Canlı Genel Bakış (`/dashboard`, `/api/dashboard/summary`):**
   - Genel Bakış sayfası sunucu tarafında `GET /api/dashboard/summary` üzerinden kiracıya özgü gerçek hesap, aktif abonelik, tahmin çalıştırması ve açık müdahale özetini yükler.
+- **Model Sürüm Kataloğu (`/model-versions`, `/api/model-versions`, `/api/model-versions/[id]`):**
+  - Global `ModelVersion` kataloğunu salt okunur olarak listeler ve seçilen sürümün meta verilerini gösterir; `validated` yönetişim durumu ile deneysel prototip kabul sınırları (`ROC-AUC ≈ 0.4927`, `AP ≈ 0.1952`, `Brier ≈ 0.1630`) arayüzde açıkça ayrıştırılır.
+- **Tahmin Çalıştırmaları ve Müdahale Seçimi (`/prediction-runs`, `/interventions`):**
+  - `/prediction-runs` ekranı `historical_simulation` ile `historical_demo` arasındaki farkı ve bu akışların prospektif canlı skorlama olmadığını açıklar. `/interventions` açılışında yalnızca tamamlanmış, operasyonel (`historical_demo` olmayan) ve en az bir skor üretmiş (`totalScored > 0`) son çalıştırma otomatik seçilir; başarısız, devam eden veya demo çalıştırmalar varsayılan olarak seçilmez.
 
 ## 5. Form ve API Doğrulaması
 

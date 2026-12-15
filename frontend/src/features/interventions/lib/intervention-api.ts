@@ -1,5 +1,8 @@
 import type { StatusTone } from "@/components/shared/status-badge";
-import { isAbortError } from "@/features/prediction-runs/lib/prediction-run-api";
+import {
+  isAbortError,
+  isHistoricalDemoPredictionRun,
+} from "@/features/prediction-runs/lib/prediction-run-api";
 import {
   generateTopKRecommendationsResponseSchema,
   interventionEventDtoSchema,
@@ -30,7 +33,38 @@ import type {
   PredictionOutcomeDto,
   TopKCapacityPct,
 } from "@/types/intervention";
-import type { ChurnPredictionDto } from "@/types/prediction-run";
+import type {
+  ChurnPredictionDto,
+  PredictionRunDto,
+} from "@/types/prediction-run";
+
+export function isEligibleInterventionRun(run: PredictionRunDto): boolean {
+  return (
+    run.status.trim().toLowerCase() === "completed" &&
+    run.totalScored > 0 &&
+    !isHistoricalDemoPredictionRun(run)
+  );
+}
+
+export function selectDefaultInterventionRunId(
+  runs: readonly PredictionRunDto[],
+  initialRunId?: string,
+  previousSelectedRunId?: string
+): string {
+  if (
+    previousSelectedRunId &&
+    runs.some((run) => run.id === previousSelectedRunId)
+  ) {
+    return previousSelectedRunId;
+  }
+
+  if (initialRunId && initialRunId.trim().length > 0) {
+    return initialRunId;
+  }
+
+  const latestEligibleCompleted = runs.find(isEligibleInterventionRun);
+  return latestEligibleCompleted?.id ?? "";
+}
 
 export const RECOMMENDATION_STATUS_FILTER_OPTIONS: readonly {
   value: "" | InterventionRecommendationStatus;

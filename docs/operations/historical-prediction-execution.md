@@ -2,6 +2,9 @@
 
 Bu doküman, `POST /api/prediction-runs/historical-simulation` endpoint'i üzerinden tarihsel churn simülasyonu başlatma akışını, yetkilendirme kurallarını, ML inference servis yapılandırmasını ve sonuçların mevcut `GET` endpoint'lerinden okunmasını açıklar.
 
+> [!NOTE]
+> Hem `historical_simulation` hem de `historical_demo` akışları yalnızca modelin tarihsel gözlem tarihindeki (`ObservationDate`) geçmiş kohortu skorlar; güncel canlı müşteri portföyü üzerinde ileriye dönük (prospektif) tahmin çalıştırması yapmaz. Mevcut `1.0.0-prototype` modeli deneysel prototip statüsündedir ve üretim kabulü yoktur.
+
 ---
 
 ## 1. Endpoint Özeti

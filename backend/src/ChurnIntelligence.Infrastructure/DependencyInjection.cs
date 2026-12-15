@@ -1,6 +1,7 @@
 using ChurnIntelligence.Application.Abstractions.Accounts;
 using ChurnIntelligence.Application.Abstractions.Authentication;
 using ChurnIntelligence.Application.Abstractions.ChurnPredictions;
+using ChurnIntelligence.Application.Abstractions.DataImports;
 using ChurnIntelligence.Application.Abstractions.Interventions;
 using ChurnIntelligence.Application.Abstractions.MlInference;
 using ChurnIntelligence.Application.Abstractions.ModelVersions;
@@ -11,6 +12,7 @@ using ChurnIntelligence.Application.Abstractions.Tenancy;
 using ChurnIntelligence.Infrastructure.Accounts;
 using ChurnIntelligence.Infrastructure.Authentication;
 using ChurnIntelligence.Infrastructure.ChurnPredictions;
+using ChurnIntelligence.Infrastructure.DataImports;
 using ChurnIntelligence.Infrastructure.Health;
 using ChurnIntelligence.Infrastructure.Identity;
 using ChurnIntelligence.Infrastructure.Interventions;
@@ -63,6 +65,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantMemberService, TenantMemberService>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<ISubscriptionService, SubscriptionService>();
+        services.AddScoped<ITenantDataImportService, TenantDataImportService>();
         services.AddScoped<IModelVersionService, ModelVersionService>();
         services.AddScoped<IModelVersionPromotionService, ModelVersionPromotionService>();
         services.AddScoped<IPredictionRunService, PredictionRunService>();

@@ -7,6 +7,7 @@ Bu dizin, B2B Churn Intelligence platformunun veri içe aktarma, model yönetiş
 | Sıra | Doküman | Kapsam |
 | --- | --- | --- |
 | 1 | [Tarihsel Veri İçe Aktarma (`historical-data-import.md`)](historical-data-import.md) | `ChurnIntelligence.HistoricalImport` CLI ile dry-run ve `--apply` veri + pasif `ModelVersion` aktarımı |
+| 1b | [Kiracı CSV Veri İçe Aktarma API (`tenant-data-import.md`)](tenant-data-import.md) | `DataImportsController` üzerinden `multipart/form-data` CSV önizleme (`preview`) ve atomik uygulama (`apply`) |
 | 2 | [Model Sürüm Yönetişimi (`model-version-governance.md`)](model-version-governance.md) | `ChurnIntelligence.ModelGovernance` CLI ile yalnızca `validated` modelin tek aktif model olarak promote edilmesi |
 | 3 | [Tarihsel Tahmin Çalıştırma (`historical-prediction-execution.md`)](historical-prediction-execution.md) | `historical_simulation` ve geliştirme `historical_demo` çalıştırmaları, batch sınırı (`1000`), `artifact_sha256` doğrulaması ve atomik kayıt |
 | 4 | [Müdahale Karar İş Akışı (`intervention-decision-workflow.md`)](intervention-decision-workflow.md) | Top-K (`%5`/`%10`/`%15`/`%20`) öneri üretimi, üye atama, durum geçişleri ve append-only olay geçmişi |

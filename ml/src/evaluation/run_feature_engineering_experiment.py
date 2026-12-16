@@ -116,6 +116,14 @@ class FeatureEngineeringExperimentConfig:
     random_state: int = RANDOM_STATE
     enforce_expected_cohort: bool = True
 
+    def __post_init__(self) -> None:
+        if self.observation_date != DEFAULT_TRAIN_OBSERVATION_DATE:
+            raise ValueError(
+                "This experiment is strictly restricted to training observation_date="
+                f"'{DEFAULT_TRAIN_OBSERVATION_DATE}' (got '{self.observation_date}'). "
+                "The 2024 cohort must not be used in this experiment."
+            )
+
 
 def _compute_splits_fingerprint(splits: list[tuple[np.ndarray, np.ndarray]]) -> str:
     payload = [
@@ -156,6 +164,13 @@ def run_feature_engineering_experiment(
     registry: ModelRegistry | None = None,
 ) -> dict[str, Any]:
     """Execute the isolated training-only CV feature engineering experiment."""
+    if config.observation_date != DEFAULT_TRAIN_OBSERVATION_DATE:
+        raise ValueError(
+            "This experiment is strictly restricted to training observation_date="
+            f"'{DEFAULT_TRAIN_OBSERVATION_DATE}' (got '{config.observation_date}'). "
+            "The 2024 cohort must not be used in this experiment."
+        )
+
     model_registry = registry or get_default_registry()
 
     tables_dir = Path(config.tables_dir)

@@ -161,3 +161,19 @@ def test_feature_engineering_experiment_outputs_paired_diffs_and_determinism(tmp
     s2 = json.loads((reports_dir_2 / "feature_engineering_summary.json").read_text(encoding="utf-8"))
     assert s1["candidate_comparison"] == s2["candidate_comparison"]
     assert s1["paired_summary"] == s2["paired_summary"]
+
+
+def test_rejects_2024_observation_date_even_when_enforce_expected_cohort_false(tmp_path: Path) -> None:
+    import pytest
+
+    tables_dir = tmp_path / "tables"
+    _write_synthetic_tables(tables_dir)
+
+    with pytest.raises(ValueError, match="2023-12-31"):
+        FeatureEngineeringExperimentConfig(
+            tables_dir=tables_dir,
+            data_output_dir=tmp_path / "data",
+            reports_output_dir=tmp_path / "reports",
+            observation_date="2024-12-31",
+            enforce_expected_cohort=False,
+        )

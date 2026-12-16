@@ -1,5 +1,10 @@
 import type { StatusTone } from "@/components/shared/status-badge";
-import { isAbortError } from "@/features/prediction-runs/lib/prediction-run-api";
+import {
+  fetchPredictionRunDetailRequest,
+  fetchPredictionRunsRequest,
+  isAbortError,
+  isHistoricalDemoPredictionRun,
+} from "@/features/prediction-runs/lib/prediction-run-api";
 import {
   generateTopKRecommendationsResponseSchema,
   interventionEventDtoSchema,
@@ -30,7 +35,243 @@ import type {
   PredictionOutcomeDto,
   TopKCapacityPct,
 } from "@/types/intervention";
-import type { ChurnPredictionDto } from "@/types/prediction-run";
+import type {
+  ChurnPredictionDto,
+  PredictionRunDto,
+} from "@/types/prediction-run";
+
+export const INTERVENTION_RUN_LIST_PAGE_SIZE = 20;
+export const ELIGIBLE_RUN_SEARCH_PAGE_SIZE = 100;
+export const MAX_ELIGIBLE_RUN_SEARCH_PAGES = 5;
+
+export function isEligibleInterventionRun(run: PredictionRunDto): boolean {
+  return (
+    run.status.trim().toLowerCase() === "completed" &&
+    run.totalScored > 0 &&
+    !isHistoricalDemoPredictionRun(run) &&
+    run.modelVersion.validationStatus.trim() === "validated"
+  );
+}
+
+export function selectDefaultInterventionRunId(
+  runs: readonly PredictionRunDto[],
+  initialRunId?: string,
+  previousSelectedRunId?: string
+): string {
+  if (
+    previousSelectedRunId &&
+    runs.some((run) => run.id === previousSelectedRunId)
+  ) {
+    return previousSelectedRunId;
+  }
+
+  if (initialRunId && initialRunId.trim().length > 0) {
+    return initialRunId;
+  }
+
+  const latestEligibleCompleted = runs.find(isEligibleInterventionRun);
+  return latestEligibleCompleted?.id ?? "";
+}
+
+export type ResolveInterventionRunsResult =
+  | { status: "unauthorized" }
+  | { status: "error"; message: string }
+  | {
+      status: "ready";
+      runs: PredictionRunDto[];
+      selectedRunId: string;
+      searchLimitReached: boolean;
+      requestedRunError?: {
+        status: "not-found" | "forbidden" | "error";
+        message: string;
+      };
+    };
+
+export interface ResolveInterventionRunsOptions {
+  initialRunId?: string;
+  previousSelectedRunId?: string;
+  signal: AbortSignal;
+  fetchRuns?: typeof fetchPredictionRunsRequest;
+  fetchRunDetail?: typeof fetchPredictionRunDetailRequest;
+}
+
+export async function resolveInterventionRunsAndSelection({
+  initialRunId,
+  previousSelectedRunId,
+  signal,
+  fetchRuns = fetchPredictionRunsRequest,
+  fetchRunDetail = fetchPredictionRunDetailRequest,
+}: ResolveInterventionRunsOptions): Promise<ResolveInterventionRunsResult> {
+  const firstPageResult = await fetchRuns(
+    { page: 1, pageSize: INTERVENTION_RUN_LIST_PAGE_SIZE },
+    signal
+  );
+
+  if (signal.aborted) {
+    return { status: "error", message: "İstek iptal edildi." };
+  }
+
+  if (firstPageResult.status === "unauthorized") {
+    return { status: "unauthorized" };
+  }
+
+  if (firstPageResult.status === "error") {
+    return { status: "error", message: firstPageResult.message };
+  }
+
+  const runs = [...firstPageResult.data.items];
+  const trimmedInitialRunId = initialRunId?.trim();
+
+  // 1. Explicit deep-linked run (?runId=...)
+  if (trimmedInitialRunId) {
+    const inFirstPage = runs.find(
+      (run) => run.id.toLowerCase() === trimmedInitialRunId.toLowerCase()
+    );
+    if (inFirstPage) {
+      return {
+        status: "ready",
+        runs,
+        selectedRunId: inFirstPage.id,
+        searchLimitReached: false,
+      };
+    }
+
+    const detailResult = await fetchRunDetail(trimmedInitialRunId, signal);
+    if (signal.aborted) {
+      return { status: "error", message: "İstek iptal edildi." };
+    }
+
+    if (detailResult.status === "unauthorized") {
+      return { status: "unauthorized" };
+    }
+
+    if (detailResult.status !== "ok") {
+      return {
+        status: "ready",
+        runs,
+        selectedRunId: "",
+        searchLimitReached: false,
+        requestedRunError: {
+          status: detailResult.status,
+          message: detailResult.message,
+        },
+      };
+    }
+
+    if (
+      detailResult.run.id.toLowerCase() !== trimmedInitialRunId.toLowerCase()
+    ) {
+      return {
+        status: "ready",
+        runs,
+        selectedRunId: "",
+        searchLimitReached: false,
+        requestedRunError: {
+          status: "not-found",
+          message: "İstenen tahmin çalıştırması bulunamadı.",
+        },
+      };
+    }
+
+    return {
+      status: "ready",
+      runs: [detailResult.run, ...runs],
+      selectedRunId: detailResult.run.id,
+      searchLimitReached: false,
+    };
+  }
+
+  // 2. Preserve user's intentional manual selection if still present
+  if (
+    previousSelectedRunId &&
+    runs.some((run) => run.id === previousSelectedRunId)
+  ) {
+    return {
+      status: "ready",
+      runs,
+      selectedRunId: previousSelectedRunId,
+      searchLimitReached: false,
+    };
+  }
+
+  // 3. Check first page for latest eligible operational run
+  const firstPageEligible = runs.find(isEligibleInterventionRun);
+  if (firstPageEligible) {
+    return {
+      status: "ready",
+      runs,
+      selectedRunId: firstPageEligible.id,
+      searchLimitReached: false,
+    };
+  }
+
+  // 4. Bounded server-side filtered search for older eligible completed operational runs
+  let searchLimitReached = false;
+  const maxSearchedRecords =
+    MAX_ELIGIBLE_RUN_SEARCH_PAGES * ELIGIBLE_RUN_SEARCH_PAGE_SIZE;
+
+  if (firstPageResult.data.totalCount > runs.length) {
+    for (let searchPage = 1; searchPage <= MAX_ELIGIBLE_RUN_SEARCH_PAGES; searchPage++) {
+      const searchResult = await fetchRuns(
+        {
+          page: searchPage,
+          pageSize: ELIGIBLE_RUN_SEARCH_PAGE_SIZE,
+          status: "completed",
+          runType: "historical_simulation",
+        },
+        signal
+      );
+
+      if (signal.aborted) {
+        return { status: "error", message: "İstek iptal edildi." };
+      }
+
+      if (searchResult.status === "unauthorized") {
+        return { status: "unauthorized" };
+      }
+
+      if (searchResult.status === "error") {
+        break;
+      }
+
+      const eligibleOlderRun = searchResult.data.items.find(
+        isEligibleInterventionRun
+      );
+      if (eligibleOlderRun) {
+        const mergedRuns = runs.some((r) => r.id === eligibleOlderRun.id)
+          ? runs
+          : [...runs, eligibleOlderRun];
+        return {
+          status: "ready",
+          runs: mergedRuns,
+          selectedRunId: eligibleOlderRun.id,
+          searchLimitReached: false,
+        };
+      }
+
+      if (
+        searchResult.data.items.length === 0 ||
+        searchPage * ELIGIBLE_RUN_SEARCH_PAGE_SIZE >= searchResult.data.totalCount
+      ) {
+        break;
+      }
+
+      if (
+        searchPage === MAX_ELIGIBLE_RUN_SEARCH_PAGES &&
+        searchResult.data.totalCount > maxSearchedRecords
+      ) {
+        searchLimitReached = true;
+      }
+    }
+  }
+
+  return {
+    status: "ready",
+    runs,
+    selectedRunId: "",
+    searchLimitReached,
+  };
+}
 
 export const RECOMMENDATION_STATUS_FILTER_OPTIONS: readonly {
   value: "" | InterventionRecommendationStatus;

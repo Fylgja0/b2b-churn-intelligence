@@ -146,6 +146,16 @@ test.describe.serial("B2B Churn Intelligence full-stack E2E", () => {
     await page.getByLabel("Gözlemlenen Kayıp Durumu").selectOption("false");
     await page.getByRole("button", { name: "Sonucu Kaydet" }).click();
     expect((await outcomePromise).status()).toBe(201);
+
+    // 14. Verify /model-versions loads real data, active model, governance status, and prototype disclaimer
+    await page.goto("/model-versions");
+    await expect(page.getByRole("heading", { name: "Model Sürümleri" })).toBeVisible();
+    await expect(page.getByText(/Yönetişim Durumu ve Deneysel Prototip Kabul Bildirimi/)).toBeVisible();
+    await expect(page.getByText(/0\.1952/)).toBeVisible();
+    await expect(page.getByText(/0\.4927/)).toBeVisible();
+    await expect(page.getByRole("table").getByText("gradient_boosting")).toBeVisible();
+    await expect(page.getByText("Aktif", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Model Sürümü Detayı")).toBeVisible();
   });
 
   test("security: viewer role restrictions and cross-tenant isolation", async ({

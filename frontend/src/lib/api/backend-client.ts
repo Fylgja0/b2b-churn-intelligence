@@ -27,6 +27,7 @@ export const BACKEND_API_PATHS = {
   historicalSimulation: "/api/prediction-runs/historical-simulation",
   historicalDemoPreview: "/api/prediction-runs/historical-demo/preview",
   historicalDemo: "/api/prediction-runs/historical-demo",
+  modelVersions: "/api/model-versions",
 } as const;
 
 export type StaticBackendApiPath =
@@ -34,6 +35,7 @@ export type StaticBackendApiPath =
 export type AccountDetailBackendPath = `/api/accounts/${string}`;
 export type SubscriptionDetailBackendPath = `/api/subscriptions/${string}`;
 export type PredictionRunDetailBackendPath = `/api/prediction-runs/${string}`;
+export type ModelVersionDetailBackendPath = `/api/model-versions/${string}`;
 export type PredictionRunPredictionsBackendPath =
   `/api/prediction-runs/${string}/predictions`;
 export type PredictionRunPredictionDetailBackendPath =
@@ -61,6 +63,7 @@ export type BackendApiPath =
   | AccountDetailBackendPath
   | SubscriptionDetailBackendPath
   | PredictionRunDetailBackendPath
+  | ModelVersionDetailBackendPath
   | PredictionRunPredictionsBackendPath
   | PredictionRunPredictionDetailBackendPath
   | PredictionRunPredictionOutcomeBackendPath
@@ -77,7 +80,7 @@ const STATIC_BACKEND_PATH_SET = new Set<string>(
   Object.values(BACKEND_API_PATHS)
 );
 const DETAIL_BACKEND_PATH_PATTERN =
-  /^\/api\/(?:accounts|subscriptions|prediction-runs)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+  /^\/api\/(?:accounts|subscriptions|prediction-runs|model-versions)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const TENANCY_MEMBER_BACKEND_PATH_PATTERN =
   /^\/api\/tenancy\/members\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/role)?$/i;
 const PREDICTION_RUN_PREDICTIONS_BACKEND_PATH_PATTERN =
@@ -111,6 +114,12 @@ export function buildPredictionRunDetailPath(
   id: string
 ): PredictionRunDetailBackendPath {
   return `/api/prediction-runs/${assertValidResourceId(id)}`;
+}
+
+export function buildModelVersionDetailPath(
+  id: string
+): ModelVersionDetailBackendPath {
+  return `/api/model-versions/${assertValidResourceId(id)}`;
 }
 
 export function buildPredictionRunPredictionsPath(

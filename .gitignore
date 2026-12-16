@@ -87,6 +87,7 @@ ml/artifacts/e2e/
 # Generated temporal validation split and evaluation CSVs (reproducibly rebuilt via CLI)
 ml/data/processed/temporal_validation/*.csv
 ml/data/processed/temporal_validation/evaluation/*.csv
+ml/data/processed/temporal_validation/feature_engineering/*.csv
 
 # .NET build outputs
 [Bb]in/

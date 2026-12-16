@@ -38,12 +38,12 @@ import {
   fetchRecommendationsByRunRequest,
   generateTopKRecommendationsRequest,
   getRecommendationStatusMeta,
+  isEligibleInterventionRun,
   RECOMMENDATION_STATUS_FILTER_OPTIONS,
-  selectDefaultInterventionRunId,
+  resolveInterventionRunsAndSelection,
   TOP_K_CAPACITY_OPTIONS,
 } from "@/features/interventions/lib/intervention-api";
 import {
-  fetchPredictionRunsRequest,
   formatDateTimeToDisplay,
   formatInteger,
   formatIsoDateToDisplay,
@@ -72,7 +72,7 @@ const DEFAULT_PAGE_SIZE = 20;
 
 type RunsState =
   | { status: "loading" }
-  | { status: "ready"; runs: PredictionRunDto[] }
+  | { status: "ready"; runs: PredictionRunDto[]; searchLimitReached: boolean }
   | { status: "error"; message: string };
 
 type RecommendationsState =
@@ -93,9 +93,11 @@ export function InterventionsWorkspace({
   const [runsState, setRunsState] = React.useState<RunsState>({
     status: "loading",
   });
-  const [selectedRunId, setSelectedRunId] = React.useState<string>(
-    initialRunId ?? ""
-  );
+  const [selectedRunId, setSelectedRunId] = React.useState<string>("");
+  const selectedRunIdRef = React.useRef<string>("");
+  React.useEffect(() => {
+    selectedRunIdRef.current = selectedRunId;
+  }, [selectedRunId]);
   const [statusFilter, setStatusFilter] = React.useState<
     "" | InterventionRecommendationStatus
   >("");
@@ -114,7 +116,11 @@ export function InterventionsWorkspace({
   React.useEffect(() => {
     const controller = new AbortController();
 
-    fetchPredictionRunsRequest({ page: 1, pageSize: 20 }, controller.signal)
+    resolveInterventionRunsAndSelection({
+      initialRunId,
+      previousSelectedRunId: selectedRunIdRef.current || undefined,
+      signal: controller.signal,
+    })
       .then((result) => {
         if (controller.signal.aborted) {
           return;
@@ -131,12 +137,21 @@ export function InterventionsWorkspace({
           return;
         }
 
-        const runs = result.data.items;
-        setRunsState({ status: "ready", runs });
+        setRunsState({
+          status: "ready",
+          runs: result.runs,
+          searchLimitReached: result.searchLimitReached,
+        });
+        setSelectedRunId(result.selectedRunId);
 
-        setSelectedRunId((prev) =>
-          selectDefaultInterventionRunId(runs, initialRunId, prev)
-        );
+        if (result.requestedRunError) {
+          setRecState({
+            status: result.requestedRunError.status,
+            message: result.requestedRunError.message,
+          });
+        } else if (!result.selectedRunId) {
+          setRecState({ status: "idle" });
+        }
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbortError(error)) {
@@ -393,10 +408,6 @@ export function InterventionsWorkspace({
                     <option value="">
                       Uygun tamamlanmış çalıştırma seçin...
                     </option>
-                    {selectedRunId &&
-                    !runsState.runs.some((r) => r.id === selectedRunId) ? (
-                      <option value={selectedRunId}>{selectedRunId}</option>
-                    ) : null}
                     {runsState.runs.map((run) => {
                       const statusMeta = getPredictionRunStatusMeta(run.status);
                       return (
@@ -458,7 +469,9 @@ export function InterventionsWorkspace({
                         disabled={
                           isGenerating ||
                           !isSelectedRunCompleted ||
-                          !isSelectedRunOperational
+                          !isSelectedRunOperational ||
+                          !selectedRun ||
+                          selectedRun.totalScored <= 0
                         }
                         className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 py-1 text-sm shadow-2xs transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                       >
@@ -475,7 +488,9 @@ export function InterventionsWorkspace({
                           isGenerating ||
                           !selectedRunId ||
                           !isSelectedRunCompleted ||
-                          !isSelectedRunOperational
+                          !isSelectedRunOperational ||
+                          !selectedRun ||
+                          selectedRun.totalScored <= 0
                         }
                         onClick={handleGenerateTopK}
                       >
@@ -489,7 +504,8 @@ export function InterventionsWorkspace({
 
               {runsState.status === "ready" &&
               runsState.runs.length > 0 &&
-              !selectedRunId ? (
+              !selectedRunId &&
+              recState.status === "idle" ? (
                 <div
                   role="status"
                   className="flex items-start gap-3 rounded-lg border border-muted-foreground/30 bg-muted/40 px-4 py-3 text-sm text-muted-foreground"
@@ -499,15 +515,30 @@ export function InterventionsWorkspace({
                     aria-hidden="true"
                   />
                   <div className="space-y-1">
-                    <p className="font-medium text-foreground">
-                      Uygun tamamlanmış tahmin çalıştırması bulunamadı
-                    </p>
-                    <p className="text-xs leading-relaxed">
-                      Müdahale önerisi üretebilmek için tamamlanmış, operasyonel
-                      (demo olmayan) ve en az bir skor üretmiş bir çalıştırma
-                      gerekir. Başarısız, devam eden veya tarihsel demo
-                      çalıştırmalar otomatik olarak seçilmez.
-                    </p>
+                    {runsState.searchLimitReached ? (
+                      <>
+                        <p className="font-medium text-foreground">
+                          Sınırlı Arama Kapsamı
+                        </p>
+                        <p className="text-xs leading-relaxed">
+                          Son 500 eşleşen çalıştırma içinde uygun tamamlanmış
+                          kayıt bulunamadı. Daha eski çalıştırmalar bu aramada
+                          incelenmedi.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-medium text-foreground">
+                          Uygun tamamlanmış tahmin çalıştırması bulunamadı
+                        </p>
+                        <p className="text-xs leading-relaxed">
+                          Müdahale önerisi üretebilmek için tamamlanmış,
+                          operasyonel (demo olmayan) ve en az bir skor üretmiş
+                          bir çalıştırma gerekir. Başarısız, devam eden veya
+                          tarihsel demo çalıştırmalar otomatik olarak seçilmez.
+                        </p>
+                      </>
+                    )}
                   </div>
                 </div>
               ) : null}
@@ -530,6 +561,38 @@ export function InterventionsWorkspace({
                       çalıştırmalar için müdahale önerisi üretimi, durum
                       değişikliği ve sonuç kaydı backend politikası gereği
                       engellenmiştir.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
+              {selectedRun &&
+              !isSelectedRunDemo &&
+              !isEligibleInterventionRun(selectedRun) ? (
+                <div
+                  role="status"
+                  className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100"
+                >
+                  <ShieldAlert
+                    className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-1">
+                    <p className="font-medium">
+                      {selectedRun.modelVersion.validationStatus.trim() !==
+                      "validated"
+                        ? "Doğrulanmamış Model Sürümü — Salt Okunur / Yazma Korumalı"
+                        : !isSelectedRunCompleted
+                          ? "Tamamlanmamış Çalıştırma — Müdahale Üretilemez"
+                          : "Skorlanmış Kayıt Yok — Müdahale Üretilemez"}
+                    </p>
+                    <p className="text-xs leading-relaxed text-amber-900/90 dark:text-amber-100/90">
+                      {selectedRun.modelVersion.validationStatus.trim() !==
+                      "validated"
+                        ? `Seçili çalıştırma (${selectedRun.modelVersion.version}) yönetişim durumu 'validated' olmayan bir model sürümüne bağlıdır; müdahale önerisi üretimi ve yazma işlemleri yalnızca salt okunur inceleme modunda kapalıdır.`
+                        : !isSelectedRunCompleted
+                          ? "Top-K müdahale önerileri yalnızca tamamlanmış çalıştırmalar için üretilebilir."
+                          : "Bu çalıştırmada skorlanmış kayıt bulunmadığı için Top-K müdahale önerisi üretilemez."}
                     </p>
                   </div>
                 </div>

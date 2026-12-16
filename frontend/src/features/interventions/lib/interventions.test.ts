@@ -10,6 +10,7 @@ import {
   getAllowedNextRecommendationStatuses,
   isEligibleInterventionRun,
   isTerminalRecommendationStatus,
+  resolveInterventionRunsAndSelection,
   selectDefaultInterventionRunId,
   updateRecommendationAssigneeRequest,
   updateRecommendationStatusRequest,
@@ -489,5 +490,314 @@ describe("intervention default run selection", () => {
       selectDefaultInterventionRunId([failedRun, eligibleRun], VALID_RUN_ID),
       VALID_RUN_ID
     );
+  });
+
+  it("rejects unvalidated model runs from automatic eligibility and resolves deep-linked, older, and cancelled runs safely", async () => {
+    const unvalidatedRun = {
+      ...baseRun,
+      id: "0195c7c2-0000-7000-8000-000000000021",
+      status: "completed",
+      totalScored: 25,
+      modelVersion: {
+        ...baseRun.modelVersion,
+        validationStatus: "unvalidated",
+      },
+    };
+    const demoRun = {
+      ...baseRun,
+      id: "0195c7c2-0000-7000-8000-000000000022",
+      runType: "historical_demo",
+      status: "completed",
+      totalScored: 15,
+    };
+    const olderEligibleRun = {
+      ...baseRun,
+      id: "0195c7c2-0000-7000-8000-000000000023",
+      status: "completed",
+      totalScored: 40,
+    };
+    const deepLinkedRun = {
+      ...baseRun,
+      id: "0195c7c2-0000-7000-8000-000000000024",
+      status: "completed",
+      totalScored: 18,
+    };
+
+    // 4. Unvalidated model run is not automatically eligible
+    assert.equal(isEligibleInterventionRun(unvalidatedRun), false);
+
+    // 1. Valid initialRunId absent from page 1 is fetched and resolved into runs
+    const deepLinkResult = await resolveInterventionRunsAndSelection({
+      initialRunId: deepLinkedRun.id,
+      signal: new AbortController().signal,
+      fetchRuns: async () => ({
+        status: "ok",
+        data: { items: [unvalidatedRun], page: 1, pageSize: 20, totalCount: 25 },
+      }),
+      fetchRunDetail: async (id) => {
+        assert.equal(id, deepLinkedRun.id);
+        return { status: "ok", run: deepLinkedRun };
+      },
+    });
+    assert.equal(deepLinkResult.status, "ready");
+    if (deepLinkResult.status === "ready") {
+      assert.equal(deepLinkResult.selectedRunId, deepLinkedRun.id);
+      assert.equal(
+        deepLinkResult.runs.some((r) => r.id === deepLinkedRun.id),
+        true
+      );
+      assert.equal(deepLinkResult.requestedRunError, undefined);
+    }
+
+    // 2. Nonexistent or cross-tenant initialRunId returns not-found without selecting another run
+    const notFoundResult = await resolveInterventionRunsAndSelection({
+      initialRunId: "0195c7c2-0000-7000-8000-000000000099",
+      signal: new AbortController().signal,
+      fetchRuns: async () => ({
+        status: "ok",
+        data: { items: [olderEligibleRun], page: 1, pageSize: 20, totalCount: 1 },
+      }),
+      fetchRunDetail: async () => ({
+        status: "not-found",
+        message: "Tahmin çalıştırması bulunamadı.",
+      }),
+    });
+    assert.equal(notFoundResult.status, "ready");
+    if (notFoundResult.status === "ready") {
+      assert.equal(notFoundResult.selectedRunId, "");
+      assert.equal(notFoundResult.requestedRunError?.status, "not-found");
+    }
+
+    // 3. Valid older eligible run is found via bounded filtered search when page 1 has only ineligible runs
+    let filteredQuerySeen: { status?: string; runType?: string } | undefined;
+    const olderSearchResult = await resolveInterventionRunsAndSelection({
+      signal: new AbortController().signal,
+      fetchRuns: async (params) => {
+        if (params.status || params.runType) {
+          filteredQuerySeen = { status: params.status, runType: params.runType };
+          return {
+            status: "ok",
+            data: { items: [olderEligibleRun], page: 1, pageSize: 100, totalCount: 25 },
+          };
+        }
+        return {
+          status: "ok",
+          data: { items: [unvalidatedRun, demoRun], page: 1, pageSize: 20, totalCount: 25 },
+        };
+      },
+    });
+    assert.deepEqual(filteredQuerySeen, {
+      status: "completed",
+      runType: "historical_simulation",
+    });
+    assert.equal(olderSearchResult.status, "ready");
+    if (olderSearchResult.status === "ready") {
+      assert.equal(olderSearchResult.selectedRunId, olderEligibleRun.id);
+      assert.equal(
+        olderSearchResult.runs.some((r) => r.id === olderEligibleRun.id),
+        true
+      );
+    }
+
+    // 5. Explicitly requested demo/unvalidated run can be inspected read-only (selected, but not eligible for Top-K)
+    const explicitDemoResult = await resolveInterventionRunsAndSelection({
+      initialRunId: demoRun.id,
+      signal: new AbortController().signal,
+      fetchRuns: async () => ({
+        status: "ok",
+        data: { items: [olderEligibleRun], page: 1, pageSize: 20, totalCount: 2 },
+      }),
+      fetchRunDetail: async () => ({ status: "ok", run: demoRun }),
+    });
+    assert.equal(explicitDemoResult.status, "ready");
+    if (explicitDemoResult.status === "ready") {
+      assert.equal(explicitDemoResult.selectedRunId, demoRun.id);
+      assert.equal(isEligibleInterventionRun(demoRun), false);
+    }
+
+    // 7. Request cancellation prevents stale detail results from resolving
+    const abortController = new AbortController();
+    const cancelledResult = await resolveInterventionRunsAndSelection({
+      initialRunId: deepLinkedRun.id,
+      signal: abortController.signal,
+      fetchRuns: async () => ({
+        status: "ok",
+        data: { items: [], page: 1, pageSize: 20, totalCount: 1 },
+      }),
+      fetchRunDetail: async () => {
+        abortController.abort();
+        return { status: "ok", run: deepLinkedRun };
+      },
+    });
+    assert.equal(cancelledResult.status, "error");
+  });
+
+  it("sets searchLimitReached accurately across 500-record limit, under-limit, fifth-page hit, early hit, deep-link failure, and abort", async () => {
+    const ineligibleSimRun = {
+      ...baseRun,
+      id: "0195c7c2-0000-7000-8000-000000000031",
+      status: "completed",
+      totalScored: 0,
+    };
+    const eligibleRun = {
+      ...baseRun,
+      id: "0195c7c2-0000-7000-8000-000000000032",
+      status: "completed",
+      totalScored: 12,
+    };
+
+    // 1. Exactly 500 matching records (5 pages x 100) with no eligible run and totalCount > 500 -> searchLimitReached: true
+    let pagesFetched1 = 0;
+    const limitReachedResult = await resolveInterventionRunsAndSelection({
+      signal: new AbortController().signal,
+      fetchRuns: async (params) => {
+        if (!params.status) {
+          return {
+            status: "ok",
+            data: { items: [ineligibleSimRun], page: 1, pageSize: 20, totalCount: 550 },
+          };
+        }
+        pagesFetched1++;
+        return {
+          status: "ok",
+          data: {
+            items: Array.from({ length: 100 }, (_, idx) => ({
+              ...ineligibleSimRun,
+              id: `0195c7c2-0000-7000-8000-00000000${String(pagesFetched1 * 100 + idx).padStart(4, "0")}`,
+            })),
+            page: params.page ?? 1,
+            pageSize: 100,
+            totalCount: 550,
+          },
+        };
+      },
+    });
+    assert.equal(pagesFetched1, 5);
+    assert.equal(limitReachedResult.status, "ready");
+    if (limitReachedResult.status === "ready") {
+      assert.equal(limitReachedResult.selectedRunId, "");
+      assert.equal(limitReachedResult.searchLimitReached, true);
+    }
+
+    // 2. Fewer than 500 matching records with no eligible run -> searchLimitReached: false
+    const underLimitResult = await resolveInterventionRunsAndSelection({
+      signal: new AbortController().signal,
+      fetchRuns: async (params) => {
+        if (!params.status) {
+          return {
+            status: "ok",
+            data: { items: [ineligibleSimRun], page: 1, pageSize: 20, totalCount: 150 },
+          };
+        }
+        return {
+          status: "ok",
+          data: { items: [ineligibleSimRun], page: params.page ?? 1, pageSize: 100, totalCount: 150 },
+        };
+      },
+    });
+    assert.equal(underLimitResult.status, "ready");
+    if (underLimitResult.status === "ready") {
+      assert.equal(underLimitResult.selectedRunId, "");
+      assert.equal(underLimitResult.searchLimitReached, false);
+    }
+
+    // 3. Eligible run found on the 5th page -> searchLimitReached: false
+    const fifthPageHitResult = await resolveInterventionRunsAndSelection({
+      signal: new AbortController().signal,
+      fetchRuns: async (params) => {
+        if (!params.status) {
+          return {
+            status: "ok",
+            data: { items: [ineligibleSimRun], page: 1, pageSize: 20, totalCount: 550 },
+          };
+        }
+        const p = params.page ?? 1;
+        return {
+          status: "ok",
+          data: {
+            items: p === 5 ? [eligibleRun] : [ineligibleSimRun],
+            page: p,
+            pageSize: 100,
+            totalCount: 550,
+          },
+        };
+      },
+    });
+    assert.equal(fifthPageHitResult.status, "ready");
+    if (fifthPageHitResult.status === "ready") {
+      assert.equal(fifthPageHitResult.selectedRunId, eligibleRun.id);
+      assert.equal(fifthPageHitResult.searchLimitReached, false);
+    }
+
+    // 4. Eligible run found earlier (page 2) -> searchLimitReached: false and stops before pages 3..5
+    let pagesFetched4 = 0;
+    const earlyHitResult = await resolveInterventionRunsAndSelection({
+      signal: new AbortController().signal,
+      fetchRuns: async (params) => {
+        if (!params.status) {
+          return {
+            status: "ok",
+            data: { items: [ineligibleSimRun], page: 1, pageSize: 20, totalCount: 550 },
+          };
+        }
+        pagesFetched4++;
+        const p = params.page ?? 1;
+        return {
+          status: "ok",
+          data: {
+            items: p === 2 ? [eligibleRun] : [ineligibleSimRun],
+            page: p,
+            pageSize: 100,
+            totalCount: 550,
+          },
+        };
+      },
+    });
+    assert.equal(pagesFetched4, 2);
+    assert.equal(earlyHitResult.status, "ready");
+    if (earlyHitResult.status === "ready") {
+      assert.equal(earlyHitResult.selectedRunId, eligibleRun.id);
+      assert.equal(earlyHitResult.searchLimitReached, false);
+    }
+
+    // 5. Deep-link failure behavior remains unchanged (searchLimitReached: false)
+    const deepLinkFailResult = await resolveInterventionRunsAndSelection({
+      initialRunId: "0195c7c2-0000-7000-8000-000000000098",
+      signal: new AbortController().signal,
+      fetchRuns: async () => ({
+        status: "ok",
+        data: { items: [ineligibleSimRun], page: 1, pageSize: 20, totalCount: 550 },
+      }),
+      fetchRunDetail: async () => ({
+        status: "not-found",
+        message: "Tahmin çalıştırması bulunamadı.",
+      }),
+    });
+    assert.equal(deepLinkFailResult.status, "ready");
+    if (deepLinkFailResult.status === "ready") {
+      assert.equal(deepLinkFailResult.selectedRunId, "");
+      assert.equal(deepLinkFailResult.searchLimitReached, false);
+      assert.equal(deepLinkFailResult.requestedRunError?.status, "not-found");
+    }
+
+    // 6. Aborted search does not return a misleading searchLimitReached result
+    const abortCtrl = new AbortController();
+    const abortedSearchResult = await resolveInterventionRunsAndSelection({
+      signal: abortCtrl.signal,
+      fetchRuns: async (params) => {
+        if (!params.status) {
+          return {
+            status: "ok",
+            data: { items: [ineligibleSimRun], page: 1, pageSize: 20, totalCount: 550 },
+          };
+        }
+        abortCtrl.abort();
+        return {
+          status: "ok",
+          data: { items: [ineligibleSimRun], page: 1, pageSize: 100, totalCount: 550 },
+        };
+      },
+    });
+    assert.equal(abortedSearchResult.status, "error");
   });
 });

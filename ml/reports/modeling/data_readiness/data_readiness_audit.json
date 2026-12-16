@@ -1,0 +1,790 @@
+{
+  "audit_version": "1.1.0",
+  "config": {
+    "tables_dir": "ml/data/processed/tables",
+    "manifest_path": "ml/reports/modeling/feature_manifest.json",
+    "train_observation_date": "2023-12-31",
+    "test_observation_date": "2024-12-31",
+    "cutoff_date": "2025-12-31",
+    "horizon_days": 365
+  },
+  "source_coverage_and_holdout": {
+    "coverage_start_date": "2023-01-01",
+    "coverage_end_date": "2025-12-31",
+    "coverage_basis": "declared_by_source",
+    "independently_verified": false,
+    "observed_max_started_at": "2025-10-25",
+    "observed_max_ended_at": "2025-12-30",
+    "label_observability_assumption": "Negative churn labels (ended_at IS NULL or ended_at > window_end_date) assume complete event capture through declared cutoff date 2025-12-31 without right-censoring unobserved cancellations.",
+    "has_independent_external_holdout": false
+  },
+  "billing_coverage": {
+    "population_invoice_coverage": {
+      "total_subscriptions": 2000,
+      "covered_subscriptions": 120,
+      "population_coverage_rate": 0.06,
+      "min_sorted_rank": 0,
+      "max_sorted_rank": 119,
+      "rank_span": 120,
+      "rank_span_ratio": 0.06,
+      "span_density": 1.0,
+      "in_leading_block_ratio": 1.0,
+      "heuristic_id_order_concentrated": true
+    },
+    "population_payment_coverage": {
+      "total_subscriptions": 2000,
+      "covered_subscriptions": 118,
+      "population_coverage_rate": 0.059,
+      "min_sorted_rank": 0,
+      "max_sorted_rank": 117,
+      "rank_span": 118,
+      "rank_span_ratio": 0.059,
+      "span_density": 1.0,
+      "in_leading_block_ratio": 1.0,
+      "heuristic_id_order_concentrated": true
+    },
+    "heuristic_metadata": {
+      "classification_nature": "descriptive_heuristic_only",
+      "leading_block_threshold": 0.9,
+      "rank_span_ratio_threshold": 0.5,
+      "sorted_id_order_note": "Lexicographical subscription_id ordering is not verified to represent actual source creation order; heuristic concentration is not proof of causality or selection bias."
+    },
+    "descriptive_coverage_by_plan": [
+      {
+        "plan_id": "PLN_ENTERPRISE",
+        "total_subscriptions": 104,
+        "covered_subscriptions": 3,
+        "coverage_rate": 0.028846
+      },
+      {
+        "plan_id": "PLN_GROWTH",
+        "total_subscriptions": 669,
+        "covered_subscriptions": 42,
+        "coverage_rate": 0.06278
+      },
+      {
+        "plan_id": "PLN_SCALE",
+        "total_subscriptions": 272,
+        "covered_subscriptions": 15,
+        "coverage_rate": 0.055147
+      },
+      {
+        "plan_id": "PLN_STARTER",
+        "total_subscriptions": 955,
+        "covered_subscriptions": 60,
+        "coverage_rate": 0.062827
+      }
+    ],
+    "descriptive_coverage_by_segment": [
+      {
+        "segment": "SMB",
+        "total_subscriptions": 1407,
+        "covered_subscriptions": 90,
+        "coverage_rate": 0.063966
+      },
+      {
+        "segment": "enterprise",
+        "total_subscriptions": 121,
+        "covered_subscriptions": 5,
+        "coverage_rate": 0.041322
+      },
+      {
+        "segment": "mid_market",
+        "total_subscriptions": 472,
+        "covered_subscriptions": 25,
+        "coverage_rate": 0.052966
+      }
+    ],
+    "cohort_t0_coverage": [
+      {
+        "observation_date": "2023-12-31",
+        "eligible_subscriptions": 660,
+        "invoices_at_t0": 210,
+        "payments_at_t0": 202,
+        "cohort_subscriptions_with_invoices_at_t0": 33,
+        "cohort_invoice_coverage_rate": 0.05,
+        "cohort_subscriptions_with_payments_at_t0": 30,
+        "cohort_payment_coverage_rate": 0.045455,
+        "descriptive_churn_rate_with_invoices_at_t0": 0.212121,
+        "descriptive_churn_rate_without_invoices_at_t0": 0.192982
+      },
+      {
+        "observation_date": "2024-12-31",
+        "eligible_subscriptions": 1242,
+        "invoices_at_t0": 917,
+        "payments_at_t0": 946,
+        "cohort_subscriptions_with_invoices_at_t0": 78,
+        "cohort_invoice_coverage_rate": 0.062802,
+        "cohort_subscriptions_with_payments_at_t0": 76,
+        "cohort_payment_coverage_rate": 0.061192,
+        "descriptive_churn_rate_with_invoices_at_t0": 0.141026,
+        "descriptive_churn_rate_without_invoices_at_t0": 0.146907
+      }
+    ],
+    "note": "Descriptive coverage only; no causal or statistical significance claims are made. Billing records are evaluated strictly on or before T0."
+  },
+  "temporal_density": {
+    "accounts.created_at": {
+      "valid_count": 1999,
+      "missing_count": 1,
+      "declared_coverage_start_date": "2023-01-01",
+      "declared_coverage_end_date": "2025-12-31",
+      "observed_min_date": "2023-01-01",
+      "observed_max_date": "2025-09-30",
+      "days_between_observed_max_and_declared_end": 92,
+      "quarters": [
+        {
+          "quarter": "2023Q1",
+          "count": 166,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q2",
+          "count": 171,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q3",
+          "count": 183,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q4",
+          "count": 203,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q1",
+          "count": 169,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q2",
+          "count": 171,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q3",
+          "count": 205,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q4",
+          "count": 194,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q1",
+          "count": 165,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q2",
+          "count": 186,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q3",
+          "count": 186,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q4",
+          "count": 0,
+          "is_partial_period": false,
+          "zero_event_position": "trailing"
+        }
+      ],
+      "partial_quarters": [],
+      "leading_zero_quarters": [],
+      "interior_zero_quarters": [],
+      "trailing_zero_quarters": [
+        "2025Q4"
+      ],
+      "zero_event_periods_not_auto_classified_as_outage": true,
+      "completeness_claim": "unverified_source_capture"
+    },
+    "subscriptions.started_at": {
+      "valid_count": 1999,
+      "missing_count": 1,
+      "declared_coverage_start_date": "2023-01-01",
+      "declared_coverage_end_date": "2025-12-31",
+      "observed_min_date": "2023-01-08",
+      "observed_max_date": "2025-10-25",
+      "days_between_observed_max_and_declared_end": 67,
+      "quarters": [
+        {
+          "quarter": "2023Q1",
+          "count": 135,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q2",
+          "count": 177,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q3",
+          "count": 182,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q4",
+          "count": 196,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q1",
+          "count": 172,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q2",
+          "count": 178,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q3",
+          "count": 199,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q4",
+          "count": 189,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q1",
+          "count": 169,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q2",
+          "count": 186,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q3",
+          "count": 193,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q4",
+          "count": 23,
+          "is_partial_period": false,
+          "zero_event_position": null
+        }
+      ],
+      "partial_quarters": [],
+      "leading_zero_quarters": [],
+      "interior_zero_quarters": [],
+      "trailing_zero_quarters": [],
+      "zero_event_periods_not_auto_classified_as_outage": true,
+      "completeness_claim": "unverified_source_capture"
+    },
+    "subscriptions.ended_at": {
+      "valid_count": 410,
+      "missing_count": 1590,
+      "declared_coverage_start_date": "2023-01-01",
+      "declared_coverage_end_date": "2025-12-31",
+      "observed_min_date": "2023-04-26",
+      "observed_max_date": "2025-12-30",
+      "days_between_observed_max_and_declared_end": 1,
+      "quarters": [
+        {
+          "quarter": "2023Q1",
+          "count": 0,
+          "is_partial_period": false,
+          "zero_event_position": "leading"
+        },
+        {
+          "quarter": "2023Q2",
+          "count": 4,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q3",
+          "count": 10,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q4",
+          "count": 16,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q1",
+          "count": 30,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q2",
+          "count": 30,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q3",
+          "count": 41,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q4",
+          "count": 55,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q1",
+          "count": 56,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q2",
+          "count": 56,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q3",
+          "count": 44,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q4",
+          "count": 68,
+          "is_partial_period": false,
+          "zero_event_position": null
+        }
+      ],
+      "partial_quarters": [],
+      "leading_zero_quarters": [
+        "2023Q1"
+      ],
+      "interior_zero_quarters": [],
+      "trailing_zero_quarters": [],
+      "zero_event_periods_not_auto_classified_as_outage": true,
+      "completeness_claim": "unverified_source_capture"
+    },
+    "invoices.invoice_date": {
+      "valid_count": 1999,
+      "missing_count": 1,
+      "declared_coverage_start_date": "2023-01-01",
+      "declared_coverage_end_date": "2025-12-31",
+      "observed_min_date": "2023-01-21",
+      "observed_max_date": "2025-12-28",
+      "days_between_observed_max_and_declared_end": 3,
+      "quarters": [
+        {
+          "quarter": "2023Q1",
+          "count": 14,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q2",
+          "count": 46,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q3",
+          "count": 59,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q4",
+          "count": 91,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q1",
+          "count": 120,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q2",
+          "count": 160,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q3",
+          "count": 199,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q4",
+          "count": 228,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q1",
+          "count": 245,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q2",
+          "count": 262,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q3",
+          "count": 289,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q4",
+          "count": 286,
+          "is_partial_period": false,
+          "zero_event_position": null
+        }
+      ],
+      "partial_quarters": [],
+      "leading_zero_quarters": [],
+      "interior_zero_quarters": [],
+      "trailing_zero_quarters": [],
+      "zero_event_periods_not_auto_classified_as_outage": true,
+      "completeness_claim": "unverified_source_capture"
+    },
+    "payments.attempted_at": {
+      "valid_count": 1999,
+      "missing_count": 1,
+      "declared_coverage_start_date": "2023-01-01",
+      "declared_coverage_end_date": "2025-12-31",
+      "observed_min_date": "2023-01-24",
+      "observed_max_date": "2025-12-27",
+      "days_between_observed_max_and_declared_end": 4,
+      "quarters": [
+        {
+          "quarter": "2023Q1",
+          "count": 13,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q2",
+          "count": 45,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q3",
+          "count": 54,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2023Q4",
+          "count": 90,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q1",
+          "count": 124,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q2",
+          "count": 165,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q3",
+          "count": 210,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2024Q4",
+          "count": 246,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q1",
+          "count": 249,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q2",
+          "count": 265,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q3",
+          "count": 313,
+          "is_partial_period": false,
+          "zero_event_position": null
+        },
+        {
+          "quarter": "2025Q4",
+          "count": 225,
+          "is_partial_period": false,
+          "zero_event_position": null
+        }
+      ],
+      "partial_quarters": [],
+      "leading_zero_quarters": [],
+      "interior_zero_quarters": [],
+      "trailing_zero_quarters": [],
+      "zero_event_periods_not_auto_classified_as_outage": true,
+      "completeness_claim": "unverified_source_capture"
+    }
+  },
+  "feature_temporal_reliability": {
+    "source_date_checks": {
+      "accounts.created_at": {
+        "parseable_non_null_total": 1999,
+        "all_cohorts_valid_and_le_t0": true,
+        "cohorts": {
+          "2023-12-31": {
+            "cohort_size": 660,
+            "subscriptions_started_at_valid_and_le_t0": true,
+            "accounts_created_at_valid_and_le_t0": true
+          },
+          "2024-12-31": {
+            "cohort_size": 1242,
+            "subscriptions_started_at_valid_and_le_t0": true,
+            "accounts_created_at_valid_and_le_t0": true
+          }
+        }
+      },
+      "subscriptions.started_at": {
+        "parseable_non_null_total": 1999,
+        "all_cohorts_valid_and_le_t0": true,
+        "cohorts": {
+          "2023-12-31": {
+            "cohort_size": 660,
+            "subscriptions_started_at_valid_and_le_t0": true,
+            "accounts_created_at_valid_and_le_t0": true
+          },
+          "2024-12-31": {
+            "cohort_size": 1242,
+            "subscriptions_started_at_valid_and_le_t0": true,
+            "accounts_created_at_valid_and_le_t0": true
+          }
+        }
+      }
+    },
+    "features": [
+      {
+        "feature": "region",
+        "source_table": "accounts",
+        "source_column": "region",
+        "manifest_declared_reliability": "assumed",
+        "feature_source_capture_verified": false,
+        "point_in_time_derivation_status": "not_date_anchored_static_attribute",
+        "source_event_reliability_status": "unverified_without_historical_snapshot",
+        "snapshot_coverage_status": "no_snapshot",
+        "historical_snapshot_verified": false,
+        "snapshot_covered_entities": 0,
+        "snapshot_missing_entities": 0,
+        "snapshot_total_entities": 0,
+        "snapshot_coverage_rate": 0.0,
+        "rationale": "No historical snapshot table covering entity 'account_id', column 'region', and validity timestamp."
+      },
+      {
+        "feature": "region_missing_flag",
+        "source_table": "accounts",
+        "source_column": "region",
+        "manifest_declared_reliability": "assumed",
+        "feature_source_capture_verified": false,
+        "point_in_time_derivation_status": "not_date_anchored_static_attribute",
+        "source_event_reliability_status": "unverified_without_historical_snapshot",
+        "snapshot_coverage_status": "no_snapshot",
+        "historical_snapshot_verified": false,
+        "snapshot_covered_entities": 0,
+        "snapshot_missing_entities": 0,
+        "snapshot_total_entities": 0,
+        "snapshot_coverage_rate": 0.0,
+        "rationale": "No historical snapshot table covering entity 'account_id', column 'region', and validity timestamp."
+      },
+      {
+        "feature": "segment",
+        "source_table": "accounts",
+        "source_column": "segment",
+        "manifest_declared_reliability": "assumed",
+        "feature_source_capture_verified": false,
+        "point_in_time_derivation_status": "not_date_anchored_static_attribute",
+        "source_event_reliability_status": "unverified_without_historical_snapshot",
+        "snapshot_coverage_status": "no_snapshot",
+        "historical_snapshot_verified": false,
+        "snapshot_covered_entities": 0,
+        "snapshot_missing_entities": 0,
+        "snapshot_total_entities": 0,
+        "snapshot_coverage_rate": 0.0,
+        "rationale": "No historical snapshot table covering entity 'account_id', column 'segment', and validity timestamp."
+      },
+      {
+        "feature": "acquisition_channel",
+        "source_table": "accounts",
+        "source_column": "acquisition_channel",
+        "manifest_declared_reliability": "verified",
+        "feature_source_capture_verified": false,
+        "point_in_time_derivation_status": "not_date_anchored_static_attribute",
+        "source_event_reliability_status": "unverified_without_historical_snapshot",
+        "snapshot_coverage_status": "no_snapshot",
+        "historical_snapshot_verified": false,
+        "snapshot_covered_entities": 0,
+        "snapshot_missing_entities": 0,
+        "snapshot_total_entities": 0,
+        "snapshot_coverage_rate": 0.0,
+        "rationale": "No historical snapshot table covering entity 'account_id', column 'acquisition_channel', and validity timestamp."
+      },
+      {
+        "feature": "account_age_days_at_t0",
+        "source_table": "accounts",
+        "source_column": "created_at",
+        "manifest_declared_reliability": "verified",
+        "feature_source_capture_verified": false,
+        "point_in_time_derivation_status": "verified_from_t0_bounded_source_date",
+        "source_event_reliability_status": "unverified_source_capture",
+        "snapshot_coverage_status": "not_applicable_date_anchored",
+        "historical_snapshot_verified": false,
+        "snapshot_covered_entities": null,
+        "snapshot_missing_entities": null,
+        "snapshot_total_entities": null,
+        "snapshot_coverage_rate": null,
+        "rationale": "T0-bounded derivation from 'accounts.created_at' valid=True; explicit feature-level source capture evidence=False."
+      },
+      {
+        "feature": "subscription_tenure_days_at_t0",
+        "source_table": "subscriptions",
+        "source_column": "started_at",
+        "manifest_declared_reliability": "verified",
+        "feature_source_capture_verified": false,
+        "point_in_time_derivation_status": "verified_from_t0_bounded_source_date",
+        "source_event_reliability_status": "unverified_source_capture",
+        "snapshot_coverage_status": "not_applicable_date_anchored",
+        "historical_snapshot_verified": false,
+        "snapshot_covered_entities": null,
+        "snapshot_missing_entities": null,
+        "snapshot_total_entities": null,
+        "snapshot_coverage_rate": null,
+        "rationale": "T0-bounded derivation from 'subscriptions.started_at' valid=True; explicit feature-level source capture evidence=False."
+      },
+      {
+        "feature": "subscription_start_month",
+        "source_table": "subscriptions",
+        "source_column": "started_at",
+        "manifest_declared_reliability": "verified",
+        "feature_source_capture_verified": false,
+        "point_in_time_derivation_status": "verified_from_t0_bounded_source_date",
+        "source_event_reliability_status": "unverified_source_capture",
+        "snapshot_coverage_status": "not_applicable_date_anchored",
+        "historical_snapshot_verified": false,
+        "snapshot_covered_entities": null,
+        "snapshot_missing_entities": null,
+        "snapshot_total_entities": null,
+        "snapshot_coverage_rate": null,
+        "rationale": "T0-bounded derivation from 'subscriptions.started_at' valid=True; explicit feature-level source capture evidence=False."
+      },
+      {
+        "feature": "plan_name",
+        "source_table": "plans",
+        "source_column": "plan_name",
+        "manifest_declared_reliability": "assumed",
+        "feature_source_capture_verified": false,
+        "point_in_time_derivation_status": "not_date_anchored_static_attribute",
+        "source_event_reliability_status": "unverified_without_historical_snapshot",
+        "snapshot_coverage_status": "no_snapshot",
+        "historical_snapshot_verified": false,
+        "snapshot_covered_entities": 0,
+        "snapshot_missing_entities": 0,
+        "snapshot_total_entities": 0,
+        "snapshot_coverage_rate": 0.0,
+        "rationale": "No historical snapshot table covering entity 'plan_id', column 'plan_name', and validity timestamp."
+      }
+    ],
+    "unverified_or_assumed_features": [
+      "region",
+      "region_missing_flag",
+      "segment",
+      "acquisition_channel",
+      "account_age_days_at_t0",
+      "subscription_tenure_days_at_t0",
+      "subscription_start_month",
+      "plan_name"
+    ],
+    "manifest_verified_without_source_audit_log": [
+      "acquisition_channel"
+    ],
+    "quarantined_temporal_or_low_coverage_columns": [
+      "seats",
+      "mrr",
+      "additional_seats",
+      "total_invoices",
+      "total_payment_attempts",
+      "total_payment_failures",
+      "payment_failure_rate",
+      "total_amount_billed",
+      "total_amount_paid",
+      "has_billing_data",
+      "has_payment_data"
+    ]
+  },
+  "decision": {
+    "exploratory_research_status": "allowed_with_constraints",
+    "production_candidate_status": "blocked",
+    "billing_feature_eligibility": {
+      "status": "restricted_to_subset_only",
+      "eligible_for_population_wide_models": false,
+      "population_invoice_coverage_rate": 0.06,
+      "heuristic_id_order_concentrated": true,
+      "reason": "Billing records cover 120/2000 (6.00%) subscriptions; they are restricted to a subset and do not support population-wide billing features, though non-billing models are not blocked by billing coverage alone."
+    },
+    "blocking_reasons": [
+      "source_coverage.independently_verified is false: label observability through cutoff is declared by source rather than independently verified.",
+      "No untouched independent external holdout exists; existing 2024 cohort was reused across prior experiments.",
+      "Model features lack independent source reliability or historical snapshot verification: region, region_missing_flag, segment, acquisition_channel, account_age_days_at_t0, subscription_tenure_days_at_t0, subscription_start_month, plan_name"
+    ],
+    "exploratory_constraints": [
+      "Use training-only CV for feature/model exploration; do not treat 2024 cohort as an independent holdout.",
+      "Do not generalize billing features from the covered subset to the full population.",
+      "Distinguish T0-bounded date derivation from independent source event reliability in all reports."
+    ]
+  }
+}

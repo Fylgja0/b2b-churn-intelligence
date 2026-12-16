@@ -345,6 +345,20 @@ Top-K test kovalarında (`Top-5%`: Precision `0.2000`, Lift `1.10x`; `Top-10%`: 
 > 4. **Üretim Kanıtı Değildir:** Temporal backtest sonuçları, burada değerlendirilen ayrı adayın (`baseline_gb_region_included__baseline`) üretim başarısını kanıtlamaz. Depodaki mevcut `1.0.0-prototype` artifact'ının yalnızca tarihsel prototip / demo sınırında tutulması ise bu backtest sonuçlarından değil, kendi `prototype_historical_demo_candidate` validation durumundan ve bağımsız dış doğrulamasının bulunmamasından kaynaklanır.
 > 5. **Artifact Değişmezliği:** Temporal backtest aşamasında kalibrasyon veya eşik optimizasyonu yapılmamış ve üretim/prototip `.joblib` model artifact'ı değiştirilmemiş ya da üzerine yazılmamıştır.
 
+### 6.9. Veri Hazırlığı ve Point-in-Time Güvenilirlik Denetimi (`audit_data_readiness.py`)
+
+`ml/src/data/validation.py` içindeki 39 yapısal bütünlük kontrolünü tekrarlamadan; kaynak kapsamını, billing ID-sıralı yoğunlaşmasını, kısmi/tam dönem dağılımını, manifestin *temporal reliability* beyanlarını (`acquisition_channel`, `region_missing_flag`, `region`, `segment`, `plan_name` için T0 kohort entity kapsamasını `no_snapshot` / `partial_snapshot_coverage` / `full_cohort_snapshot_coverage` olarak ayırarak) ve bağımsız holdout eksikliğini denetleyen salt okunur bir denetim modülüdür.
+
+```bash
+python -m ml.src.evaluation.audit_data_readiness
+```
+
+*Çıktılar:* `ml/reports/modeling/data_readiness/data_readiness_audit.json`, `ml/reports/modeling/data_readiness/data_readiness_audit.md`.
+
+- **`exploratory_research_status`**: Mevcut kısıtlar altında (`training-only CV`, betimleyici analiz) keşifsel araştırmaya izin verilir (`allowed_with_constraints`).
+- **`production_candidate_status`**: `source_coverage.independently_verified=false`, bağımsız dış holdout eksikliği ve özellikler için bağımsız kaynak güvenilirliği / tarihsel snapshot kanıtı bulunmaması nedeniyle engellidir (`blocked`).
+- **`billing_feature_eligibility`**: Faturalama ve ödeme kayıtlarının kapsamı tüm popülasyona genellenemediği için (`restricted_to_subset_only`), billing öznitelikleri alt-kohort dışına çıkarılmaz; ancak billing özniteliği kullanmayan modeller yalnızca bu nedenle engellenmez.
+
 ---
 
 ## 7. Güncel Sınırlamalar ve Gelecek Geliştirme Alanları

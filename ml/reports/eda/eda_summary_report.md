@@ -88,7 +88,7 @@ Hesaplanan parametreler: $\chi^2$ test istatistiği, serbestlik derecesi (dof), 
 
 ### 2.7. IQR Yöntemiyle Aykırı Değer Analizi
 
-| Değişken | Q1 | Q3 | IQR | Alt Sınır | Üst Sınır | Aykırı Sayısı | Geçerli Gözlem Oranı (%) |
+| Değişken | Q1 | Q3 | IQR | Alt Sınır | Üst Sınır | Aykırı Sayısı | Aykırı Değer Oranı (%) |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `mrr` | 49.00 | 223.00 | 174.00 | -212.00 | 484.00 | 376 | %18.80 |
 | `seats` | 4.00 | 23.00 | 19.00 | -24.50 | 51.50 | 338 | %16.90 |

@@ -235,3 +235,170 @@ def test_cochran_violation_reporting_excludes_uncomputed_tests(tmp_path: Path) -
     assert "`errored_col`" not in violation_section
     assert "`valid_met`" not in violation_section
 
+
+def test_descriptive_statistics_normal_missing_empty_and_constant() -> None:
+    """Verifies descriptive statistics across normal, missing, empty, and constant columns."""
+    from ml.src.eda.statistics import compute_descriptive_statistics
+
+    df = pd.DataFrame({
+        "account_id": [1, 2, 3, 4, 5],
+        "mrr": [100.0, 200.0, 300.0, 400.0, 500.0],
+        "seats": [5.0, None, 15.0, 20.0, None],
+        "constant_col": [42.0, 42.0, 42.0, 42.0, 42.0],
+    })
+
+    stats = compute_descriptive_statistics(df, columns=["account_id", "mrr", "seats", "constant_col"])
+    assert "account_id" not in stats  # ID column must be excluded
+    assert stats["mrr"]["count"] == 5
+    assert stats["mrr"]["missing_count"] == 0
+    assert stats["mrr"]["mean"] == 300.0
+    assert stats["mrr"]["median"] == 300.0
+    assert stats["mrr"]["min"] == 100.0
+    assert stats["mrr"]["max"] == 500.0
+    assert stats["mrr"]["q1"] == 200.0
+    assert stats["mrr"]["q3"] == 400.0
+
+    assert stats["seats"]["count"] == 3
+    assert stats["seats"]["missing_count"] == 2
+    assert stats["seats"]["missing_pct"] == 40.0
+    assert stats["seats"]["median"] == 15.0
+
+    assert stats["constant_col"]["std"] == 0.0
+    assert stats["constant_col"]["min"] == 42.0
+    assert stats["constant_col"]["max"] == 42.0
+
+    empty_df = pd.DataFrame({"mrr": pd.Series(dtype="float64")})
+    empty_stats = compute_descriptive_statistics(empty_df, columns=["mrr"])
+    assert empty_stats["mrr"]["count"] == 0
+    assert empty_stats["mrr"]["mean"] is None
+    assert empty_stats["mrr"]["std"] is None
+
+
+def test_iqr_outlier_analysis_detects_outliers_without_mutating_data() -> None:
+    """Verifies IQR bounds, outlier counts, and that source DataFrame is never mutated."""
+    from ml.src.eda.statistics import compute_iqr_outlier_analysis
+
+    df = pd.DataFrame({
+        "mrr": [10.0, 12.0, 14.0, 15.0, 16.0, 18.0, 20.0, 200.0],
+        "constant_col": [5.0] * 8,
+        "missing_col": [None] * 8,
+    })
+    original_copy = df.copy()
+
+    result = compute_iqr_outlier_analysis(df, columns=["mrr", "constant_col", "missing_col"])
+    pd.testing.assert_frame_equal(df, original_copy)
+    assert result["action_taken"] == "diagnostic_only_no_removal_or_clipping"
+
+    mrr_out = result["variables"]["mrr"]
+    assert mrr_out["outlier_count"] == 1
+    assert mrr_out["upper_outlier_count"] == 1
+    assert mrr_out["lower_outlier_count"] == 0
+    assert mrr_out["outlier_pct"] == 12.5
+    assert mrr_out["iqr"] == pytest.approx(mrr_out["q3"] - mrr_out["q1"], abs=1e-2)
+
+    const_out = result["variables"]["constant_col"]
+    assert const_out["iqr"] == 0.0
+    assert const_out["outlier_count"] == 0
+    assert const_out["is_zero_iqr"] is True
+
+    miss_out = result["variables"]["missing_col"]
+    assert miss_out["count"] == 0
+    assert miss_out["q1"] is None
+    assert miss_out["outlier_count"] == 0
+
+
+def test_correlation_analysis_excludes_ids_target_leakage_and_constants() -> None:
+    """Verifies Pearson/Spearman calculations and strict exclusion of ID, target, leakage, and constant columns."""
+    from ml.src.eda.statistics import compute_correlation_analysis
+
+    df = pd.DataFrame({
+        "account_id": [1, 2, 3, 4, 5, 6],
+        "subscription_id": [10, 20, 30, 40, 50, 60],
+        "mrr": [10.0, 20.0, 30.0, 40.0, 50.0, 100.0],
+        "seats": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        "additional_seats": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],  # constant
+        "tenure_days": [300.0, 250.0, 200.0, 150.0, 100.0, 50.0],  # leakage
+        "churn": [0, 0, 0, 1, 1, 1],  # target
+    })
+
+    corr = compute_correlation_analysis(
+        df,
+        feature_columns=["account_id", "subscription_id", "mrr", "seats", "additional_seats", "tenure_days", "churn"],
+    )
+
+    assert corr["analyzed_features"] == ["mrr", "seats"]
+    assert set(corr["excluded_columns"]["id_columns"]) == {"account_id", "subscription_id"}
+    assert corr["excluded_columns"]["target_columns"] == ["churn"]
+    assert corr["excluded_columns"]["leakage_columns"] == ["tenure_days"]
+    assert corr["excluded_columns"]["constant_columns"] == ["additional_seats"]
+
+    # Spearman rank correlation between strictly increasing mrr and seats is 1.0; Pearson is < 1.0 due to jump to 100
+    assert corr["spearman_matrix"]["mrr"]["seats"] == 1.0
+    assert 0.85 < corr["pearson_matrix"]["mrr"]["seats"] < 1.0
+    assert "leakage_variable_tenure_days_vs_churn" in corr["target_and_leakage_assessment"]
+    assert "features_vs_target_churn" in corr["target_and_leakage_assessment"]
+
+
+def test_eda_report_generation_is_deterministic(tmp_path: Path, eda_dataset: pd.DataFrame, clean_tables: dict[str, pd.DataFrame]) -> None:
+    """Verifies that running compute_metrics and write_reports twice produces byte-identical JSON and Markdown files."""
+    dir_a = tmp_path / "run_a"
+    dir_b = tmp_path / "run_b"
+    dir_a.mkdir()
+    dir_b.mkdir()
+
+    eda_a = SaasChurnEDA(reports_dir=dir_a)
+    eda_b = SaasChurnEDA(reports_dir=dir_b)
+
+    metrics_a = eda_a.compute_metrics(eda_dataset, clean_tables)
+    metrics_b = eda_b.compute_metrics(eda_dataset, clean_tables)
+
+    eda_a.write_reports(metrics_a)
+    eda_b.write_reports(metrics_b)
+
+    assert (dir_a / "eda_metrics.json").read_text(encoding="utf-8") == (dir_b / "eda_metrics.json").read_text(encoding="utf-8")
+    assert (dir_a / "eda_summary_report.md").read_text(encoding="utf-8") == (dir_b / "eda_summary_report.md").read_text(encoding="utf-8")
+
+
+def test_statistics_handle_infinite_values_non_numeric_and_exact_iqr_boundaries() -> None:
+    """Verifies +/-inf coercion, non-numeric string handling, and that exact IQR bounds are NOT flagged as outliers."""
+    import json
+    import numpy as np
+    from ml.src.eda.statistics import (
+        compute_correlation_analysis,
+        compute_descriptive_statistics,
+        compute_iqr_outlier_analysis,
+    )
+
+    # Exact IQR boundary test: Q1=10, Q3=20, IQR=10 -> lower=-5, upper=35.
+    # Values -5.0 and 35.0 sit exactly on the bounds and MUST NOT be counted as outliers.
+    df = pd.DataFrame({
+        "mrr": [-5.0, 10.0, 10.0, 15.0, 20.0, 20.0, 35.0, np.inf, -np.inf],
+        "seats": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, np.inf, 8.0],
+        "non_numeric": ["a", "b", "c", "d", "e", "f", "g", "h", "i"],
+    })
+
+    desc = compute_descriptive_statistics(df, columns=["mrr", "non_numeric"])
+    assert desc["mrr"]["count"] == 7  # inf and -inf excluded
+    assert desc["mrr"]["missing_count"] == 2
+    assert desc["mrr"]["min"] == -5.0
+    assert desc["mrr"]["max"] == 35.0
+    assert desc["non_numeric"]["count"] == 0
+    assert desc["non_numeric"]["mean"] is None
+
+    outliers = compute_iqr_outlier_analysis(df, columns=["mrr"])
+    mrr_out = outliers["variables"]["mrr"]
+    assert mrr_out["count"] == 7
+    assert mrr_out["q1"] == 10.0
+    assert mrr_out["q3"] == 20.0
+    assert mrr_out["lower_bound"] == -5.0
+    assert mrr_out["upper_bound"] == 35.0
+    assert mrr_out["outlier_count"] == 0  # exact boundary values are not outliers
+
+    corr = compute_correlation_analysis(df, feature_columns=["mrr", "seats", "non_numeric"])
+    assert corr["analyzed_features"] == ["mrr", "seats"]
+    assert "non_numeric" in corr["excluded_columns"]["empty_columns"]
+    assert corr["pairwise_n"]["mrr"]["seats"] == 7
+    assert corr["spearman_matrix"]["mrr"]["seats"] is not None
+
+    # Strict RFC 8259 JSON serialization check (must never contain NaN/Infinity)
+    json.dumps({"desc": desc, "outliers": outliers, "corr": corr}, allow_nan=False)

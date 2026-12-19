@@ -10,9 +10,9 @@ Bu rehber, 4 servisli izole E2E Docker Compose ortamının (`postgres` → `db-b
 | --- | --- | --- |
 | **PostgreSQL** | Harici yönetilen Neon / PostgreSQL | İzole `postgres:17-alpine` container (`e2e_pgdata` volume) |
 | **Migration & Model Bootstrap** | Otomatik yapılmaz; harici DB'de önceden uygulanmış olmalıdır | `db-bootstrap` servisi migration uygular ve E2E modelini kaydedip aktive eder |
-| **Servisler** | `ml-inference`, `api` | `postgres`, `db-bootstrap`, `ml-inference`, `api`, `frontend` |
+| **Servisler** | `ml-inference`, `api`, `frontend` | `postgres`, `db-bootstrap`, `ml-inference`, `api`, `frontend` |
 | **Ortam Dosyası** | `.env` (`.env.example`) | `.env.e2e` (`.env.e2e.example`) |
-| **Portlar** | `127.0.0.1:8080` (`api`) | Yalnızca `127.0.0.1:3000` (`frontend`); `postgres`, `ml-inference` ve `api` yalnızca iç ağda (`e2e-net`) erişilir |
+| **Portlar** | `127.0.0.1:3000` (`frontend`), `127.0.0.1:8080` (`api` loopback) | Yalnızca `127.0.0.1:3000` (`frontend`); `postgres`, `ml-inference` ve `api` yalnızca iç ağda (`e2e-net`) erişilir |
 
 > [!CAUTION]
 > `ChurnIntelligence.E2EBootstrap`, `CHURN_E2E_BOOTSTRAP_ALLOWED=true` olmadan çalışmaz ve `neon.tech`, `amazonaws.com`, `azure.com` veya `supabase.co` gibi dış barındırılan veritabanlarına bağlanmayı reddeder. Üretim API başlangıcı (`ChurnIntelligence.Api`) otomatik migration veya seed yapmaz.

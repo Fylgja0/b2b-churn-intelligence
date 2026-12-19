@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
 import os
 import tempfile
@@ -24,6 +24,15 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 from scipy.stats import chi2_contingency
+
+from ml.src.eda.statistics import (
+    COLUMN_LABELS_TR,
+    DEFAULT_DESCRIPTIVE_COLUMNS,
+    compute_correlation_analysis,
+    compute_descriptive_statistics,
+    compute_iqr_outlier_analysis,
+    summarize_data_quality,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -39,6 +48,8 @@ DEFAULT_MERGED_DATASET_PATH = ML_DIR / "data" / "processed" / "merged" / "accoun
 DEFAULT_TABLES_DIR = ML_DIR / "data" / "processed" / "tables"
 DEFAULT_FIGURES_DIR = ML_DIR / "reports" / "eda" / "figures"
 DEFAULT_EDA_REPORTS_DIR = ML_DIR / "reports" / "eda"
+DEFAULT_CLEANING_SUMMARY_PATH = ML_DIR / "reports" / "cleaning" / "cleaning_summary.json"
+DEFAULT_VALIDATION_REPORT_PATH = ML_DIR / "reports" / "cleaning" / "validation_report.json"
 
 # Set visualization theme
 sns.set_theme(style="whitegrid", palette="muted")
@@ -64,11 +75,15 @@ class SaasChurnEDA:
         tables_dir: Path = DEFAULT_TABLES_DIR,
         figures_dir: Path = DEFAULT_FIGURES_DIR,
         reports_dir: Path = DEFAULT_EDA_REPORTS_DIR,
+        cleaning_summary_path: Path = DEFAULT_CLEANING_SUMMARY_PATH,
+        validation_report_path: Path = DEFAULT_VALIDATION_REPORT_PATH,
     ) -> None:
         self.merged_path = Path(merged_path)
         self.tables_dir = Path(tables_dir)
         self.figures_dir = Path(figures_dir)
         self.reports_dir = Path(reports_dir)
+        self.cleaning_summary_path = Path(cleaning_summary_path)
+        self.validation_report_path = Path(validation_report_path)
 
     def load_data(self) -> Tuple[pd.DataFrame, Dict[str, pd.DataFrame]]:
         if not self.merged_path.exists():
@@ -88,6 +103,9 @@ class SaasChurnEDA:
         logger.info("Loading cleaned datasets for EDA...")
         df, tables = self.load_data()
 
+        logger.info("Computing EDA summary metrics...")
+        metrics = self.compute_metrics(df, tables)
+
         logger.info("Generating EDA figures...")
         self.plot_churn_distribution(df)
         self.plot_churn_by_plan(df)
@@ -101,9 +119,8 @@ class SaasChurnEDA:
         self.plot_monthly_churn_trend(df)
         self.plot_payment_failures_cohort(df)
         self.plot_invoice_coverage_breakdown(df)
-
-        logger.info("Computing EDA summary metrics...")
-        metrics = self.compute_metrics(df, tables)
+        self.plot_numeric_boxplots_iqr(df, metrics["outlier_analysis"])
+        self.plot_correlation_heatmaps(metrics["correlation_analysis"])
 
         logger.info("Writing EDA reports...")
         self.write_reports(metrics)
@@ -435,6 +452,120 @@ class SaasChurnEDA:
         plt.savefig(self.figures_dir / "12_invoice_coverage_breakdown.png", dpi=300, bbox_inches="tight")
         plt.close()
 
+    def plot_numeric_boxplots_iqr(self, df: pd.DataFrame, outlier_analysis: Dict[str, Any]) -> None:
+        """Generate Turkish boxplot grid with IQR bounds and outlier counts for core numeric variables."""
+        plot_cols = [c for c in ["mrr", "seats", "additional_seats", "monthly_price", "tenure_days"] if c in df.columns]
+        if not plot_cols:
+            return
+
+        fig, axes = plt.subplots(2, 3, figsize=(16, 9))
+        axes_flat = axes.flatten()
+        variables_info = outlier_analysis.get("variables", {})
+
+        for idx, col in enumerate(plot_cols):
+            ax = axes_flat[idx]
+            series = pd.to_numeric(df[col], errors="coerce").dropna()
+            label_tr = COLUMN_LABELS_TR.get(col, col)
+            info = variables_info.get(col, {})
+
+            sns.boxplot(x=series, ax=ax, color="#3498db", fliersize=3.5)
+            ax.set_title(f"{label_tr} Kutu Grafiği (IQR)")
+            ax.set_xlabel(label_tr)
+
+            if info and info.get("upper_bound") is not None:
+                ax.axvline(info["upper_bound"], color="#e74c3c", linestyle="--", linewidth=1.3, label=f"Üst Sınır: {info['upper_bound']:,.1f}")
+                if info.get("lower_bound") is not None and info["lower_bound"] >= 0:
+                    ax.axvline(info["lower_bound"], color="#2ecc71", linestyle=":", linewidth=1.3, label=f"Alt Sınır: {info['lower_bound']:,.1f}")
+                ax.legend(loc="lower right", fontsize=8.5)
+                ax.text(
+                    0.02,
+                    0.95,
+                    f"Q1: {info['q1']:,.1f} | Q3: {info['q3']:,.1f} | IQR: {info['iqr']:,.1f}\n"
+                    f"Aykırı: {info['outlier_count']:,} (%{info['outlier_pct']:.2f})",
+                    transform=ax.transAxes,
+                    va="top",
+                    ha="left",
+                    fontsize=8.5,
+                    bbox={"boxstyle": "round,pad=0.3", "facecolor": "white", "alpha": 0.85, "edgecolor": "#bdc3c7"},
+                )
+
+        # Use the 6th subplot for methodology note
+        note_ax = axes_flat[len(plot_cols)]
+        note_ax.axis("off")
+        note_ax.text(
+            0.05,
+            0.5,
+            "IQR Aykırı Değer Değerlendirme Notu\n\n"
+            "• Yöntem: [Q1 - 1.5×IQR, Q3 + 1.5×IQR]\n"
+            "• Otomatik silme veya kırpma UYGULANMAMIŞTIR.\n"
+            "• Scale/Enterprise paketleri ve ek koltuk\n"
+            "  talepleri doğal olarak üst kuyrukta yer alır.\n"
+            "• tenure_days değişkeni yalnızca EDA amaçlıdır;\n"
+            "  modellemede hedef sızıntısı nedeniyle\n"
+            "  kullanılmaz.",
+            va="center",
+            ha="left",
+            fontsize=10,
+            bbox={"boxstyle": "round,pad=0.6", "facecolor": "#f8f9fa", "edgecolor": "#95a5a6"},
+        )
+
+        fig.suptitle("Sayısal Değişkenlerde IQR Tabanlı Aykırı Değer İncelemesi (Kutu Grafikleri)", y=1.01)
+        plt.tight_layout()
+        plt.savefig(self.figures_dir / "13_numeric_boxplots_iqr.png", dpi=300, bbox_inches="tight")
+        plt.close()
+
+    def plot_correlation_heatmaps(self, correlation_analysis: Dict[str, Any]) -> None:
+        """Generate Turkish Pearson and Spearman correlation heatmaps for numeric features."""
+        features = correlation_analysis.get("analyzed_features", [])
+        if len(features) < 2:
+            return
+
+        labels_tr = [COLUMN_LABELS_TR.get(col, col) for col in features]
+
+        for method_key, method_title, filename in [
+            ("pearson_matrix", "Pearson Doğrusal Korelasyon Isı Haritası (Sayısal Özellikler)", "14_pearson_correlation_heatmap.png"),
+            ("spearman_matrix", "Spearman Sıra (Monotonik) Korelasyon Isı Haritası (Sayısal Özellikler)", "15_spearman_correlation_heatmap.png"),
+        ]:
+            matrix_dict = correlation_analysis.get(method_key, {})
+            if not matrix_dict:
+                continue
+
+            corr_df = pd.DataFrame(matrix_dict).loc[features, features].astype(float)
+            corr_df.index = labels_tr
+            corr_df.columns = labels_tr
+
+            fig, ax = plt.subplots(figsize=(9, 7))
+            sns.heatmap(
+                corr_df,
+                annot=True,
+                fmt=".3f",
+                cmap="coolwarm",
+                vmin=-1.0,
+                vmax=1.0,
+                center=0.0,
+                square=True,
+                linewidths=0.6,
+                cbar_kws={"label": "Korelasyon Katsayısı"},
+                ax=ax,
+            )
+            ax.set_title(method_title, pad=14)
+            ax.set_xlabel("Değişkenler")
+            ax.set_ylabel("Değişkenler")
+            plt.xticks(rotation=30, ha="right")
+            plt.yticks(rotation=0)
+            fig.text(
+                0.5,
+                -0.02,
+                "Not: ID, hedef (churn), sızıntı (tenure_days) ve %6 kapsamlı fatura sütunları hariç tutulmuştur. Korelasyon nedensellik anlamına gelmez.",
+                ha="center",
+                fontsize=9,
+                style="italic",
+                color="#555555",
+            )
+            plt.tight_layout()
+            plt.savefig(self.figures_dir / filename, dpi=300, bbox_inches="tight")
+            plt.close()
+
     def compute_metrics(self, df: pd.DataFrame, tables: Dict[str, pd.DataFrame]) -> Dict[str, Any]:
         total_accounts = len(df)
         churn_count = int(df["churn"].sum())
@@ -539,6 +670,16 @@ class SaasChurnEDA:
                     "assumptions_met": False,
                 }
 
+        descriptive_statistics = compute_descriptive_statistics(df)
+        outlier_analysis = compute_iqr_outlier_analysis(df)
+        correlation_analysis = compute_correlation_analysis(df)
+        data_quality_summary = summarize_data_quality(
+            df,
+            tables,
+            cleaning_summary_path=self.cleaning_summary_path,
+            validation_report_path=self.validation_report_path,
+        )
+
         return {
             "total_accounts": total_accounts,
             "total_subscriptions": total_accounts,
@@ -553,6 +694,10 @@ class SaasChurnEDA:
             "tenure_by_status": tenure_by_status,
             "billing_cohort_metrics": cohort_metrics,
             "region_independence_tests": region_independence_tests,
+            "descriptive_statistics": descriptive_statistics,
+            "outlier_analysis": outlier_analysis,
+            "correlation_analysis": correlation_analysis,
+            "data_quality_summary": data_quality_summary,
         }
 
     def write_reports(self, metrics: Dict[str, Any]) -> None:
@@ -560,7 +705,7 @@ class SaasChurnEDA:
         md_path = self.reports_dir / "eda_summary_report.md"
 
         with open(json_path, "w", encoding="utf-8") as f:
-            json.dump(metrics, f, indent=2)
+            json.dump(metrics, f, indent=2, allow_nan=False)
         logger.info(f"Saved EDA metrics JSON: {json_path}")
 
         md_lines = [
@@ -696,6 +841,131 @@ class SaasChurnEDA:
             "  - Ancak **bir churn tahmin modelinde doğrudan girdi özniteliği olarak kullanılması durumunda Hedef Sızıntısına (Target Leakage) yol açar**; çünkü iptal tarihi (`ended_at`) gelecekte gerçekleşen hedef olayın bilgisini içerir.",
             "  - Gelecekte makine öğrenmesi modeli eğitilmeden önce tahminin yapılacağı zaman noktası ($T_0$ / observation window) sabitlenmeli ve tenure yalnızca $T_0$ anına kadar geçen süre olarak türetilmelidir.",
             "",
+        ])
+
+        desc_stats = metrics.get("descriptive_statistics", {})
+        if desc_stats:
+            md_lines.extend([
+                "### 2.6. Sayısal Değişkenler İçin Tanımlayıcı İstatistikler",
+                "",
+                "| Değişken | Gözlem (n) | Eksik | Ortalama | Medyan | Std. Sapma | Min | Q1 (%25) | Q3 (%75) | Maks |",
+                "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+            ])
+            for col_name, stats in desc_stats.items():
+                fmt = lambda v: f"{v:,.2f}" if v is not None else "N/A"
+                md_lines.append(
+                    f"| `{col_name}` ({stats.get('label_tr', col_name)}) | {stats['count']:,} | {stats['missing_count']:,} | "
+                    f"{fmt(stats['mean'])} | {fmt(stats['median'])} | {fmt(stats['std'])} | "
+                    f"{fmt(stats['min'])} | {fmt(stats['q1'])} | {fmt(stats['q3'])} | {fmt(stats['max'])} |"
+                )
+            md_lines.extend([
+                "",
+                "> **Not**: `tenure_days` değişkenindeki 1 eksik gözlem, `subscriptions.started_at` değeri eksik olan tek kayıttan kaynaklanmaktadır. `mrr`, `seats` ve `additional_seats` değişkenlerinde sağa çarpık (right-skewed) dağılım gözlenmektedir; ortalama değerlerin medyandan belirgin biçimde yüksek olması Scale ve Enterprise paketlerinin etkisini yansıtmaktadır.",
+                "",
+            ])
+
+        outlier_info = metrics.get("outlier_analysis", {})
+        outlier_vars = outlier_info.get("variables", {})
+        if outlier_vars:
+            md_lines.extend([
+                "### 2.7. IQR Yöntemiyle Aykırı Değer Analizi",
+                "",
+                "| Değişken | Q1 | Q3 | IQR | Alt Sınır | Üst Sınır | Aykırı Sayısı | Geçerli Gözlem Oranı (%) |",
+                "|---|---:|---:|---:|---:|---:|---:|---:|",
+            ])
+            for col_name, o_data in outlier_vars.items():
+                fmt = lambda v: f"{v:,.2f}" if v is not None else "N/A"
+                md_lines.append(
+                    f"| `{col_name}` | {fmt(o_data['q1'])} | {fmt(o_data['q3'])} | {fmt(o_data['iqr'])} | "
+                    f"{fmt(o_data['lower_bound'])} | {fmt(o_data['upper_bound'])} | "
+                    f"{o_data['outlier_count']:,} | %{o_data['outlier_pct']:.2f} |"
+                )
+            md_lines.extend([
+                "",
+                f"> **İş Bağlamı ve Veri Koruma Notu**: {outlier_info.get('business_context_note', '')}",
+                "> Özellikle `additional_seats` değişkeninde Q1 ve Q3 değerleri `0.00` (IQR = `0.00`) olduğundan sıfırdan büyük her ek koltuk kaydı istatistiksel olarak IQR üst sınırının dışında görünmektedir; benzer biçimde `mrr` ve `monthly_price` üst sınırları üzerindeki gözlemler Scale ve Enterprise aboneliklerini temsil eder. Bu gözlemler hatalı veri değildir ve kesinlikle silinmemiş ya da kırpılmamıştır.",
+                "",
+            ])
+
+        corr_info = metrics.get("correlation_analysis", {})
+        analyzed_corr_cols = corr_info.get("analyzed_features", [])
+        if analyzed_corr_cols:
+            md_lines.extend([
+                "### 2.8. Sayısal Özellikler Korelasyon Analizi (Pearson ve Spearman)",
+                "",
+                f"- **Analize Dahil Edilen Sayısal Özellikler**: {', '.join(f'`{c}`' for c in analyzed_corr_cols)}",
+                f"- **Hariç Tutulan Tanımlayıcı (ID) Sütunları**: {', '.join(f'`{c}`' for c in corr_info.get('excluded_columns', {}).get('id_columns', [])) or 'Yok'}",
+                f"- **Hariç Tutulan Hedef / Sızıntı Sütunları**: {', '.join(f'`{c}`' for c in (corr_info.get('excluded_columns', {}).get('target_columns', []) + corr_info.get('excluded_columns', {}).get('leakage_columns', []))) or 'Yok'}",
+                f"- **Hariç Tutulan Sabit / Sıfır Varyanslı Sütunlar**: {', '.join(f'`{c}`' for c in corr_info.get('excluded_columns', {}).get('constant_columns', [])) or 'Yok'}",
+                "- **Eksik Değer İşleme**: Çiftler arası tam gözlem (pairwise complete observations) uygulanmıştır; analize dahil edilen 5 temel özellikte eksik gözlem bulunmamaktadır (tüm çiftler için $n = 2{,}000$). Fatura/ödeme sütunları yalnızca %6.0 kapsama sahip olduğundan tüm popülasyonu temsil eden korelasyon matrisine alınmamıştır.",
+                "",
+                "#### Pearson Korelasyon Matrisi (Doğrusal İlişki)",
+                "",
+                "| Değişken | " + " | ".join(f"`{c}`" for c in analyzed_corr_cols) + " |",
+                "|---|" + "|".join(["---:"] * len(analyzed_corr_cols)) + "|",
+            ])
+            pearson_mat = corr_info.get("pearson_matrix", {})
+            for row_col in analyzed_corr_cols:
+                vals = [
+                    f"{pearson_mat.get(row_col, {}).get(col):.4f}"
+                    if pearson_mat.get(row_col, {}).get(col) is not None
+                    else "N/A"
+                    for col in analyzed_corr_cols
+                ]
+                md_lines.append(f"| `{row_col}` | " + " | ".join(vals) + " |")
+
+            md_lines.extend([
+                "",
+                "#### Spearman Korelasyon Matrisi (Monotonik Sıra İlişkisi)",
+                "",
+                "| Değişken | " + " | ".join(f"`{c}`" for c in analyzed_corr_cols) + " |",
+                "|---|" + "|".join(["---:"] * len(analyzed_corr_cols)) + "|",
+            ])
+            spearman_mat = corr_info.get("spearman_matrix", {})
+            for row_col in analyzed_corr_cols:
+                vals = [
+                    f"{spearman_mat.get(row_col, {}).get(col):.4f}"
+                    if spearman_mat.get(row_col, {}).get(col) is not None
+                    else "N/A"
+                    for col in analyzed_corr_cols
+                ]
+                md_lines.append(f"| `{row_col}` | " + " | ".join(vals) + " |")
+
+            target_assess = corr_info.get("target_and_leakage_assessment", {})
+            if target_assess:
+                md_lines.extend([
+                    "",
+                    "#### Hedef (`churn`) ve Veri Sızıntısı Değişkenlerinin Ayrı Değerlendirmesi",
+                    "",
+                ])
+                feat_vs_target = target_assess.get("features_vs_target_churn", {}).get("correlations", {})
+                if feat_vs_target:
+                    md_lines.extend([
+                        "| Özellik | Çift Sayısı (n) | Pearson (`churn`) | Spearman (`churn`) |",
+                        "|---|---:|---:|---:|",
+                    ])
+                    for f_col, vals in feat_vs_target.items():
+                        p_str = f"{vals['pearson']:.4f}" if vals.get("pearson") is not None else "N/A"
+                        s_str = f"{vals['spearman']:.4f}" if vals.get("spearman") is not None else "N/A"
+                        md_lines.append(f"| `{f_col}` | {vals['pairwise_n']:,} | {p_str} | {s_str} |")
+                    md_lines.append("")
+
+                leak_tenure = target_assess.get("leakage_variable_tenure_days_vs_churn")
+                if leak_tenure:
+                    p_str = f"{leak_tenure['pearson']:.4f}" if leak_tenure.get("pearson") is not None else "N/A"
+                    s_str = f"{leak_tenure['spearman']:.4f}" if leak_tenure.get("spearman") is not None else "N/A"
+                    md_lines.append(
+                        f"- **Veri Sızıntısı Değerlendirmesi (`tenure_days` vs `churn`)**: Pearson = `{p_str}`, "
+                        f"Spearman = `{s_str}` ($n = {leak_tenure['pairwise_n']:,}$). {leak_tenure['leakage_warning']}"
+                    )
+
+            md_lines.extend([
+                "",
+                f"> **Nedensellik Uyarısı**: {corr_info.get('causality_disclaimer', '')}",
+                "",
+            ])
+
+        md_lines.extend([
             "## 3. Veri Seti Sınırlılıkları ve Kritik Fatura Analizi",
             "",
             "### 3.1. Fatura ve Ödeme Verisi Kapsam Sınırlılığı (Invoice Coverage Disparity)",
@@ -708,6 +978,29 @@ class SaasChurnEDA:
             f"  - Başarısız ödeme yaşamayan grupta churn oranı: %{metrics['billing_cohort_metrics']['churn_rate_without_failure']:.2f}",
             "- **Model Eğitimi Açısından Kritik Not**: Fatura ve ödeme özellikleri tüm popülasyonu temsil etmemektedir. İleride makine öğrenmesi modeli eğitilirken, ödeme özelliklerinin sadece %6'lık bir alt grupta var olduğu dikkate alınmalı; genel modelde bu değişkenler doğrudan kullanılmamalı veya eksiklik durumu özel olarak kodlanmalıdır.",
             "",
+        ])
+
+        dq = metrics.get("data_quality_summary", {})
+        if dq:
+            dup_summary = ", ".join(f"`{t}` ({c})" for t, c in dq.get("duplicates_removed_by_table", {}).items()) or "Doğrulandı"
+            val_sum = dq.get("validation_checks_summary")
+            val_str = (
+                f"{val_sum['passed_checks']}/{val_sum['total_checks']} kontrol geçti (başarısız: {val_sum['failed_checks']})"
+                if val_sum
+                else "Rapor mevcut değil"
+            )
+            md_lines.extend([
+                "### 3.2. Veri Kalitesi Bütünlüğü ve Üretim Uygunluğu Ayrımı",
+                f"- **Mükerrer Kayıt Temizliği**: Kaynak tablolardan temizlenen mükerrer satır sayıları: {dup_summary}.",
+                f"- **Eksik Bölge (`region`) Değerleri**: {dq['missing_region_count']:,} kayıt (%{dq['missing_region_pct']:.2f}); yapay olarak doldurulmamış, `NULL` korunmuştur.",
+                f"- **Aktif Aboneliklerde Boş `ended_at` Anlamı**: {dq['empty_ended_at_count']:,} boş `ended_at` kaydı ({dq['active_subscriptions_count']:,} aktif abonelik). {dq['empty_ended_at_meaning']}",
+                f"- **Fatura ve Ödeme Kapsamı**: Fatura kapsamı {dq['invoice_covered_subscriptions']:,}/{dq['total_rows']:,} (%{dq['invoice_coverage_pct']:.2f}); ödeme kapsamı {dq['payment_covered_subscriptions']:,}/{dq['total_rows']:,} (%{dq['payment_coverage_pct']:.2f}).",
+                f"- **Otomatik Veri Doğrulama Kontrolleri**: {val_str}.",
+                f"- **Araştırma Kullanımı ile Üretim Model Eğitimi Ayrımı**: {dq['research_vs_production_distinction']}",
+                "",
+            ])
+
+        md_lines.extend([
             "## 4. Oluşturulan Grafikler Listesi",
             "",
             "Tüm grafikler yüksek çözünürlükte (300 DPI) `ml/reports/eda/figures/` dizinine kaydedilmiştir:",
@@ -723,6 +1016,9 @@ class SaasChurnEDA:
             "10. `10_monthly_churn_trend.png`: 2023-2025 aylık iptal hacmi (cancellation count / volume) trendi.",
             "11. `11_payment_failures_vs_churn_cohort.png`: 120 abonelik fatura kohortunda ödeme başarısızlıkları ve churn ilişkisi.",
             "12. `12_invoice_coverage_breakdown.png`: Fatura kapsamındaki %6'lık kısıt ve kohort karşılaştırması.",
+            "13. `13_numeric_boxplots_iqr.png`: Sayısal değişkenler için IQR sınırları ve aykırı değer sayılarıyla Türkçe kutu grafikleri.",
+            "14. `14_pearson_correlation_heatmap.png`: Sayısal özellikler arası Pearson doğrusal korelasyon ısı haritası (Türkçe).",
+            "15. `15_spearman_correlation_heatmap.png`: Sayısal özellikler arası Spearman monotonik sıra korelasyon ısı haritası (Türkçe).",
             "",
             "> [!NOTE]",
             "> **Aylık İptal Grafiği Notu**: `10_monthly_churn_trend.png` grafiği aylık churn oranını değil, iptal edilen abonelik sayısını (hacmini) göstermektedir. Her ay risk altındaki aktif müşteri tabanı sabit ve net tanımlanmadığından bir oran türetilmemiştir. Mevcut sentetik veride mevsimsellik veya nedensellik hakkında yeterli kanıt bulunmadığından kesin çıkarımlardan kaçınılmalıdır.",

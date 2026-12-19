@@ -1,11 +1,14 @@
 using System.Text.Json;
+using System.Threading.RateLimiting;
 using ChurnIntelligence.Api.Authorization;
 using ChurnIntelligence.Api.Tenancy;
 using ChurnIntelligence.Domain.Tenancy;
 using ChurnIntelligence.Infrastructure;
+using ChurnIntelligence.Infrastructure.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,6 +16,53 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 
 builder.Services.AddInfrastructure(builder.Configuration);
+
+var authSecurityOptions = builder.Configuration
+    .GetSection(AuthSecurityOptions.SectionName)
+    .Get<AuthSecurityOptions>() ?? new AuthSecurityOptions();
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.ContentType = "application/problem+json; charset=utf-8";
+
+        var problem = new ProblemDetails
+        {
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = "Too many requests.",
+            Detail = "Too many authentication requests. Please retry later."
+        };
+
+        await context.HttpContext.Response.WriteAsync(
+            JsonSerializer.Serialize(problem),
+            cancellationToken);
+    };
+
+    options.AddPolicy("auth", httpContext =>
+    {
+        if (!authSecurityOptions.EnableRateLimiting)
+        {
+            return RateLimitPartition.GetNoLimiter("disabled");
+        }
+
+        var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var permitLimit = Math.Max(1, authSecurityOptions.PermitLimit);
+        var windowSeconds = Math.Max(1, authSecurityOptions.WindowSeconds);
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromSeconds(windowSeconds),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+});
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -61,6 +111,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthorization();

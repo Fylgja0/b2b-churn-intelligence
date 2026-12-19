@@ -56,6 +56,9 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(JwtOptions.SectionName))
             .ValidateOnStart();
 
+        services.AddOptions<AuthSecurityOptions>()
+            .Bind(configuration.GetSection(AuthSecurityOptions.SectionName));
+
         services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
         services.AddSingleton<IConfigureOptions<JwtBearerOptions>, ConfigureJwtBearerOptions>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();

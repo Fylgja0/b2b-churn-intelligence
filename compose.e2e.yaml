@@ -76,6 +76,7 @@ services:
       MlInference__BaseAddress: http://ml-inference:8000
       MlInference__TimeoutSeconds: ${MlInference__TimeoutSeconds:-30}
       PredictionRuns__EnableHistoricalDemo: ${PredictionRuns__EnableHistoricalDemo:-false}
+      AuthSecurity__AllowPublicRegistration: "true"
     depends_on:
       postgres:
         condition: service_healthy

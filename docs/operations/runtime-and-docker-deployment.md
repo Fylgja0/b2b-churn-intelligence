@@ -92,6 +92,12 @@ openssl rand -base64 48
 | `MlInference__BaseAddress` | Docker ağı içindeki ML servis adresi (`http://ml-inference:8000`) |
 | `MlInference__TimeoutSeconds` | Tahmin HTTP zaman aşımı süresi (saniye, varsayılan `30`) |
 | `PredictionRuns__EnableHistoricalDemo` | Varsayılan `false`; `compose.yaml` üzerinden kapalıdır, yalnızca `Development` ortamında açık konfigürasyonla etkinleştirilir |
+| `AuthSecurity__AllowPublicRegistration` | Varsayılan `false` (`compose.yaml` içinde); üretimde açık kendi kendine kayıt kapalı tutulmalıdır |
+| `AuthSecurity__EnableRateLimiting` | Varsayılan `true`; `/api/auth/login` ve `/api/auth/register` uç noktalarında IP bazlı sabit pencere hız sınırlaması |
+| `AuthSecurity__PermitLimit` | Pencere başına izin verilen auth istek sayısı (üretim Compose varsayılanı `15`) |
+| `AuthSecurity__WindowSeconds` | Hız sınırlama pencere süresi (saniye, varsayılan `60`) |
+| `FRONTEND_PORT` | Next.js frontend host portu (varsayılan `3000`, yalnızca `127.0.0.1` arayüzüne bağlı) |
+| `APP_ORIGIN` | CSRF Origin doğrulaması için izin verilen uygulama kökeni (örn. `https://app.example.com`) |
 
 > [!CAUTION]
 > `.env` dosyasını asla Git'e eklemeyin. Gerçek Neon bağlantı dizelerini veya JWT anahtarlarını dokümanlara veya commit'lere yazmayın.
@@ -100,21 +106,26 @@ openssl rand -base64 48
 
 ## 5. Docker Compose Başlatma ve Servis Adresleri
 
-İmajları derleyip servisleri başlatmak için repo kök dizininde:
+İmajları derleyip tüm servisleri (`ml-inference`, `api`, `frontend`) başlatmak için repo kök dizininde:
 
 ```bash
 docker compose up --build -d
 ```
 
 **Ağ ve Adresler:**
-- **.NET API (host erişimi):** `http://127.0.0.1:8080` (yalnızca `127.0.0.1` arayüzüne bağlıdır)
+- **Next.js Frontend (host loopback):** `http://127.0.0.1:3000` (üretimde yalnızca HTTPS reverse proxy arkasından dışarıya açılmalıdır)
+- **.NET API (host loopback):** `http://127.0.0.1:8080` (yerel health kontrolü için loopback; üretimde dış trafiğe kapalı tutulur, frontend `http://api:8080` üzerinden iç ağda haberleşir)
 - **FastAPI ML Inference (yalnızca Docker ağı içi):** `http://ml-inference:8000` (host'a dış port yayınlanmaz)
-- `api` ve `ml-inference` standart `bridge` ağı (`churn-net`) üzerinde haberleşir; böylece `api` hem `ml-inference` servisine hem harici Neon PostgreSQL sunucusuna erişebilir.
+- `frontend`, `api` ve `ml-inference` standart `bridge` ağı (`churn-net`) üzerinde haberleşir.
+
+> [!IMPORTANT]
+> **E2E Compose Ayrımı**: `compose.e2e.yaml` yalnızca izole E2E testleri içindir (`db-bootstrap`, sentetik test veritabanı ve `ml/artifacts/e2e/`). Hiçbir koşulda üretim veya staging yapılandırması olarak kullanılmamalıdır.
 
 ---
 
 ## 6. Health Kontrolleri
 
+- **Frontend Health:** `GET http://127.0.0.1:3000/login` -> `200 OK`
 - **API Liveness (yalnızca süreç canlılığı, dış bağımlılık yok, `AllowAnonymous`):**
   ```bash
   curl -i http://127.0.0.1:8080/health/live
@@ -135,13 +146,18 @@ docker compose up --build -d
 
 ---
 
-## 7. Log ve Durdurma Komutları
+## 7. HTTPS / Reverse Proxy, Loglama ve Hata Yönetimi
+
+- **HTTPS ve Reverse Proxy**: Üretim ortamında `frontend` servisi (`127.0.0.1:3000`) önüne Nginx, Caddy veya bulut load balancer ile TLS 1.2+ sonlandırması konumlandırılmalıdır. `APP_ORIGIN` gerçek HTTPS alan adına (`https://app.example.com`) ayarlanmalı; `api` ve `ml-inference` dış internete kapatılmalıdır.
+- **Loglama ve Hata Yönetimi**: `ASPNETCORE_ENVIRONMENT=Production` ortamında OpenAPI uç noktası kapalıdır, istisna yığın izleri (stack trace) istemciye dönülmez ve tüm API hataları standart `ProblemDetails` formatında sunulur.
+- **Model Artifact Bütünlüğü**: Her tahmin çalıştırmasında backend, ML servisinin bildirdiği `model_version` ve `artifact_sha256` değerlerini veritabanındaki `ModelVersion` kaydıyla karşılaştırarak doğrular.
 
 ```bash
 # Tüm servis loglarını canlı izleme
 docker compose logs -f
 
 # Tek servis logları
+docker compose logs -f frontend
 docker compose logs -f api
 docker compose logs -f ml-inference
 
@@ -151,7 +167,18 @@ docker compose down
 
 ---
 
-## 8. Yaygın Hata Senaryoları
+## 8. Veritabanı Yedekleme ve Geri Yükleme Notları
+
+- **Neon PostgreSQL (Önerilen)**: Point-in-Time Recovery (PITR) ve branch snapshot özellikleri üzerinden otomatik yedekleme yönetilmelidir.
+- **Mantıksal Yedekleme (`pg_dump`)**:
+  ```bash
+  pg_dump --format=custom --no-owner --dbname="$ConnectionStrings__MigrationConnection" --file="backup_$(date +%Y%m%d_%H%M%S).dump"
+  ```
+- **Geri Yükleme (`pg_restore`)**: Önce boş hedef veritabanı oluşturulup `pg_restore --clean --if-exists --no-owner --dbname="<target_conn>" backup_file.dump` çalıştırılmalı, ardından `GET /health/ready` ve temel tenant okuma kontrolleri doğrulanmalıdır.
+
+---
+
+## 9. Yaygın Hata Senaryoları
 
 1. **`ml-inference` container'ı `unhealthy` kalıyor ve `api` başlamıyor:**
    - `ml/artifacts/models/final/target_churn_365d_balanced_gb_region_excluded_sigmoid.joblib` dosyasının host üzerinde bulunduğunu ve okunabilir olduğunu doğrulayın (`docker compose logs ml-inference`).
@@ -162,3 +189,13 @@ docker compose down
    - `Jwt__SigningKey` değerinin geçerli Base64 olduğunu ve decode edildiğinde en az 32 byte ürettiğini doğrulayın (`openssl rand -base64 48`).
 4. **Compose başlatılırken eksik değişken hatası:**
    - Kök dizinde `.env` dosyasının oluşturulduğundan ve zorunlu değişkenlerin doldurulduğundan emin olun.
+
+---
+
+## 10. Canlı Ortam (Production) Öncesi Dış Altyapı ve Blokaj Listesi
+
+Aşağıdaki öğeler bu repoda kodla çözülemez; gerçek bir canlı dağıtım öncesinde kullanıcı/altyapı tarafında sağlanmalıdır:
+- Alan adı (DNS), HTTPS sertifikası ve reverse proxy yapılandırması.
+- Yönetilen PostgreSQL (örn. Neon) üretim örneği, bağlantı gizli anahtarları ve yedekleme politikası.
+- E-posta doğrulama ve parola sıfırlama için SMTP/transactional email sağlayıcısı (mevcut MVP'de e-posta doğrulama ve parola sıfırlama uç noktaları uygulanmamıştır).
+- Bağımsız dış holdout üzerinde doğrulanmış, üretim onaylı (`validated`) ML model sürümü (mevcut `1.0.0-prototype` yalnızca tarihsel demo adayıdır).

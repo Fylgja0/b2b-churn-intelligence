@@ -65,7 +65,7 @@ Ayrıntılı mimari ve güvenlik dokümantasyonu için bkz. [`docs/architecture/
 ## 4. Yerel Kurulum ve Hızlı Başlatma
 
 > [!IMPORTANT]
-> **`compose.yaml` kapsamı:** `compose.yaml` yalnızca **`ml-inference`** (dahili port `8000`) ve **`api`** (`127.0.0.1:8080`) servislerini başlatır. **PostgreSQL (dış Neon veritabanı) ve Next.js frontend Docker Compose ile başlatılmaz.**
+> **`compose.yaml` kapsamı:** `compose.yaml` dosyası **`ml-inference`** (dahili port `8000`), **`api`** (`127.0.0.1:8080`) ve **`frontend`** (`127.0.0.1:3000`) servislerini ortak `churn-net` ağı üzerinde başlatır. Harici **PostgreSQL (Neon)** veritabanı önceden migrate edilmiş olmalıdır. Üretim Compose varsayılanlarında açık kayıt (`AuthSecurity__AllowPublicRegistration=false`) ve tarihsel demo (`PredictionRuns__EnableHistoricalDemo=false`) kapalı, auth rate limiting (`AuthSecurity__EnableRateLimiting=true`) açıktır. İzole E2E testleri için yalnızca `compose.e2e.yaml` kullanılır.
 
 ### 4.1. Ön Koşullar
 
@@ -76,12 +76,12 @@ Ayrıntılı mimari ve güvenlik dokümantasyonu için bkz. [`docs/architecture/
 - PostgreSQL / Neon bağlantı dizesi (`.env` içinde `ConnectionStrings__DefaultConnection`)
 - Yerel `.joblib` model artifact'ı (`ml/artifacts/models/final/target_churn_365d_balanced_gb_region_excluded_sigmoid.joblib`; Git'te tutulmaz, `python -m ml.src.models.build_final_model` ile üretilir)
 
-### 4.2. Backend API + ML Inference (Docker Compose ile)
+### 4.2. Tam Yığın Çalıştırma (Docker Compose ile)
 
 ```bash
 cp .env.example .env
 # .env içindeki ConnectionStrings__DefaultConnection ve JWT ayarlarını doldurun
-docker compose up --build
+docker compose up --build -d
 ```
 
 Servisler hazır olduğunda doğrulama:
@@ -89,6 +89,7 @@ Servisler hazır olduğunda doğrulama:
 ```bash
 curl -s http://127.0.0.1:8080/health/live
 curl -s http://127.0.0.1:8080/health/ready
+curl -I http://127.0.0.1:3000/login
 ```
 
 ### 4.3. Frontend (Yerel Geliştirme Sunucusu)
@@ -102,10 +103,27 @@ npm run dev
 
 Frontend varsayılan olarak `http://localhost:3000` adresinde çalışır ve `BACKEND_API_BASE_URL` (`http://127.0.0.1:8080`) üzerinden .NET API ile iletişim kurar.
 
-### 4.4. Health Endpoint'leri
+### 4.4. Veri Hazırlama, EDA ve Model Eğitimi
+
+```bash
+# Veri temizleme, doğrulama ve birleştirme
+.venv/bin/python -m ml.src.data.preprocess
+.venv/bin/python -m ml.src.data.validation
+.venv/bin/python -m ml.src.data.build_dataset
+
+# EDA (tanımlayıcı istatistikler, IQR aykırı değer, Pearson/Spearman korelasyonları ve grafikler)
+.venv/bin/python -m ml.src.eda.eda
+
+# Point-in-time özellik üretimi ve final prototip model artifact'ı
+.venv/bin/python -m ml.src.features.build_features
+.venv/bin/python -m ml.src.models.build_final_model
+```
+
+### 4.5. Health Endpoint'leri
 
 | Servis | Endpoint | Açıklama |
 | --- | --- | --- |
+| **Next.js Frontend** | `GET /login` | Frontend web sunucusu canlılık doğrulaması (`200 OK`) |
 | **.NET API** | `GET /health/live` | Süreç canlılık kontrolü (`200 OK`, dış bağımlılık çağırmaz) |
 | **.NET API** | `GET /health/ready` | PostgreSQL ve ML inference hazırlık kontrolü (`200 OK` / `503 Service Unavailable`) |
 | **FastAPI ML** | `GET /health` | Yalnızca dahili ağda (`8000`); modelin belleğe yüklendiğini doğrular (`200 OK` / `503`) |
@@ -116,7 +134,7 @@ Frontend varsayılan olarak `http://localhost:3000` adresinde çalışır ve `BA
 
 ```bash
 # Backend (birim, API ve Testcontainers PostgreSQL testleri — Docker gerektirir)
-dotnet test backend/ChurnIntelligence.slnx
+DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test backend/ChurnIntelligence.slnx
 
 # Frontend (birim/BFF testleri, ESLint ve production build)
 cd frontend && npm test && npm run lint && npm run build
@@ -125,12 +143,22 @@ cd frontend && npm test && npm run lint && npm run build
 .venv/bin/pytest ml/tests ml/api/tests -v
 ```
 
+> [!NOTE]
+> **MVP Kapsam Sınırları (Demo / Prototip / Production Ayrımı):**
+> - **E-posta doğrulama ve parola sıfırlama** akışları mevcut MVP kapsamında uygulanmamıştır (SMTP/transactional email sağlayıcısı gerektirir).
+> - **Otomatik müdahale** (otomatik e-posta/indirim) yapılmaz; tüm müdahaleler insan denetimli karar destek akışındadır.
+> - **`1.0.0-prototype`** modeli yalnızca tarihsel simülasyon/demo adayıdır; veri hazırlık denetimi (`data_readiness_audit.md`) genel üretim modeli adaylığını `blocked` olarak sınıflandırmıştır.
+
 ---
 
 ## 6. Dokümantasyon Haritası
 
 Tüm teknik, operasyonel ve mimari dokümanların ana dizini için [`docs/README.md`](docs/README.md) sayfasına bakabilirsiniz.
 
+- **Akademik Final Raporu ve Dondurulmuş ML Özeti:**
+  - [`docs/final-report/final-raporu.md`](docs/final-report/final-raporu.md) — Türkçe akademik final raporu (Giriş, Problem, EDA, Modelleme, Sonuçlar, Kaynakça, EK-1)
+  - [`ml/reports/eda/eda_summary_report.md`](ml/reports/eda/eda_summary_report.md) — Tanımlayıcı istatistikler, IQR aykırı değer, Pearson/Spearman korelasyonları ve veri kalitesi raporu
+  - [`ml/reports/modeling/ml_methodology_and_results_summary.md`](ml/reports/modeling/ml_methodology_and_results_summary.md) — Dondurulmuş ML metodoloji ve sonuç özeti (final prototip vs. temporal backtest ayrımı)
 - **Bileşen Dokümanları:**
   - [`backend/README.md`](backend/README.md) — .NET 10 katmanlı mimari, EF Core, CLI araçları
   - [`frontend/README.md`](frontend/README.md) — Next.js App Router, BFF, HttpOnly cookie ve CSRF

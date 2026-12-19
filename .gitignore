@@ -37,12 +37,17 @@ venv.bak/
 # Environment variables & secrets
 .env
 .env.e2e
+.env.demo
 .env.local
 .env.*.local
 !.env.example
 !.env.e2e.example
+!.env.demo.example
 frontend/playwright-report/
 frontend/test-results/
+
+# Personal academic report exports (keep generator script & Markdown tracked)
+docs/final-report/exports/
 
 # Testing & code quality caches
 .pytest_cache/

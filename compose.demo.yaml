@@ -1,0 +1,114 @@
+name: churn-intelligence-demo
+
+# Localhost-only MVP Demo Stack (Development + historical_demo enabled).
+# NOT for production use. Does NOT run E2E bootstrap or promote prototype models.
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DEMO_POSTGRES_PORT:-5433}:5432"
+    environment:
+      POSTGRES_DB: ${DEMO_POSTGRES_DB:-churn_intelligence_demo}
+      POSTGRES_USER: ${DEMO_POSTGRES_USER:-churn_demo}
+      POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD:?DEMO_POSTGRES_PASSWORD must be set}
+    volumes:
+      - demo_pgdata:/var/lib/postgresql/data
+    networks:
+      - demo-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DEMO_POSTGRES_USER:-churn_demo} -d ${DEMO_POSTGRES_DB:-churn_intelligence_demo}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 5s
+
+  ml-inference:
+    build:
+      context: .
+      dockerfile: ml/api/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      CHURN_MODEL_ARTIFACT_PATH: /app/ml/artifacts/models/final/target_churn_365d_balanced_gb_region_excluded_sigmoid.joblib
+      CHURN_MODEL_METADATA_PATH: /app/ml/reports/modeling/final_model/model_metadata.json
+    volumes:
+      - ./ml/artifacts/models:/app/ml/artifacts/models:ro
+    networks:
+      - demo-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DEMO_API_PORT:-8081}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${DEMO_POSTGRES_DB:-churn_intelligence_demo};Username=${DEMO_POSTGRES_USER:-churn_demo};Password=${DEMO_POSTGRES_PASSWORD:?DEMO_POSTGRES_PASSWORD must be set};SSL Mode=Disable
+      Jwt__Issuer: ${Jwt__Issuer:-https://auth.churn-intelligence.demo.local}
+      Jwt__Audience: ${Jwt__Audience:-churn-intelligence-api}
+      Jwt__SigningKey: ${Jwt__SigningKey:?Jwt__SigningKey must be set}
+      Jwt__AccessTokenMinutes: ${Jwt__AccessTokenMinutes:-30}
+      MlInference__BaseAddress: http://ml-inference:8000
+      MlInference__TimeoutSeconds: "30"
+      PredictionRuns__EnableHistoricalDemo: "true"
+      AuthSecurity__AllowPublicRegistration: "true"
+      AuthSecurity__EnableRateLimiting: "true"
+      AuthSecurity__PermitLimit: "60"
+      AuthSecurity__WindowSeconds: "60"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ml-inference:
+        condition: service_healthy
+    networks:
+      - demo-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DEMO_FRONTEND_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      BACKEND_API_BASE_URL: http://api:8080
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - demo-net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+volumes:
+  demo_pgdata:
+
+networks:
+  demo-net:
+    driver: bridge

@@ -31,6 +31,7 @@ PDF_PATH = EXPORTS_DIR / "B2B_Churn_Intelligence_Final_Rapor.pdf"
 
 FIGURES_DIR = REPO_ROOT / "ml" / "reports" / "eda" / "figures"
 CALIBRATION_FIG = REPO_ROOT / "ml" / "reports" / "modeling" / "experiments" / "probability_calibration" / "reliability_diagram.png"
+HISTORICAL_DEMO_FIG = SCRIPT_DIR / "figures" / "historical_demo_prediction_run.png"
 
 # A4 geometry: 210mm x 297mm = 11906 x 16838 twips; 2.5cm margins = 1417 twips
 # Printable width = 11906 - 2*1417 = 9072 twips (~16.0 cm)
@@ -643,7 +644,7 @@ def build_cover_xml(doc: OOXMLDocBuilder) -> str:
             bold=False,
             color=MUTED,
             before=0,
-            after=900,
+            after=700,
         )
     )
 
@@ -652,7 +653,8 @@ def build_cover_xml(doc: OOXMLDocBuilder) -> str:
         ("Öğrenci Adı Soyadı", "Ahmetcan Bağlı"),
         ("Öğrenci Numarası", "[Öğrenci Numarası Giriniz]"),
         ("Program", "Büyük Veri Analistliği"),
-        ("Ders / Şube", "[Ders Adı ve Şube Giriniz]"),
+        ("Ders Kodu", "[Ders Kodu Giriniz]"),
+        ("Ders Adı", "Uygulamalı Veri Analizi"),
         ("Öğretim Elemanı", "[Öğretim Elemanı Unvanı ve Adı Giriniz]"),
         ("Proje Deposu", "Fylgja0/b2b-churn-intelligence"),
         ("Tarih", "Aralık 2026"),
@@ -687,7 +689,7 @@ def build_cover_xml(doc: OOXMLDocBuilder) -> str:
         )
     parts.append(f'<w:tbl>{tbl_pr}<w:tblGrid><w:gridCol w:w="{w1}"/><w:gridCol w:w="{w2}"/></w:tblGrid>{"".join(row_xmls)}</w:tbl>')
 
-    parts.append(p_center("MANİSA — ARALIK 2026", size=24, bold=True, color=NAVY, before=1400, after=0))
+    parts.append(p_center("MANİSA — ARALIK 2026", size=24, bold=True, color=NAVY, before=1100, after=0))
     parts.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
     return "".join(parts)
 
@@ -761,7 +763,7 @@ def populate_report(doc: OOXMLDocBuilder) -> None:
         "`ml/src/data/validation.py` ile 39 otomatik doğrulama kontrolünden geçirilmiştir (39/39 başarılı, 0 başarısız)."
     )
     doc.add_table(
-        caption="Tablo 1. Kaynak Tabloların Temizleme ve Mükerrer Kayıt Özeti",
+        caption="Tablo 3.1. Kaynak Tabloların Temizleme ve Mükerrer Kayıt Özeti",
         headers=["Tablo", "Ham Satır", "Temiz Satır", "Silinen Mükerrer", "Birincil Anahtar", "Düzeltmeler"],
         rows=[
             ["`plans`", "5", "4", "1", "`plan_id` (tekil)", "0 boşluk, 0 harf, 0 tarih"],
@@ -791,27 +793,28 @@ def populate_report(doc: OOXMLDocBuilder) -> None:
     doc.add_heading(2, "3.2. Tanımlayıcı İstatistikler")
     doc.add_paragraph(
         "Birleştirilmiş 2.000 hesap/abonelik düzeyindeki EDA veri seti (`account_level_eda_dataset.csv`) üzerinde "
-        "iş açısından anlamlı sayısal değişkenler için `ml/src/eda/statistics.py` ile üretilen tanımlayıcı istatistikler Tablo 2'de sunulmuştur."
+        "iş açısından anlamlı sayısal değişkenler için hesaplanan tanımlayıcı istatistikler (mod ve aralık / "
+        "range = maks - min dahil) Tablo 3.2'de sunulmuştur."
     )
     doc.add_table(
-        caption="Tablo 2. Sayısal Değişkenler İçin Tanımlayıcı İstatistikler (n = 2.000)",
-        headers=["Değişken", "n", "Eksik", "Ort.", "Medyan", "Std.", "Min", "Q1", "Q3", "Maks"],
+        caption="Tablo 3.2. Sayısal Değişkenler İçin Tanımlayıcı İstatistikler (n = 2.000)",
+        headers=["Değişken", "n", "Eks.", "Ort.", "Med.", "Mod", "Std.", "Min", "Q1", "Q3", "Maks", "Aralık"],
         rows=[
-            ["`mrr` ($)", "2.000", "0", "337,38", "199,00", "568,67", "49,00", "49,00", "223,00", "2.595,00"],
-            ["`seats`", "2.000", "0", "36,90", "8,00", "81,61", "1,00", "4,00", "23,00", "524,00"],
-            ["`additional_seats`", "2.000", "0", "1,32", "0,00", "4,50", "0,00", "0,00", "0,00", "33,00"],
-            ["`monthly_price` ($)", "2.000", "0", "328,57", "199,00", "564,05", "49,00", "49,00", "199,00", "2.499,00"],
-            ["`included_seats`", "2.000", "0", "48,68", "20,00", "110,19", "5,00", "5,00", "20,00", "500,00"],
-            ["`tenure_days`*", "1.999", "1", "500,03", "464,00", "279,57", "67,00", "258,00", "718,00", "1.088,00"],
+            ["`mrr` ($)", "2.000", "0", "337,38", "199,00", "49,00", "568,67", "49,00", "49,00", "223,00", "2.595,00", "2.546,00"],
+            ["`seats`", "2.000", "0", "36,90", "8,00", "4,00", "81,61", "1,00", "4,00", "23,00", "524,00", "523,00"],
+            ["`additional_seats`", "2.000", "0", "1,32", "0,00", "0,00", "4,50", "0,00", "0,00", "0,00", "33,00", "33,00"],
+            ["`monthly_price` ($)", "2.000", "0", "328,57", "199,00", "49,00", "564,05", "49,00", "49,00", "199,00", "2.499,00", "2.450,00"],
+            ["`included_seats`", "2.000", "0", "48,68", "20,00", "5,00", "110,19", "5,00", "5,00", "20,00", "500,00", "495,00"],
+            ["`tenure_days`*", "1.999", "1", "500,03", "464,00", "132,00", "279,57", "67,00", "258,00", "718,00", "1.088,00", "1.021,00"],
         ],
-        col_widths_twips=[2012, 680, 720, 780, 880, 760, 720, 720, 790, 1010],
-        alignments=["left", "right", "right", "right", "right", "right", "right", "right", "right", "right"],
-        font_half_pt=18,
+        col_widths_twips=[1852, 560, 520, 650, 650, 630, 650, 600, 650, 660, 825, 825],
+        alignments=["left", "right", "right", "right", "right", "right", "right", "right", "right", "right", "right", "right"],
+        font_half_pt=16,
     )
     doc.add_paragraph(
         "*Not: `tenure_days` değişkenindeki 1 eksik gözlem, `started_at` alanı boş olan tek kayıttan kaynaklanır. "
-        "`mrr`, `seats` ve `additional_seats` değişkenleri güçlü biçimde sağa çarpıktır; ortalamanın medyandan "
-        "belirgin biçimde büyük olması Scale ($799) ve Enterprise ($2.499) paketlerinin etkisini göstermektedir.",
+        "`mrr`, `seats` ve `additional_seats` değişkenleri güçlü biçimde sağa çarpıktır; ortalamanın medyandan ve "
+        "moddan belirgin biçimde büyük olması Scale ($799) ve Enterprise ($2.499) paketlerinin etkisini göstermektedir.",
         italic_all=True,
         size_half_pt=21,
         color=MUTED,
@@ -820,12 +823,12 @@ def populate_report(doc: OOXMLDocBuilder) -> None:
     doc.add_heading(2, "3.3. IQR Yöntemiyle Aykırı Değer Analizi")
     doc.add_paragraph(
         "Sayısal değişkenlerde Çeyrekler Arası Açıklık (IQR = Q3 - Q1) yöntemiyle alt sınır (Q1 - 1,5 × IQR) ve "
-        "üst sınır (Q3 + 1,5 × IQR) hesaplanmıştır. Gözlemler kesinlikle yalnızca '< alt sınır' veya '> üst sınır' "
-        "koşuluyla değerlendirilmiş, sınır üzerindeki değerler aykırı sayılmamıştır."
+        "üst sınır (Q3 + 1,5 × IQR) hesaplanmıştır (Tablo 3.3). Gözlemler kesinlikle yalnızca '< alt sınır' veya "
+        "'> üst sınır' koşuluyla değerlendirilmiş, sınır üzerindeki değerler aykırı sayılmamıştır."
     )
     doc.add_table(
-        caption="Tablo 3. IQR Yöntemiyle Aykırı Değer Analizi Sonuçları",
-        headers=["Değişken", "Q1", "Q3", "IQR", "Alt Sınır", "Üst Sınır", "Aykırı (n)", "Oran (%)"],
+        caption="Tablo 3.3. IQR Yöntemiyle Aykırı Değer Analizi Sonuçları",
+        headers=["Değişken", "Q1", "Q3", "IQR", "Alt Sınır", "Üst Sınır", "Aykırı (n)", "Aykırı Değer Oranı (%)"],
         rows=[
             ["`mrr`", "49,00", "223,00", "174,00", "-212,00", "484,00", "376", "%18,80"],
             ["`seats`", "4,00", "23,00", "19,00", "-24,50", "51,50", "338", "%16,90"],
@@ -834,7 +837,7 @@ def populate_report(doc: OOXMLDocBuilder) -> None:
             ["`included_seats`", "5,00", "20,00", "15,00", "-17,50", "42,50", "376", "%18,80"],
             ["`tenure_days`", "258,00", "718,00", "460,00", "-432,00", "1.408,00", "0", "%0,00"],
         ],
-        col_widths_twips=[2152, 910, 910, 910, 1060, 1110, 1010, 1010],
+        col_widths_twips=[1952, 840, 840, 840, 1000, 1050, 950, 1600],
         alignments=["left", "right", "right", "right", "right", "right", "right", "right"],
         font_half_pt=19,
     )
@@ -854,10 +857,10 @@ def populate_report(doc: OOXMLDocBuilder) -> None:
         "Korelasyon analizinde metodolojik hijyen gereği tanımlayıcı ID sütunları (`subscription_id`, `account_id`, "
         "`plan_id`), hedef değişken (`churn`), veri sızıntısı içeren `tenure_days` ve yalnızca %6,0 kapsama sahip "
         "fatura/ödeme sütunları özellik matrisinden **hariç tutulmuştur**. Analize giren 5 özellikte eksik değer "
-        "bulunmadığından tüm çiftler n = 2.000 tam gözlem üzerinden hesaplanmıştır."
+        "bulunmadığından tüm çiftler n = 2.000 tam gözlem üzerinden hesaplanmıştır (Tablo 3.4 ve Tablo 3.5)."
     )
     doc.add_table(
-        caption="Tablo 4. Sayısal Özellikler Pearson Doğrusal Korelasyon Matrisi (n = 2.000)",
+        caption="Tablo 3.4. Sayısal Özellikler Pearson Doğrusal Korelasyon Matrisi (n = 2.000)",
         headers=["Değişken", "MRR", "Seats", "Add. Seats", "Monthly Price", "Included Seats"],
         rows=[
             ["`mrr`", "1,0000", "0,9456", "0,2218", "0,9989", "0,9825"],
@@ -871,7 +874,7 @@ def populate_report(doc: OOXMLDocBuilder) -> None:
         font_half_pt=19,
     )
     doc.add_table(
-        caption="Tablo 5. Sayısal Özellikler Spearman Monotonik Sıra Korelasyon Matrisi (n = 2.000)",
+        caption="Tablo 3.5. Sayısal Özellikler Spearman Monotonik Sıra Korelasyon Matrisi (n = 2.000)",
         headers=["Değişken", "MRR", "Seats", "Add. Seats", "Monthly Price", "Included Seats"],
         rows=[
             ["`mrr`", "1,0000", "0,9618", "0,4130", "0,9611", "0,9611"],
@@ -962,15 +965,15 @@ def populate_report(doc: OOXMLDocBuilder) -> None:
     doc.add_bullet("**Brier Score ve Log Loss:** Olasılık tahmin hatasını ölçer (düşük değer daha iyidir).")
     doc.add_bullet("**Top-K Precision / Lift:** En yüksek riskli ilk %K müşterideki isabet oranı ve baz orana göre kaldıraç katsayısıdır.")
 
-    doc.add_heading(2, "4.3. Model Karşılaştırması (2024 Kohortu 5-Fold Stratified CV, n = 1.242)")
+    doc.add_heading(2, "4.3. Model Karşılaştırması (Tablo 1 — 2024 Kohortu 5-Fold Stratified CV, n = 1.242)")
     doc.add_paragraph(
-        "Tablo 6'daki `Mean ± Std` değerleri 5 fold üzerindeki deneysel dağılımı özetler; güven aralığı veya "
+        "Tablo 1'deki `Mean ± Std` değerleri 5 fold üzerindeki deneysel dağılımı özetler; güven aralığı veya "
         "istatistiksel anlamlılık testi değildir. Nested hiperparametre optimizasyonunda 17 adaylı ızgara araması, "
         "4 Gradient Boosting konfigürasyonunun hiçbirinde dış CV AP skorunu sabit baseline parametrelere kıyasla "
         "iyileştirememiştir (`balanced_gb_region_excluded`: baseline 0,1907 vs tuned 0,1771)."
     )
     doc.add_table(
-        caption="Tablo 6. 2024 Kohortu 5-Fold Stratified CV Model Karşılaştırması (target_churn_365d)",
+        caption="Tablo 1. Farklı Modellerin Performans Karşılaştırması (2024 Kohortu 5-Fold Stratified CV, target_churn_365d)",
         headers=["Senaryo", "Model / Konfigürasyon", "Kalib.", "AP (Mean ± Std)", "ROC-AUC", "Brier", "Log Loss"],
         rows=[
             ["`region_included`", "`dummy` (Referans)", "Yok", "0,1465 ± 0,0019", "0,5000 ± 0,0000", "0,1251", "—"],
@@ -1004,10 +1007,10 @@ def populate_report(doc: OOXMLDocBuilder) -> None:
         "Zamansal geri testte eğitim kohortu `T0 = 2023-12-31` (660 satır, 128 pozitif / %19,39; etiket penceresi "
         "bitişi `2024-12-30 < 2024-12-31`), hesap-ayrık test kohortu ise `T0 = 2024-12-31` (532 ortak hesap "
         "çıkarıldıktan sonra **710 satır**, 129 pozitif / %18,17; 0 ortak hesap) olarak kurulmuştur. 2024 kohortu "
-        "önceki CV deneylerinde zaten kullanıldığından bu test **dokunulmamış bağımsız dış holdout değildir**."
+        "önceki CV deneylerinde zaten kullanıldığından bu test **dokunulmamış bağımsız dış holdout değildir** (Tablo 2)."
     )
     doc.add_table(
-        caption="Tablo 7. Hesap-Ayrık Zamansal Geri Test Sonuçları (n = 710, 129 Pozitif / %18,17)",
+        caption="Tablo 2. Hesap-Ayrık Zamansal Geri Test Sonuçları (n = 710, 129 Pozitif / %18,17)",
         headers=["Metrik", "Seçilen Model (baseline_gb)", "Dummy Prior Referansı (0,1939)", "Fark (Model - Ref.)"],
         rows=[
             ["**Average Precision (AP)**", "**0,1952**", "0,1817", "+0,0135"],
@@ -1024,6 +1027,22 @@ def populate_report(doc: OOXMLDocBuilder) -> None:
         "0,1831 (1,01x lift), Top-15% (106 hesap) 0,1981 (1,09x lift) ve Top-20% (142 hesap) 0,1761 (0,97x lift) "
         "elde edilmiştir. Bu sonuçlar güçlü bir üretim ayırt ediciliğini desteklememektedir."
     )
+
+    doc.add_heading(2, "4.5. Uygulamada Tarihsel Prototip Tahmin Çalıştırması")
+    doc.add_paragraph(
+        "Geliştirilen **Churn Intelligence SaaS** yerel demo ortamında (`compose.demo.yaml`), `1.0.0-prototype` "
+        "modeliyle `T0 = 2024-12-31` gözlem tarihi ve `2025-12-31` veri kesim tarihi için çalıştırılan başarılı "
+        "tarihsel tahmin simülasyonu (**1.242** skorlanan abonelik) Şekil 9'da gösterilmiştir. Bu ekran görüntüsü "
+        "uçtan uca platform entegrasyonunu kanıtlar; arayüzdeki prototip uyarılarında da açıkça belirtildiği gibi "
+        "**canlı üretim tahmini veya doğrulanmış üretim başarısı değildir**."
+    )
+    if HISTORICAL_DEMO_FIG.exists():
+        doc.add_figure(
+            HISTORICAL_DEMO_FIG,
+            "Şekil 9. Uygulamada Başarılı Tarihsel Prototip Tahmin Çalıştırması (T0 = 2024-12-31, Kesim: 2025-12-31, 1.242 Kayıt — Prototip Demo)",
+            max_width_cm=15.8,
+            max_height_cm=12.0,
+        )
 
     # Section 5
     doc.add_heading(1, "5. Sonuçlar ve Yorumlar")

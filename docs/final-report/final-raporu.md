@@ -50,6 +50,8 @@ Projede kamuya açık, ilişkisel çok tablolu yapısı nedeniyle *Analytics Eng
 
 Ham tablolar `ml/src/data/preprocess.py` akışıyla deterministik olarak temizlenmiş ve `ml/src/data/validation.py` ile 39 otomatik doğrulama kontrolünden geçirilmiştir (39/39 başarılı, 0 başarısız):
 
+**Tablo 3.1. Kaynak Tabloların Temizleme ve Mükerrer Kayıt Özeti**
+
 | Tablo | Ham Satır | Temiz Satır | Silinen Mükerrer | Birincil Anahtar | Boşluk / Büyük-Küçük Harf / Tarih Düzeltmesi |
 |---|---:|---:|---:|---|---|
 | `plans` | 5 | 4 | 1 | `plan_id` (tekil) | 0 boşluk, 0 harf, 0 tarih |
@@ -66,24 +68,28 @@ Ham tablolar `ml/src/data/preprocess.py` akışıyla deterministik olarak temizl
 
 ### 3.2. Tanımlayıcı İstatistikler
 
-Birleştirilmiş 2.000 hesap/abonelik düzeyindeki EDA veri seti (`ml/data/processed/merged/account_level_eda_dataset.csv`) üzerinde iş açısından anlamlı sayısal değişkenler için `ml/src/eda/statistics.py` ile üretilen tanımlayıcı istatistikler aşağıdadır:
+Birleştirilmiş 2.000 hesap/abonelik düzeyindeki EDA veri seti (`ml/data/processed/merged/account_level_eda_dataset.csv`) üzerinde iş açısından anlamlı sayısal değişkenler için hesaplanan tanımlayıcı istatistikler (mod ve aralık / range = maks − min dahil) Tablo 3.2'de sunulmuştur:
 
-| Değişken | Gözlem ($n$) | Eksik | Ortalama | Medyan | Std. Sapma | Min | Q1 (%25) | Q3 (%75) | Maks |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `mrr` (MRR, \$) | 2.000 | 0 | 337,38 | 199,00 | 568,67 | 49,00 | 49,00 | 223,00 | 2.595,00 |
-| `seats` (Koltuk Sayısı) | 2.000 | 0 | 36,90 | 8,00 | 81,61 | 1,00 | 4,00 | 23,00 | 524,00 |
-| `additional_seats` (Ek Koltuk) | 2.000 | 0 | 1,32 | 0,00 | 4,50 | 0,00 | 0,00 | 0,00 | 33,00 |
-| `monthly_price` (Liste Fiyatı, \$) | 2.000 | 0 | 328,57 | 199,00 | 564,05 | 49,00 | 49,00 | 199,00 | 2.499,00 |
-| `included_seats` (Dahil Koltuk) | 2.000 | 0 | 48,68 | 20,00 | 110,19 | 5,00 | 5,00 | 20,00 | 500,00 |
-| `tenure_days` (Süre, Gün)* | 1.999 | 1 | 500,03 | 464,00 | 279,57 | 67,00 | 258,00 | 718,00 | 1.088,00 |
+**Tablo 3.2. Sayısal Değişkenler İçin Tanımlayıcı İstatistikler ($n = 2.000$)**
 
-*\*Not: `tenure_days` değişkenindeki 1 eksik gözlem, `started_at` alanı boş olan tek kayıttan kaynaklanır. `mrr`, `seats` ve `additional_seats` değişkenleri güçlü biçimde sağa çarpıktır; ortalamanın medyandan belirgin biçimde büyük olması Scale (\$799) ve Enterprise (\$2.499) paketlerinin etkisini göstermektedir.*
+| Değişken | Gözlem ($n$) | Eksik | Ortalama | Medyan | Mod | Std. Sapma | Min | Q1 (%25) | Q3 (%75) | Maks | Aralık (Range) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `mrr` (MRR, \$) | 2.000 | 0 | 337,38 | 199,00 | 49,00 | 568,67 | 49,00 | 49,00 | 223,00 | 2.595,00 | 2.546,00 |
+| `seats` (Koltuk Sayısı) | 2.000 | 0 | 36,90 | 8,00 | 4,00 | 81,61 | 1,00 | 4,00 | 23,00 | 524,00 | 523,00 |
+| `additional_seats` (Ek Koltuk) | 2.000 | 0 | 1,32 | 0,00 | 0,00 | 4,50 | 0,00 | 0,00 | 0,00 | 33,00 | 33,00 |
+| `monthly_price` (Liste Fiyatı, \$) | 2.000 | 0 | 328,57 | 199,00 | 49,00 | 564,05 | 49,00 | 49,00 | 199,00 | 2.499,00 | 2.450,00 |
+| `included_seats` (Dahil Koltuk) | 2.000 | 0 | 48,68 | 20,00 | 5,00 | 110,19 | 5,00 | 5,00 | 20,00 | 500,00 | 495,00 |
+| `tenure_days` (Süre, Gün)* | 1.999 | 1 | 500,03 | 464,00 | 132,00 | 279,57 | 67,00 | 258,00 | 718,00 | 1.088,00 | 1.021,00 |
+
+*\*Not: `tenure_days` değişkenindeki 1 eksik gözlem, `started_at` alanı boş olan tek kayıttan kaynaklanır. `mrr`, `seats` ve `additional_seats` değişkenleri güçlü biçimde sağa çarpıktır; ortalamanın medyandan ve moddan belirgin biçimde büyük olması Scale (\$799) ve Enterprise (\$2.499) paketlerinin etkisini göstermektedir.*
 
 ### 3.3. IQR Yöntemiyle Aykırı Değer Analizi
 
-Sayısal değişkenlerde Çeyrekler Arası Açıklık ($IQR = Q_3 - Q_1$) yöntemiyle alt sınır ($Q_1 - 1.5 \times IQR$) ve üst sınır ($Q_3 + 1.5 \times IQR$) hesaplanmıştır:
+Sayısal değişkenlerde Çeyrekler Arası Açıklık ($IQR = Q_3 - Q_1$) yöntemiyle alt sınır ($Q_1 - 1.5 \times IQR$) ve üst sınır ($Q_3 + 1.5 \times IQR$) hesaplanmıştır (Tablo 3.3):
 
-| Değişken | Q1 | Q3 | IQR | Alt Sınır | Üst Sınır | Aykırı Sayısı | Geçerli Gözlem Oranı (%) |
+**Tablo 3.3. IQR Yöntemiyle Aykırı Değer Analizi Sonuçları**
+
+| Değişken | Q1 | Q3 | IQR | Alt Sınır | Üst Sınır | Aykırı Sayısı | Aykırı Değer Oranı (%) |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `mrr` | 49,00 | 223,00 | 174,00 | -212,00 | 484,00 | 376 | %18,80 |
 | `seats` | 4,00 | 23,00 | 19,00 | -24,50 | 51,50 | 338 | %16,90 |
@@ -101,7 +107,7 @@ Sayısal değişkenlerde Çeyrekler Arası Açıklık ($IQR = Q_3 - Q_1$) yönte
 
 Korelasyon analizinde metodolojik hijyen gereği tanımlayıcı ID sütunları (`subscription_id`, `account_id`, `plan_id`), hedef değişken (`churn`), veri sızıntısı içeren `tenure_days` ve yalnızca %6,0 kapsama sahip fatura/ödeme sütunları özellik matrisinden **hariç tutulmuştur**. Sabit/sıfır varyanslı sütun saptanmamış, analize giren 5 özellikte eksik değer bulunmadığından tüm çiftler $n = 2.000$ tam gözlem üzerinden hesaplanmıştır.
 
-**Pearson Doğrusal Korelasyon Matrisi ($n = 2.000$):**
+**Tablo 3.4. Sayısal Özellikler Pearson Doğrusal Korelasyon Matrisi ($n = 2.000$)**
 
 | Değişken | `mrr` | `seats` | `additional_seats` | `monthly_price` | `included_seats` |
 |---|---:|---:|---:|---:|---:|
@@ -111,7 +117,7 @@ Korelasyon analizinde metodolojik hijyen gereği tanımlayıcı ID sütunları (
 | `monthly_price` | 0,9989 | 0,9429 | 0,1757 | 1,0000 | 0,9867 |
 | `included_seats` | 0,9825 | 0,9457 | 0,1107 | 0,9867 | 1,0000 |
 
-**Spearman Monotonik Sıra Korelasyon Matrisi ($n = 2.000$):**
+**Tablo 3.5. Sayısal Özellikler Spearman Monotonik Sıra Korelasyon Matrisi ($n = 2.000$)**
 
 | Değişken | `mrr` | `seats` | `additional_seats` | `monthly_price` | `included_seats` |
 |---|---:|---:|---:|---:|---:|
@@ -159,9 +165,11 @@ Dört model ailesi aynı `StratifiedKFold(n_splits=5, shuffle=True, random_state
 - **Brier Score ve Log Loss:** Tahmin edilen olasılıkların gerçekleşen sonuçlara yakınlığını ölçer (düşük değer daha iyidir).
 - **Top-K Precision / Lift:** En yüksek riskli ilk %K müşteri seçildiğinde elde edilen isabet oranı ve baz orana göre kaldıraç katsayısıdır.
 
-### 4.3. Model Karşılaştırma Tabloları (2024 Kohortu 5-Fold CV, $n = 1.242$)
+### 4.3. Model Karşılaştırma Tablosu (Tablo 1 — 2024 Kohortu 5-Fold CV, $n = 1.242$)
 
-*(Not: `Mean ± Std` değerleri 5 fold üzerindeki dağılımı özetler; güven aralığı veya istatistiksel anlamlılık testi değildir.)*
+*(Not: Tablo 1'deki `Mean ± Std` değerleri 5 fold üzerindeki dağılımı özetler; güven aralığı veya istatistiksel anlamlılık testi değildir.)*
+
+**Tablo 1. Farklı Modellerin Performans Karşılaştırması (2024 Kohortu 5-Fold Stratified CV, `target_churn_365d`)**
 
 | Senaryo | Model / Konfigürasyon | Kalibrasyon | AP (Mean ± Std) | ROC-AUC (Mean ± Std) | Brier (Mean ± Std) | Log Loss (Mean ± Std) |
 |---|---|---|---:|---:|---:|---:|
@@ -181,7 +189,9 @@ Nested hiperparametre optimizasyonunda 17 adaylı ızgara araması, 4 Gradient B
 
 **Kritik Metodolojik Ayrım:** Final prototip artifact (`1.0.0-prototype`, `balanced_gb_region_excluded`, Sigmoid kalibrasyonlu, 2024 kohortu ile eğitilmiş) ile zamansal geri testte seçilen model (`baseline_gb_region_included__baseline`, kalibrasyonsuz, 2023 kohortu ile eğitilmiş) **farklı model konfigürasyonlarıdır**.
 
-Zamansal geri testte eğitim kohortu `T0 = 2023-12-31` (660 satır, 128 pozitif / %19,39; etiket penceresi bitişi `2024-12-30 < 2024-12-31`), hesap-ayrık test kohortu ise `T0 = 2024-12-31` (532 ortak hesap çıkarıldıktan sonra **710 satır**, 129 pozitif / %18,17; 0 ortak hesap) olarak kurulmuştur. 2024 kohortu önceki CV deneylerinde zaten kullanıldığından bu test **dokunulmamış bağımsız dış holdout değildir**.
+Zamansal geri testte eğitim kohortu `T0 = 2023-12-31` (660 satır, 128 pozitif / %19,39; etiket penceresi bitişi `2024-12-30 < 2024-12-31`), hesap-ayrık test kohortu ise `T0 = 2024-12-31` (532 ortak hesap çıkarıldıktan sonra **710 satır**, 129 pozitif / %18,17; 0 ortak hesap) olarak kurulmuştur. 2024 kohortu önceki CV deneylerinde zaten kullanıldığından bu test **dokunulmamış bağımsız dış holdout değildir** (Tablo 2).
+
+**Tablo 2. Hesap-Ayrık Zamansal Geri Test Sonuçları ($n = 710$, 129 Pozitif / %18,17)**
 
 | Metrik (710 Satırlık Hesap-Ayrık Test) | Seçilen Model (`baseline_gb_region_included__baseline`) | Dummy Prior Referansı (Eğitim Oranı: 0,1939) | Fark (Model − Referans) |
 |---|---:|---:|---:|
@@ -191,6 +201,10 @@ Zamansal geri testte eğitim kohortu `T0 = 2023-12-31` (660 satır, 128 pozitif 
 | **Log Loss** *(kalibrasyonsuz, düşük iyi)* | 0,5266 | 0,4744 | +0,0522 |
 
 Top-K kapasite değerlendirmesinde Top-5% (35 hesap) Precision `0.2000` (1.10x lift), Top-10% (71 hesap) `0.1831` (1.01x lift), Top-15% (106 hesap) `0.1981` (1.09x lift) ve Top-20% (142 hesap) `0.1761` (0.97x lift) elde edilmiştir.
+
+### 4.5. Uygulamada Tarihsel Prototip Tahmin Çalıştırması (Ekran Görüntüsü)
+
+Geliştirilen **Churn Intelligence SaaS** yerel demo ortamında (`compose.demo.yaml`), `1.0.0-prototype` modeliyle `T0 = 2024-12-31` gözlem tarihi ve `2025-12-31` veri kesim tarihi için çalıştırılan başarılı tarihsel tahmin simülasyonu (**1.242** skorlanan abonelik) `docs/final-report/figures/historical_demo_prediction_run.png` ekran görüntüsünde sunulmuştur. Bu ekran görüntüsü uçtan uca yazılım-model entegrasyonunu kanıtlamakta olup, arayüzdeki uyarı etiketlerinde de açıkça belirtildiği gibi **canlı üretim tahmini veya doğrulanmış üretim başarısı değildir**.
 
 ---
 

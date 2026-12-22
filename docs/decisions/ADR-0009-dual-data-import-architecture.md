@@ -16,8 +16,13 @@ Bu iki akışın aynı uç noktada veya aynı yetki sınırında birleştirilmes
 Veri içe aktarma sorumluluğu, ortak RFC-4180 CSV ayrıştırma ve kaynak yükleme bileşenlerini (`Rfc4180CsvReader`, `HistoricalSourceLoader`) paylaşan iki ayrı mekanizmaya bölünmüştür:
 
 - **1. Operasyonel CLI (`ChurnIntelligence.HistoricalImport`, PR #21):**
-  - Dizin tabanlı çalışır (`--tables-dir`, `--metadata-path`, `--tenant-id` / `--tenant-slug`).
-  - Varsayılan modu **dry-run**'dır; gerçek veritabanı yazımı için `--apply` bayrağı zorunludur.
+  - Dizin tabanlı çalışır ve [`CliArguments.cs`](../../backend/tools/ChurnIntelligence.HistoricalImport/CliArguments.cs) üzerinden yalnızca şu seçenekleri destekler:
+    - `--tenant-id <GUID>` (zorunlu)
+    - `--source-dir <PATH>` (isteğe bağlı, varsayılan `ml/data/processed/tables`)
+    - `--model-metadata <PATH>` (isteğe bağlı, varsayılan `ml/reports/modeling/final_model/model_metadata.json`)
+    - `--artifact-path <PATH>` (isteğe bağlı)
+    - `--apply` (isteğe bağlı; verilmezse varsayılan **dry-run** modunda çalışır)
+    - `-h` / `--help`
   - Hesap/abonelik verilerine ek olarak pasif `ModelVersion` (`is_active = false`) kaydını da içe aktarır.
 - **2. Kiracı Kapsamlı CSV İçe Aktarma API ve UI (`DataImportsController` / `ITenantDataImportService`, PR #35, PR #36):**
   - `POST /api/data-imports/preview` ve `POST /api/data-imports/apply` uçları `[RequireTenant]` ve `TenantWrite` (`owner`, `admin`, `analyst`) politikalarıyla korunur; Next.js BFF (`/api/data-imports/preview`, `/api/data-imports/apply`, `120_000 ms` zaman aşımı) ve `/data-imports` ekranıyla sunulur.

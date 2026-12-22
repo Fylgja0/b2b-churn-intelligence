@@ -22,7 +22,7 @@ B2B Churn Intelligence üç farklı çalışma zamanı ihtiyacına sahiptir:
 - **Ağ, Port ve Artifact Sınırları:**
   - `.joblib` model artifact'ları Docker imajlarına gömülmez; konteynerlere salt-okunur (`:ro`) volume ile bağlanır.
   - `ml-inference` yalnızca dahili Docker ağında (`8000`) erişilir; dış porta açılmaz. `api` ve `frontend` yalnızca loopback (`127.0.0.1`) arayüzüne bağlanır (`compose.e2e.yaml`'da yalnızca `frontend` `127.0.0.1:3000` üzerinden dışa açılır).
-  - Tüm uygulama imajları (`backend/Dockerfile`, `frontend/Dockerfile`, `ml/api/Dockerfile`) root olmayan kullanıcıyla ve sağlık kontrolleriyle (`/health/live`, `/health/ready`, `/health`) çalışır.
+  - Tüm uygulama imajları (`backend/Dockerfile`, `frontend/Dockerfile`, `ml/api/Dockerfile`) root olmayan kullanıcıyla ve servis bazında ayrıştırılmış sağlık kontrolleriyle çalışır: Backend Dockerfile `HEALTHCHECK` için `/health/live`, Backend Compose readiness kontrolü için `/health/ready`, ML Inference için `/health` ve Frontend için `/login`.
 - **İzole E2E Bootstrap Güvenlik Sınırı (`ChurnIntelligence.E2EBootstrap` + `scripts/prepare-e2e-model.sh`, PR #37):**
   - `scripts/prepare-e2e-model.sh`, Git'te izlenmeyen `ml/artifacts/e2e/` dizinine izole prototip artifact'ı üretir; veritabanına bağlanmaz ve üretim modelini değiştirmez.
   - `ChurnIntelligence.E2EBootstrap`, yalnızca `CHURN_E2E_BOOTSTRAP_ALLOWED=true` olduğunda ve bağlantı dizesi katı izin listesini (`Host=postgres`, `Port=5432`) sağladığında çalışır; IP adresleri, çoklu host dizeleri ve barındırılan veritabanları (`neon.tech`, `amazonaws.com`, `azure.com`, `supabase.co` vb.) kesin olarak reddedilir (`E2EBootstrapValidationTests`).

@@ -117,54 +117,58 @@ def _extract_classifier_params(fitted_estimator: Any) -> dict[str, Any]:
 
 
 def _render_model_card(metadata: dict[str, Any]) -> str:
-    """Render a concise Markdown model card for the prototype artifact."""
+    """Render a concise Turkish Markdown model card for the prototype artifact."""
     params = metadata["model_parameters"]
     cv_cfg = metadata["cv_configuration"]
     rt = metadata["runtime_versions"]
+    feature_type_labels = {
+        "categorical": "kategorik",
+        "numeric": "sayısal",
+    }
     features_lines = "\n".join(
-        f"  {idx}. `{feat}` ({metadata['feature_types'][feat]})"
+        f"  {idx}. `{feat}` ({feature_type_labels.get(metadata['feature_types'][feat], metadata['feature_types'][feat])})"
         for idx, feat in enumerate(metadata["selected_features"], start=1)
     )
     return "\n".join(
         [
-            "# Model Card — B2B Churn Prototype (`target_churn_365d`)",
+            "# Model Kartı — B2B Müşteri Kaybı (Churn) Prototipi (`target_churn_365d`)",
             "",
-            "> **PROTOTYPE / HISTORICAL DEMO CANDIDATE**: This model was trained on historical",
-            f"> cohort data with observation date `T0={metadata['observation_date']}` and dataset",
-            f"> cutoff `{metadata['dataset_cutoff_date']}`. It is **not** a production model validated",
-            "> on an independent hold-out test set or current live customer data.",
+            "> **PROTOTİP / TARİHSEL DEMO ADAYI**: Bu model, gözlem tarihi `T0="
+            f"{metadata['observation_date']}` ve veri seti kesim tarihi `{metadata['dataset_cutoff_date']}`",
+            "> olan tarihsel kohort verisi üzerinde eğitilmiştir. Bağımsız bir dış tutma (hold-out) test setinde",
+            "> veya güncel canlı müşteri verileri üzerinde doğrulanmış bir **üretim (production) modeli değildir**.",
             "",
-            "## Model Overview",
-            f"- **Model Version**: `{metadata['model_version']}`",
-            f"- **Configuration**: `{metadata['configuration_key']}`",
-            f"- **Algorithm**: `{metadata['model_name']}` (`GradientBoostingClassifier`)",
-            f"- **Imbalance Handling**: `{metadata['imbalance_method']}` (`BalancedSampleWeightClassifier`)",
-            f"- **Calibration**: `{metadata['calibration_method']}` (Platt scaling via `CalibratedClassifierCV`, `ensemble=False`)",
-            f"- **Target**: `{metadata['target']}`",
-            f"- **Scenario**: `{metadata['scenario']}`",
-            f"- **Artifact Path**: `{metadata['artifact_relative_path']}`",
+            "## Model Özeti",
+            f"- **Model Sürümü**: `{metadata['model_version']}`",
+            f"- **Konfigürasyon**: `{metadata['configuration_key']}`",
+            f"- **Algoritma**: `{metadata['model_name']}` (`GradientBoostingClassifier`)",
+            f"- **Sınıf Dengesizliği Yöntemi**: `{metadata['imbalance_method']}` (`BalancedSampleWeightClassifier`)",
+            f"- **Olasılık Kalibrasyonu**: `{metadata['calibration_method']}` (`CalibratedClassifierCV` ile Platt ölçekleme, `ensemble=False`)",
+            f"- **Hedef Değişken**: `{metadata['target']}`",
+            f"- **Senaryo**: `{metadata['scenario']}`",
+            f"- **Artifact Yolu**: `{metadata['artifact_relative_path']}`",
             "",
-            "## Hyperparameters",
+            "## Hiperparametreler",
             f"- `n_estimators`: `{params.get('n_estimators')}`",
             f"- `learning_rate`: `{params.get('learning_rate')}`",
             f"- `max_depth`: `{params.get('max_depth')}`",
             f"- `min_samples_leaf`: `{params.get('min_samples_leaf')}`",
             f"- `random_state`: `{params.get('random_state')}`",
             "",
-            "## Input Feature Contract (Exact Order)",
+            "## Girdi Özellik Sözleşmesi (Kesin Sıra)",
             features_lines,
             "",
-            "Identifier columns (`subscription_id`, `account_id`), `region`, `region_missing_flag`,",
-            "and target/leakage columns are strictly excluded from model inputs.",
+            "Kimlik sütunları (`subscription_id`, `account_id`), `region`, `region_missing_flag`",
+            "ve hedef/sızıntı sütunları model girdilerinden kesin olarak hariç tutulmuştur.",
             "",
-            "## Training Data & Calibration Setup",
-            f"- **Manifest Version**: `{metadata['manifest_version']}`",
-            f"- **Dataset Fingerprint (SHA-256)**: `{metadata['dataset_fingerprint']}`",
-            f"- **Training Rows**: `{metadata['training_row_count']}`",
-            f"- **Positive Class Count**: `{metadata['training_positive_count']}` ({metadata['training_positive_rate_pct']:.2f}%)",
-            f"- **Calibration CV**: `{cv_cfg['strategy']}(n_splits={cv_cfg['n_splits']}, shuffle={cv_cfg['shuffle']}, random_state={cv_cfg['random_state']})`, `ensemble={cv_cfg['ensemble']}`",
+            "## Eğitim Verisi ve Kalibrasyon Kurulumu",
+            f"- **Manifest Sürümü**: `{metadata['manifest_version']}`",
+            f"- **Veri Seti Parmak İzi (SHA-256)**: `{metadata['dataset_fingerprint']}`",
+            f"- **Eğitim Satır Sayısı**: `{metadata['training_row_count']}`",
+            f"- **Pozitif Sınıf Sayısı**: `{metadata['training_positive_count']}` (%{metadata['training_positive_rate_pct']:.2f})",
+            f"- **Kalibrasyon Çapraz Doğrulama (CV)**: `{cv_cfg['strategy']}(n_splits={cv_cfg['n_splits']}, shuffle={cv_cfg['shuffle']}, random_state={cv_cfg['random_state']})`, `ensemble={cv_cfg['ensemble']}`",
             "",
-            "## Runtime Environment",
+            "## Çalışma Zamanı Ortamı",
             f"- **Python**: `{rt['python']}`",
             f"- **scikit-learn**: `{rt['scikit_learn']}`",
             f"- **joblib**: `{rt['joblib']}`",

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -939,6 +940,108 @@ class DataValidator:
         self._write_reports(suite_result)
         return suite_result
 
+    @staticmethod
+    def _format_category_tr(category: str) -> str:
+        labels = {
+            "row_counts": "Satır Sayıları",
+            "primary_key": "Birincil Anahtar",
+            "foreign_key": "Yabancı Anahtar",
+            "missing_values": "Eksik Değerler",
+            "categoricals": "Kategorik Alanlar",
+            "date_conversion": "Tarih Dönüşümü",
+            "date_consistency": "Tarih Tutarlılığı",
+            "numerical_validity": "Sayısal Geçerlilik",
+            "coverage": "Kapsam",
+        }
+        return labels.get(category, category)
+
+    @staticmethod
+    def _format_check_message_tr(check: CheckResult) -> str:
+        msg = check.message
+
+        if msg == "Pre and post row counts verified (1 duplicate removed per table).":
+            return "Temizlik öncesi ve sonrası satır sayıları doğrulandı (tablo başına 1 mükerrer kayıt kaldırıldı)."
+
+        m = re.fullmatch(r"Primary key '([^']+)' in '([^']+)' is unique and non-null: (True|False)\.", msg)
+        if m:
+            pk, tbl, ok = m.groups()
+            status_tr = "doğrulandı" if ok == "True" else "sağlanmadı"
+            return f"`{tbl}` tablosundaki `{pk}` birincil anahtarının tekilliği ve boş olmaması {status_tr}."
+
+        m = re.fullmatch(
+            r"FK relationship ([^\s]+) -> ([^\s]+) (passed|failed) \((\d+) nulls, (\d+) orphans\)\.",
+            msg,
+        )
+        if m:
+            src, tgt, status, nulls, orphans = m.groups()
+            status_tr = "geçti" if status == "passed" else "kaldı"
+            return f"`{src}` -> `{tgt}` yabancı anahtar (FK) ilişkisi {status_tr} ({nulls} NULL, {orphans} yetim kayıt)."
+
+        if msg == "Missing value audit completed. Primary keys have 0 nulls.":
+            return "Eksik değer denetimi tamamlandı. Birincil anahtarlarda 0 NULL bulunmaktadır."
+
+        m = re.fullmatch(
+            r"Categorical '([^']+)' in '([^']+)' (passed|failed) \(valid domain, nullability rule satisfied: nullable=(True|False), nulls=(\d+)\)\.",
+            msg,
+        )
+        if m:
+            col, tbl, status, nullable, nulls = m.groups()
+            status_tr = "geçti" if status == "passed" else "kaldı"
+            return (
+                f"`{tbl}` tablosundaki `{col}` kategorik alanı {status_tr} "
+                f"(geçerli değer kümesi, nullability kuralı sağlandı: `nullable={nullable}`, `nulls={nulls}`)."
+            )
+
+        m = re.fullmatch(
+            r"Date conversion check on '([^']+)' (PASSED|FAILED): (\d+) converted, (\d+) originally missing preserved, (\d+) errors\.",
+            msg,
+        )
+        if m:
+            col, status, converted, preserved, errors = m.groups()
+            status_tr = "GEÇTİ" if status == "PASSED" else "KALDI"
+            return (
+                f"`{col}` tarih dönüşüm kontrolü {status_tr}: {converted} dönüştürüldü, "
+                f"{preserved} ham eksik korundu, {errors} hata."
+            )
+
+        m = re.fullmatch(r"(.+) check (passed|failed)\.", msg)
+        if m:
+            expr, status = m.groups()
+            status_tr = "geçti" if status == "passed" else "kaldı"
+            return f"`{expr}` tarih tutarlılık kontrolü {status_tr}."
+
+        m = re.fullmatch(r"Numeric rule '([^']+)' on '([^']+)' passed: (True|False)\.", msg)
+        if m:
+            rule, tbl, ok = m.groups()
+            status_tr = "geçti" if ok == "True" else "kaldı"
+            return f"`{tbl}` tablosunda `{rule}` sayısal kuralı {status_tr}."
+
+        m = re.fullmatch(
+            r"Account-Subscription 1:1 relationship confirmed \(([\d,]+) accounts = ([\d,]+) subscriptions, (\d+) mismatches\)\.",
+            msg,
+        )
+        if m:
+            acc, sub, mm = m.groups()
+            return f"Hesap-Abonelik 1:1 ilişkisi doğrulandı ({acc} hesap = {sub} abonelik, {mm} uyumsuzluk)."
+
+        m = re.fullmatch(
+            r"Invoice cohort matches expected (\d+) subscriptions \(([^)]+), ([\d.]+)% coverage\)\.",
+            msg,
+        )
+        if m:
+            cnt, rng, pct = m.groups()
+            return f"Fatura kohortu beklenen {cnt} abonelik ile eşleşiyor (`{rng}`, %{pct} kapsam)."
+
+        m = re.fullmatch(
+            r"Payments coverage verified: (\d+) subscriptions with payments across (\d+) invoices, (\d+) orphan invoice references\.",
+            msg,
+        )
+        if m:
+            subs, invs, orphans = m.groups()
+            return f"Ödeme kapsamı doğrulandı: {invs} fatura genelinde ödemesi bulunan {subs} abonelik, {orphans} yetim fatura referansı."
+
+        return msg
+
     def _write_reports(self, suite: ValidationSuiteResult) -> None:
         self.reports_dir.mkdir(parents=True, exist_ok=True)
         json_path = self.reports_dir / "validation_report.json"
@@ -957,7 +1060,7 @@ class DataValidator:
         logger.info(f"Saved JSON validation report: {json_path}")
 
         md_lines = [
-            "# Veri Bütünlüğü ve Doğrulama Raporu (Data Validation Report)",
+            "# Veri Bütünlüğü ve Doğrulama Raporu",
             "",
             "## 1. Doğrulama Özeti",
             "",
@@ -974,7 +1077,9 @@ class DataValidator:
 
         for check in suite.results:
             status_icon = "✅ Geçti" if check.passed else "❌ Kaldı"
-            md_lines.append(f"| {check.category} | `{check.check_name}` | {status_icon} | {check.message} |")
+            category_tr = self._format_category_tr(check.category)
+            message_tr = self._format_check_message_tr(check)
+            md_lines.append(f"| {category_tr} | `{check.check_name}` | {status_icon} | {message_tr} |")
 
         md_lines.extend([
             "",
@@ -1014,13 +1119,13 @@ class DataValidator:
             "  - Eksik hesap referansı: 0",
             "  - Beklenmeyen hesap referansı: 0",
             "  - Tekrarlı hesap referansı: 0",
-            "  - Toplam uyumsuzluk (mismatch_count): 0",
+            "  - Toplam uyumsuzluk (`mismatch_count`): 0",
             "- **Fatura Kohort Kapsamı**: 2,000 fatura kaydı tam olarak ilk 120 abonelik (`S000001` - `S000120`) ile ilişkilidir (0 uyumsuzluk).",
             "- **Ödeme Kapsamı**: 2,000 faturanın 1,815'i için ödeme denemesi mevcuttur; bu ödemeler 118 farklı abonelikle ilişkilidir (0 yetim fatura referansı).",
             "",
             "## 7. Lisans Bildirimi",
             "",
-            "Attribution: Analytics Engineering, \"SaaS Subscriptions & Customer Churn Dataset v1.0.0\". https://www.analyticsengineering.com/datasets/saas-subscriptions (CC BY 4.0)",
+            "Atıf: Analytics Engineering, \"SaaS Subscriptions & Customer Churn Dataset v1.0.0\". https://www.analyticsengineering.com/datasets/saas-subscriptions (CC BY 4.0)",
         ])
 
         with open(md_path, "w", encoding="utf-8") as f:

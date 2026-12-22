@@ -29,7 +29,14 @@ Desteklenen kapasite yüzdeleri: **`5`**, **`10`**, **`15`**, **`20`** (diğer d
 
 Seçim formülü:
 
-$$K = \max\left(1, \left\lfloor \frac{\text{total\_scored} \times \text{capacity\_pct}}{100} \right\rfloor\right)$$
+$$
+K = \max\left(
+1,
+\left\lfloor
+\frac{\text{total\_scored} \times \text{capacity\_pct}}{100}
+\right\rfloor
+\right)
+$$
 
 - Örnek: `total_scored = 1242`, `capacity_pct = 10` için $K = 124$ öneri üretilir (`rule_code = "TOP_K_10_PERCENT"`).
 - Yalnızca `status = "completed"` ve `total_scored > 0` olan `PredictionRun` kayıtları kullanılabilir; tahmin sayısı ve `1..N` kesintisiz `rank_position` sırası doğrulanır.

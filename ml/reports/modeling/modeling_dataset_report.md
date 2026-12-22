@@ -45,7 +45,9 @@ Modelleme kohortu, `2024-12-31` gün sonu itibarıyla aktif olan müşterilerden
 ## 3. Kohort Seçim Kriterleri ve Elenen Kayıtlar
 
 Bir aboneliğin modelleme kohortuna dahil edilmesi için temel koşul, $T_0$ anında aktif olmasıdır:
-$$\text{started\_at} \le T_0 \quad \land \quad (\text{ended\_at is NULL} \quad \lor \quad \text{ended\_at} > T_0)$$
+$$
+\text{started\_at} \le T_0 \quad \land \quad (\text{ended\_at is NULL} \quad \lor \quad \text{ended\_at} > T_0)
+$$
 
 ### Kohort Dağılım Tablosu
 | Kategori | Kayıt Sayısı | Oran (%) | Dahil Edilme Durumu |

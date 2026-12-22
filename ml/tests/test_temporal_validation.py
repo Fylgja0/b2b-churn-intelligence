@@ -162,7 +162,7 @@ def test_temporal_split_summary_and_report_framing(temporal_split_result) -> Non
     assert "right-censoring" in summary["source_coverage"]["label_observability_assumption"].lower()
 
     assert "account-disjoint temporal backtest" in report_md.lower()
-    assert "not an untouched independent holdout" in report_md.lower()
+    assert "bağımsız bir dış tutma (independent external holdout) **DEĞİLDİR**" in report_md
     assert "random-cv" in report_md.lower()
     assert summary["dataset_fingerprints"]["train_dataset_sha256"] in report_md
     assert summary["dataset_fingerprints"]["test_dataset_sha256"] in report_md

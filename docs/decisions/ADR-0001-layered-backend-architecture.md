@@ -30,5 +30,5 @@ Bağımlılık sürümleri `backend/Directory.Build.props` (`net10.0`) ve `backe
 
 ## İlgili PR ve Kaynaklar
 
-- **PR:** PR #9 (Backend layered foundation)
+- **PR:** PR #9 (Backend layered foundation), PR #37 (`ChurnIntelligence.E2EBootstrap` CLI)
 - **Kaynak:** [`backend/ChurnIntelligence.slnx`](../../backend/ChurnIntelligence.slnx), [`backend/Directory.Packages.props`](../../backend/Directory.Packages.props), [`backend/README.md`](../../backend/README.md)

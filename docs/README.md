@@ -33,18 +33,19 @@ Bu dizin, platformun mimari tasarımını, güvenlik ve çok kiracılılık sın
 
 ## Mimari Karar Kayıtları (`docs/decisions/`)
 
-- [ADR Dizini](decisions/README.md) — Geriye dönük kayıt altına alınan `ADR-0001` – `ADR-0008`
+- [ADR Dizini](decisions/README.md) — Geriye dönük kayıt altına alınan `ADR-0001` – `ADR-0010`
 
 ## Akademik Final Raporu (`docs/final-report/`)
 
 - [Final Raporu Dizini](final-report/README.md) — Rapor yapısı ve Word/PDF dışa aktarım yönergesi
 - [Final Raporu](final-report/final-raporu.md) — B2B Churn Intelligence Türkçe akademik teslim raporu
 
-## Bileşen ve CI Dokümanları
+## Bileşen, Betik ve CI Dokümanları
 
 - [Ana Proje README](../README.md)
 - [Backend README](../backend/README.md)
 - [Frontend README](../frontend/README.md)
 - [ML Pipeline ve Modelleme README](../ml/README.md)
 - [FastAPI ML Inference README](../ml/api/README.md)
+- [Otomasyon Betikleri README](../scripts/README.md)
 - [GitHub Actions CI Workflow'ları](../.github/workflows/README.md)

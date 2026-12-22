@@ -862,61 +862,111 @@ def build_readiness_decision(
     }
 
 
+def _translate_blocking_reason_tr(reason: str) -> str:
+    """Translate standard blocking reason strings for Markdown presentation."""
+    if reason.startswith("source_coverage.independently_verified is false:"):
+        return (
+            "`source_coverage.independently_verified` değeri `false` durumundadır: "
+            "kesim tarihine kadar etiket gözlemlenebilirliği bağımsız olarak doğrulanmamış, "
+            "yalnızca kaynak beyanına dayanmaktadır."
+        )
+    if reason.startswith("No untouched independent external holdout exists"):
+        return (
+            "Dokunulmamış bağımsız bir dış tutma (external holdout) veri seti bulunmamaktadır; "
+            "mevcut 2024 kohortu önceki deneylerde yeniden kullanılmıştır."
+        )
+    prefix = "Model features lack independent source reliability or historical snapshot verification: "
+    if reason.startswith(prefix):
+        feats = [f.strip() for f in reason[len(prefix):].split(",") if f.strip()]
+        feats_formatted = ", ".join(f"`{f}`" for f in feats)
+        return (
+            "Model özellikleri bağımsız kaynak güvenilirliği veya tarihsel anlık görüntü "
+            f"(historical snapshot) doğrulamasından yoksundur: {feats_formatted}"
+        )
+    return reason
+
+
+def _translate_exploratory_constraint_tr(constraint: str) -> str:
+    """Translate standard exploratory constraint strings for Markdown presentation."""
+    mapping = {
+        "Use training-only CV for feature/model exploration; do not treat 2024 cohort as an independent holdout.": (
+            "Özellik ve model keşfi için yalnızca eğitim verisine dayalı çapraz doğrulama (training-only CV) "
+            "kullanın; 2024 kohortunu bağımsız bir dış tutma (holdout) seti olarak değerlendirmeyin."
+        ),
+        "Do not generalize billing features from the covered subset to the full population.": (
+            "Kapsanan alt kümeden türetilen faturalandırma özelliklerini tüm popülasyona genellemeyin."
+        ),
+        "Distinguish T0-bounded date derivation from independent source event reliability in all reports.": (
+            "Tüm raporlarda `T0` sınırına bağlı tarih türetimi ile bağımsız kaynak olay güvenilirliğini "
+            "açıkça birbirinden ayırın."
+        ),
+    }
+    return mapping.get(constraint, constraint)
+
+
 def _render_markdown_report(summary: Mapping[str, Any]) -> str:
-    """Render deterministic Markdown audit report."""
+    """Render deterministic Turkish Markdown audit report."""
     decision = summary["decision"]
     billing = summary["billing_coverage"]
     features = summary["feature_temporal_reliability"]
     source_cov = summary["source_coverage_and_holdout"]
     billing_elig = decision["billing_feature_eligibility"]
+    pop_inv = billing["population_invoice_coverage"]
+    pop_pay = billing["population_payment_coverage"]
 
     lines: list[str] = [
-        "# ML Data Readiness & Point-in-Time Audit Report",
+        "# ML Veri Hazırlık ve Zaman Noktası (Point-in-Time) Denetim Raporu",
         "",
-        "## 1. Readiness Decisions",
+        "## 1. Hazırlık Kararları",
         "",
-        f"- **Exploratory Research Status:** `{decision['exploratory_research_status']}`",
-        f"- **Production Candidate Status (General Models):** `{decision['production_candidate_status']}`",
-        f"- **Billing Feature Eligibility:** `{billing_elig['status']}` "
-        f"(population-wide eligible: `{billing_elig['eligible_for_population_wide_models']}`)",
-        f"- **Source Coverage Independently Verified:** `{source_cov['independently_verified']}`",
-        f"- **Independent External Holdout Available:** `{source_cov['has_independent_external_holdout']}`",
+        f"- **Keşifsel Araştırma Durumu:** `{decision['exploratory_research_status']}`",
+        f"- **Üretim Adayı Durumu (Genel Modeller):** `{decision['production_candidate_status']}`",
+        f"- **Faturalandırma Özelliği Uygunluğu:** `{billing_elig['status']}` "
+        f"(tüm popülasyon için uygunluk: `{billing_elig['eligible_for_population_wide_models']}`)",
+        f"- **Kaynak Kapsamı Bağımsız Doğrulandı mı?:** `{source_cov['independently_verified']}`",
+        f"- **Bağımsız Dış Tutma (External Holdout) Mevcut mu?:** `{source_cov['has_independent_external_holdout']}`",
         "",
-        "### Blocking Reasons (Production Candidate)",
+        "### Engelleyici Nedenler (Üretim Adayı)",
     ]
     for reason in decision["blocking_reasons"]:
-        lines.append(f"- {reason}")
+        lines.append(f"- {_translate_blocking_reason_tr(reason)}")
+
+    billing_note_tr = (
+        f"Faturalandırma kayıtları `{pop_inv['covered_subscriptions']}/{pop_inv['total_subscriptions']}` "
+        f"(%{pop_inv['population_coverage_rate'] * 100:.2f}) aboneliği kapsamaktadır; yalnızca belirli bir alt kümeyle "
+        "sınırlı olduğundan tüm popülasyona yönelik faturalandırma özelliklerini desteklemez. Ancak faturalandırma "
+        "dışındaki modeller yalnızca bu kapsam eksikliği nedeniyle engellenmemektedir."
+    )
 
     lines.extend(
         [
             "",
-            "### Billing Feature Eligibility Note",
-            f"- {billing_elig['reason']}",
+            "### Faturalandırma Özelliği Uygunluk Notu",
+            f"- {billing_note_tr}",
             "",
-            "### Exploratory Research Constraints",
+            "### Keşifsel Araştırma Kısıtları",
         ]
     )
     for constraint in decision["exploratory_constraints"]:
-        lines.append(f"- {constraint}")
+        lines.append(f"- {_translate_exploratory_constraint_tr(constraint)}")
 
-    pop_inv = billing["population_invoice_coverage"]
-    pop_pay = billing["population_payment_coverage"]
     lines.extend(
         [
             "",
-            "## 2. Billing Coverage & Sorted-ID Rank Summary (Descriptive)",
+            "## 2. Faturalandırma Kapsamı ve Sıralı Kimlik (Sorted-ID) Özeti (Tanımlayıcı)",
             "",
-            f"- **Invoices:** `{pop_inv['covered_subscriptions']}/{pop_inv['total_subscriptions']}` "
-            f"(`{pop_inv['population_coverage_rate']:.2%}`), rank span `{pop_inv['min_sorted_rank']}`–`{pop_inv['max_sorted_rank']}`, "
-            f"leading-block ratio `{pop_inv['in_leading_block_ratio']:.2%}`, "
-            f"heuristic ID-order concentrated: `{pop_inv['heuristic_id_order_concentrated']}`",
-            f"- **Payments (joined via invoices):** `{pop_pay['covered_subscriptions']}/{pop_pay['total_subscriptions']}` "
-            f"(`{pop_pay['population_coverage_rate']:.2%}`), rank span `{pop_pay['min_sorted_rank']}`–`{pop_pay['max_sorted_rank']}`, "
-            f"leading-block ratio `{pop_pay['in_leading_block_ratio']:.2%}`, "
-            f"heuristic ID-order concentrated: `{pop_pay['heuristic_id_order_concentrated']}`",
-            f"- *{billing['heuristic_metadata']['sorted_id_order_note']}*",
+            f"- **Faturalar (Invoices):** `{pop_inv['covered_subscriptions']}/{pop_inv['total_subscriptions']}` "
+            f"(`%{pop_inv['population_coverage_rate'] * 100:.2f}`), sıra aralığı `{pop_inv['min_sorted_rank']}`–`{pop_inv['max_sorted_rank']}`, "
+            f"öncü blok oranı `%{pop_inv['in_leading_block_ratio'] * 100:.2f}`, "
+            f"sezgisel kimlik-sırası yoğunlaşması: `{pop_inv['heuristic_id_order_concentrated']}`",
+            f"- **Ödemeler (faturalar üzerinden birleştirilmiş):** `{pop_pay['covered_subscriptions']}/{pop_pay['total_subscriptions']}` "
+            f"(`%{pop_pay['population_coverage_rate'] * 100:.2f}`), sıra aralığı `{pop_pay['min_sorted_rank']}`–`{pop_pay['max_sorted_rank']}`, "
+            f"öncü blok oranı `%{pop_pay['in_leading_block_ratio'] * 100:.2f}`, "
+            f"sezgisel kimlik-sırası yoğunlaşması: `{pop_pay['heuristic_id_order_concentrated']}`",
+            "- *Sözlüksel (lexicographical) `subscription_id` sıralamasının gerçek kaynak oluşturma sırasını temsil ettiği "
+            "doğrulanmamıştır; sezgisel yoğunlaşma nedensellik veya seçim yanlılığı (selection bias) kanıtı değildir.*",
             "",
-            "| Cohort T0 | Eligible Subs | Invoices <= T0 | Sub Invoice Coverage | Payments <= T0 | Sub Payment Coverage |",
+            "| Kohort $T_0$ | Uygun Abonelik | $T_0$ Öncesi/Anı Fatura | Abonelik Fatura Kapsamı | $T_0$ Öncesi/Anı Ödeme | Abonelik Ödeme Kapsamı |",
             "|---|---:|---:|---:|---:|---:|",
         ]
     )
@@ -924,17 +974,17 @@ def _render_markdown_report(summary: Mapping[str, Any]) -> str:
         lines.append(
             f"| {row['observation_date']} | {row['eligible_subscriptions']} | {row['invoices_at_t0']} | "
             f"{row['cohort_subscriptions_with_invoices_at_t0']}/{row['eligible_subscriptions']} "
-            f"({row['cohort_invoice_coverage_rate']:.2%}) | {row['payments_at_t0']} | "
+            f"(%{row['cohort_invoice_coverage_rate'] * 100:.2f}) | {row['payments_at_t0']} | "
             f"{row['cohort_subscriptions_with_payments_at_t0']}/{row['eligible_subscriptions']} "
-            f"({row['cohort_payment_coverage_rate']:.2%}) |"
+            f"(%{row['cohort_payment_coverage_rate'] * 100:.2f}) |"
         )
 
     lines.extend(
         [
             "",
-            "## 3. Feature Point-in-Time Derivation vs Source Event Reliability",
+            "## 3. Özelliklerin Zaman Noktası (Point-in-Time) Türetimi ve Kaynak Olay Güvenilirliği",
             "",
-            "| Feature | Manifest Claim | Point-in-Time Derivation | Source Event Reliability |",
+            "| Özellik | Manifest Beyanı | Zaman Noktası (Point-in-Time) Türetimi | Kaynak Olay Güvenilirliği |",
             "|---|---|---|---|",
         ]
     )
@@ -947,15 +997,15 @@ def _render_markdown_report(summary: Mapping[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## 4. Temporal Density Across Declared Coverage Window",
+            "## 4. Beyan Edilen Kapsam Penceresi Boyunca Zamansal Yoğunluk",
             "",
-            "| Date Column | Valid | Missing | Min Date | Max Date | Days Before Declared End | Trailing Zero Quarters | Interior Zero Quarters |",
+            "| Tarih Sütunu | Geçerli | Eksik | En Erken Tarih | En Geç Tarih | Beyan Edilen Bitişten Önceki Gün | Sondaki Sıfır Çeyrekler | Ara Sıfır Çeyrekler |",
             "|---|---:|---:|---|---|---:|---|---|",
         ]
     )
     for col_key, td in summary["temporal_density"].items():
-        trailing_str = ", ".join(td["trailing_zero_quarters"]) if td["trailing_zero_quarters"] else "None"
-        interior_str = ", ".join(td["interior_zero_quarters"]) if td["interior_zero_quarters"] else "None"
+        trailing_str = ", ".join(td["trailing_zero_quarters"]) if td["trailing_zero_quarters"] else "Yok"
+        interior_str = ", ".join(td["interior_zero_quarters"]) if td["interior_zero_quarters"] else "Yok"
         lines.append(
             f"| `{col_key}` | {td['valid_count']} | {td['missing_count']} | "
             f"{td['observed_min_date']} | {td['observed_max_date']} | "

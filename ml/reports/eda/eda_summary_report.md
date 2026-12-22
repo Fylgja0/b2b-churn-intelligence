@@ -65,7 +65,7 @@ Hesaplanan parametreler: $\chi^2$ test istatistiği, serbestlik derecesi (dof), 
 > **Gözlem**: `partner` (%18.00) ve `referral` (%18.48) kanalları en yüksek sadakate sahiptir. `organic` (%22.60) ve `outbound` (%22.37) kanallarında müşteri kaybı belirgin biçimde daha yüksektir.
 
 ### 2.5. Gelir (MRR) ve Süre (Tenure) Analizi
-- **MRR**: Churned müşterilerin ortalama sözleşmeli MRR değeri ($357.90), aktif müşterilerin ortalamasından ($332.08) bir miktar daha yüksektir. Bunun sebebi churn eden az sayıdaki Enterprise müşterisinin ortalamayı yukarı çekmesidir. Medyan MRR her iki grupta da $199.00 seviyesindedir.
+- **MRR**: İptal edilen (churn) müşterilerin ortalama sözleşmeli MRR değeri (\$357.90), aktif müşterilerin ortalamasından (\$332.08) bir miktar daha yüksektir. Bunun sebebi churn eden az sayıdaki Enterprise müşterisinin ortalamayı yukarı çekmesidir. Medyan MRR her iki grupta da \$199.00 seviyesindedir.
 - **Tenure**: Churn eden müşteriler ortalama 355 gün (medyan 344 gün) sonra ayrılmaktadır. Kayıplar özellikle 6. ve 12. aylar arasında yoğunlaşmaktadır.
 - **Tenure Değişkeni ve Hedef Sızıntısı (Target Leakage) Uyarısı**:
   - Veri setindeki `tenure_days` değişkeni, iptal edilmiş aboneliklerde `ended_at - started_at`, aktif aboneliklerde ise gözlem kesim tarihi olan `2025-12-31` ile `started_at` arasındaki fark olarak hesaplanmıştır (farklı referans tarihleri kullanılmıştır).
@@ -77,10 +77,10 @@ Hesaplanan parametreler: $\chi^2$ test istatistiği, serbestlik derecesi (dof), 
 
 | Değişken | Gözlem (n) | Eksik | Ortalama | Medyan | Std. Sapma | Min | Q1 (%25) | Q3 (%75) | Maks |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `mrr` (MRR ($)) | 2,000 | 0 | 337.38 | 199.00 | 568.67 | 49.00 | 49.00 | 223.00 | 2,595.00 |
+| `mrr` (MRR (\$)) | 2,000 | 0 | 337.38 | 199.00 | 568.67 | 49.00 | 49.00 | 223.00 | 2,595.00 |
 | `seats` (Koltuk Sayısı) | 2,000 | 0 | 36.90 | 8.00 | 81.61 | 1.00 | 4.00 | 23.00 | 524.00 |
 | `additional_seats` (Ek Koltuk Sayısı) | 2,000 | 0 | 1.32 | 0.00 | 4.50 | 0.00 | 0.00 | 0.00 | 33.00 |
-| `monthly_price` (Aylık Liste Fiyatı ($)) | 2,000 | 0 | 328.57 | 199.00 | 564.05 | 49.00 | 49.00 | 199.00 | 2,499.00 |
+| `monthly_price` (Aylık Liste Fiyatı (\$)) | 2,000 | 0 | 328.57 | 199.00 | 564.05 | 49.00 | 49.00 | 199.00 | 2,499.00 |
 | `included_seats` (Dahil Koltuk Sayısı) | 2,000 | 0 | 48.68 | 20.00 | 110.19 | 5.00 | 5.00 | 20.00 | 500.00 |
 | `tenure_days` (Abonelik Süresi (Gün)) | 1,999 | 1 | 500.03 | 464.00 | 279.57 | 67.00 | 258.00 | 718.00 | 1,088.00 |
 

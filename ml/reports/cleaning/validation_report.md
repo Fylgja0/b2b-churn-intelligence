@@ -1,4 +1,4 @@
-# Veri Bütünlüğü ve Doğrulama Raporu (Data Validation Report)
+# Veri Bütünlüğü ve Doğrulama Raporu
 
 ## 1. Doğrulama Özeti
 
@@ -11,45 +11,45 @@
 
 | Kategori | Kontrol Adı | Durum | Açıklama |
 |---|---|:---:|---|
-| row_counts | `row_counts_pre_post` | ✅ Geçti | Pre and post row counts verified (1 duplicate removed per table). |
-| primary_key | `pk_uniqueness_plans` | ✅ Geçti | Primary key 'plan_id' in 'plans' is unique and non-null: True. |
-| primary_key | `pk_uniqueness_accounts` | ✅ Geçti | Primary key 'account_id' in 'accounts' is unique and non-null: True. |
-| primary_key | `pk_uniqueness_subscriptions` | ✅ Geçti | Primary key 'subscription_id' in 'subscriptions' is unique and non-null: True. |
-| primary_key | `pk_uniqueness_invoices` | ✅ Geçti | Primary key 'invoice_id' in 'invoices' is unique and non-null: True. |
-| primary_key | `pk_uniqueness_payments` | ✅ Geçti | Primary key 'payment_id' in 'payments' is unique and non-null: True. |
-| foreign_key | `fk_subscriptions_account_id_to_accounts_account_id` | ✅ Geçti | FK relationship subscriptions.account_id -> accounts.account_id passed (0 nulls, 0 orphans). |
-| foreign_key | `fk_subscriptions_plan_id_to_plans_plan_id` | ✅ Geçti | FK relationship subscriptions.plan_id -> plans.plan_id passed (0 nulls, 0 orphans). |
-| foreign_key | `fk_invoices_subscription_id_to_subscriptions_subscription_id` | ✅ Geçti | FK relationship invoices.subscription_id -> subscriptions.subscription_id passed (0 nulls, 0 orphans). |
-| foreign_key | `fk_payments_invoice_id_to_invoices_invoice_id` | ✅ Geçti | FK relationship payments.invoice_id -> invoices.invoice_id passed (0 nulls, 0 orphans). |
-| missing_values | `missing_values_audit` | ✅ Geçti | Missing value audit completed. Primary keys have 0 nulls. |
-| categoricals | `categorical_domain_accounts_region` | ✅ Geçti | Categorical 'region' in 'accounts' passed (valid domain, nullability rule satisfied: nullable=True, nulls=479). |
-| categoricals | `categorical_domain_accounts_segment` | ✅ Geçti | Categorical 'segment' in 'accounts' passed (valid domain, nullability rule satisfied: nullable=False, nulls=0). |
-| categoricals | `categorical_domain_accounts_acquisition_channel` | ✅ Geçti | Categorical 'acquisition_channel' in 'accounts' passed (valid domain, nullability rule satisfied: nullable=False, nulls=0). |
-| categoricals | `categorical_domain_subscriptions_status` | ✅ Geçti | Categorical 'status' in 'subscriptions' passed (valid domain, nullability rule satisfied: nullable=False, nulls=0). |
-| categoricals | `categorical_domain_subscriptions_plan_id` | ✅ Geçti | Categorical 'plan_id' in 'subscriptions' passed (valid domain, nullability rule satisfied: nullable=False, nulls=0). |
-| categoricals | `categorical_domain_invoices_invoice_status` | ✅ Geçti | Categorical 'invoice_status' in 'invoices' passed (valid domain, nullability rule satisfied: nullable=False, nulls=0). |
-| categoricals | `categorical_domain_payments_payment_status` | ✅ Geçti | Categorical 'payment_status' in 'payments' passed (valid domain, nullability rule satisfied: nullable=False, nulls=0). |
-| categoricals | `categorical_domain_plans_plan_id` | ✅ Geçti | Categorical 'plan_id' in 'plans' passed (valid domain, nullability rule satisfied: nullable=False, nulls=0). |
-| categoricals | `categorical_domain_plans_plan_name` | ✅ Geçti | Categorical 'plan_name' in 'plans' passed (valid domain, nullability rule satisfied: nullable=False, nulls=0). |
-| date_conversion | `date_conversion_accounts_created_at` | ✅ Geçti | Date conversion check on 'accounts.created_at' PASSED: 1999 converted, 1 originally missing preserved, 0 errors. |
-| date_conversion | `date_conversion_subscriptions_started_at` | ✅ Geçti | Date conversion check on 'subscriptions.started_at' PASSED: 1999 converted, 1 originally missing preserved, 0 errors. |
-| date_conversion | `date_conversion_subscriptions_ended_at` | ✅ Geçti | Date conversion check on 'subscriptions.ended_at' PASSED: 410 converted, 1590 originally missing preserved, 0 errors. |
-| date_conversion | `date_conversion_invoices_invoice_date` | ✅ Geçti | Date conversion check on 'invoices.invoice_date' PASSED: 1999 converted, 1 originally missing preserved, 0 errors. |
-| date_conversion | `date_conversion_invoices_due_date` | ✅ Geçti | Date conversion check on 'invoices.due_date' PASSED: 2000 converted, 0 originally missing preserved, 0 errors. |
-| date_conversion | `date_conversion_payments_attempted_at` | ✅ Geçti | Date conversion check on 'payments.attempted_at' PASSED: 1999 converted, 1 originally missing preserved, 0 errors. |
-| date_consistency | `date_order_subscriptions_started_vs_ended` | ✅ Geçti | subscriptions.ended_at >= subscriptions.started_at check passed. |
-| date_consistency | `date_order_account_created_vs_subscription_started` | ✅ Geçti | subscriptions.started_at >= accounts.created_at check passed. |
-| date_consistency | `date_order_invoice_date_vs_due_date` | ✅ Geçti | invoices.due_date >= invoices.invoice_date check passed. |
-| date_consistency | `date_order_invoice_date_vs_payment_attempted` | ✅ Geçti | payments.attempted_at >= invoices.invoice_date check passed. |
-| numerical_validity | `numeric_range_plans_monthly_price` | ✅ Geçti | Numeric rule 'monthly_price >= 0' on 'plans' passed: True. |
-| numerical_validity | `numeric_range_plans_included_seats` | ✅ Geçti | Numeric rule 'included_seats > 0' on 'plans' passed: True. |
-| numerical_validity | `numeric_range_subscriptions_seats` | ✅ Geçti | Numeric rule 'seats > 0' on 'subscriptions' passed: True. |
-| numerical_validity | `numeric_range_subscriptions_mrr` | ✅ Geçti | Numeric rule 'mrr >= 0' on 'subscriptions' passed: True. |
-| numerical_validity | `numeric_range_invoices_amount_due` | ✅ Geçti | Numeric rule 'amount_due >= 0' on 'invoices' passed: True. |
-| numerical_validity | `numeric_range_payments_amount` | ✅ Geçti | Numeric rule 'amount >= 0' on 'payments' passed: True. |
-| coverage | `coverage_account_subscription_1to1` | ✅ Geçti | Account-Subscription 1:1 relationship confirmed (2,000 accounts = 2,000 subscriptions, 0 mismatches). |
-| coverage | `coverage_invoice_cohort_match` | ✅ Geçti | Invoice cohort matches expected 120 subscriptions (S000001 - S000120, 6.0% coverage). |
-| coverage | `coverage_payments_and_invoices` | ✅ Geçti | Payments coverage verified: 118 subscriptions with payments across 1815 invoices, 0 orphan invoice references. |
+| Satır Sayıları | `row_counts_pre_post` | ✅ Geçti | Temizlik öncesi ve sonrası satır sayıları doğrulandı (tablo başına 1 mükerrer kayıt kaldırıldı). |
+| Birincil Anahtar | `pk_uniqueness_plans` | ✅ Geçti | `plans` tablosundaki `plan_id` birincil anahtarının tekilliği ve boş olmaması doğrulandı. |
+| Birincil Anahtar | `pk_uniqueness_accounts` | ✅ Geçti | `accounts` tablosundaki `account_id` birincil anahtarının tekilliği ve boş olmaması doğrulandı. |
+| Birincil Anahtar | `pk_uniqueness_subscriptions` | ✅ Geçti | `subscriptions` tablosundaki `subscription_id` birincil anahtarının tekilliği ve boş olmaması doğrulandı. |
+| Birincil Anahtar | `pk_uniqueness_invoices` | ✅ Geçti | `invoices` tablosundaki `invoice_id` birincil anahtarının tekilliği ve boş olmaması doğrulandı. |
+| Birincil Anahtar | `pk_uniqueness_payments` | ✅ Geçti | `payments` tablosundaki `payment_id` birincil anahtarının tekilliği ve boş olmaması doğrulandı. |
+| Yabancı Anahtar | `fk_subscriptions_account_id_to_accounts_account_id` | ✅ Geçti | `subscriptions.account_id` -> `accounts.account_id` yabancı anahtar (FK) ilişkisi geçti (0 NULL, 0 yetim kayıt). |
+| Yabancı Anahtar | `fk_subscriptions_plan_id_to_plans_plan_id` | ✅ Geçti | `subscriptions.plan_id` -> `plans.plan_id` yabancı anahtar (FK) ilişkisi geçti (0 NULL, 0 yetim kayıt). |
+| Yabancı Anahtar | `fk_invoices_subscription_id_to_subscriptions_subscription_id` | ✅ Geçti | `invoices.subscription_id` -> `subscriptions.subscription_id` yabancı anahtar (FK) ilişkisi geçti (0 NULL, 0 yetim kayıt). |
+| Yabancı Anahtar | `fk_payments_invoice_id_to_invoices_invoice_id` | ✅ Geçti | `payments.invoice_id` -> `invoices.invoice_id` yabancı anahtar (FK) ilişkisi geçti (0 NULL, 0 yetim kayıt). |
+| Eksik Değerler | `missing_values_audit` | ✅ Geçti | Eksik değer denetimi tamamlandı. Birincil anahtarlarda 0 NULL bulunmaktadır. |
+| Kategorik Alanlar | `categorical_domain_accounts_region` | ✅ Geçti | `accounts` tablosundaki `region` kategorik alanı geçti (geçerli değer kümesi, nullability kuralı sağlandı: `nullable=True`, `nulls=479`). |
+| Kategorik Alanlar | `categorical_domain_accounts_segment` | ✅ Geçti | `accounts` tablosundaki `segment` kategorik alanı geçti (geçerli değer kümesi, nullability kuralı sağlandı: `nullable=False`, `nulls=0`). |
+| Kategorik Alanlar | `categorical_domain_accounts_acquisition_channel` | ✅ Geçti | `accounts` tablosundaki `acquisition_channel` kategorik alanı geçti (geçerli değer kümesi, nullability kuralı sağlandı: `nullable=False`, `nulls=0`). |
+| Kategorik Alanlar | `categorical_domain_subscriptions_status` | ✅ Geçti | `subscriptions` tablosundaki `status` kategorik alanı geçti (geçerli değer kümesi, nullability kuralı sağlandı: `nullable=False`, `nulls=0`). |
+| Kategorik Alanlar | `categorical_domain_subscriptions_plan_id` | ✅ Geçti | `subscriptions` tablosundaki `plan_id` kategorik alanı geçti (geçerli değer kümesi, nullability kuralı sağlandı: `nullable=False`, `nulls=0`). |
+| Kategorik Alanlar | `categorical_domain_invoices_invoice_status` | ✅ Geçti | `invoices` tablosundaki `invoice_status` kategorik alanı geçti (geçerli değer kümesi, nullability kuralı sağlandı: `nullable=False`, `nulls=0`). |
+| Kategorik Alanlar | `categorical_domain_payments_payment_status` | ✅ Geçti | `payments` tablosundaki `payment_status` kategorik alanı geçti (geçerli değer kümesi, nullability kuralı sağlandı: `nullable=False`, `nulls=0`). |
+| Kategorik Alanlar | `categorical_domain_plans_plan_id` | ✅ Geçti | `plans` tablosundaki `plan_id` kategorik alanı geçti (geçerli değer kümesi, nullability kuralı sağlandı: `nullable=False`, `nulls=0`). |
+| Kategorik Alanlar | `categorical_domain_plans_plan_name` | ✅ Geçti | `plans` tablosundaki `plan_name` kategorik alanı geçti (geçerli değer kümesi, nullability kuralı sağlandı: `nullable=False`, `nulls=0`). |
+| Tarih Dönüşümü | `date_conversion_accounts_created_at` | ✅ Geçti | `accounts.created_at` tarih dönüşüm kontrolü GEÇTİ: 1999 dönüştürüldü, 1 ham eksik korundu, 0 hata. |
+| Tarih Dönüşümü | `date_conversion_subscriptions_started_at` | ✅ Geçti | `subscriptions.started_at` tarih dönüşüm kontrolü GEÇTİ: 1999 dönüştürüldü, 1 ham eksik korundu, 0 hata. |
+| Tarih Dönüşümü | `date_conversion_subscriptions_ended_at` | ✅ Geçti | `subscriptions.ended_at` tarih dönüşüm kontrolü GEÇTİ: 410 dönüştürüldü, 1590 ham eksik korundu, 0 hata. |
+| Tarih Dönüşümü | `date_conversion_invoices_invoice_date` | ✅ Geçti | `invoices.invoice_date` tarih dönüşüm kontrolü GEÇTİ: 1999 dönüştürüldü, 1 ham eksik korundu, 0 hata. |
+| Tarih Dönüşümü | `date_conversion_invoices_due_date` | ✅ Geçti | `invoices.due_date` tarih dönüşüm kontrolü GEÇTİ: 2000 dönüştürüldü, 0 ham eksik korundu, 0 hata. |
+| Tarih Dönüşümü | `date_conversion_payments_attempted_at` | ✅ Geçti | `payments.attempted_at` tarih dönüşüm kontrolü GEÇTİ: 1999 dönüştürüldü, 1 ham eksik korundu, 0 hata. |
+| Tarih Tutarlılığı | `date_order_subscriptions_started_vs_ended` | ✅ Geçti | `subscriptions.ended_at >= subscriptions.started_at` tarih tutarlılık kontrolü geçti. |
+| Tarih Tutarlılığı | `date_order_account_created_vs_subscription_started` | ✅ Geçti | `subscriptions.started_at >= accounts.created_at` tarih tutarlılık kontrolü geçti. |
+| Tarih Tutarlılığı | `date_order_invoice_date_vs_due_date` | ✅ Geçti | `invoices.due_date >= invoices.invoice_date` tarih tutarlılık kontrolü geçti. |
+| Tarih Tutarlılığı | `date_order_invoice_date_vs_payment_attempted` | ✅ Geçti | `payments.attempted_at >= invoices.invoice_date` tarih tutarlılık kontrolü geçti. |
+| Sayısal Geçerlilik | `numeric_range_plans_monthly_price` | ✅ Geçti | `plans` tablosunda `monthly_price >= 0` sayısal kuralı geçti. |
+| Sayısal Geçerlilik | `numeric_range_plans_included_seats` | ✅ Geçti | `plans` tablosunda `included_seats > 0` sayısal kuralı geçti. |
+| Sayısal Geçerlilik | `numeric_range_subscriptions_seats` | ✅ Geçti | `subscriptions` tablosunda `seats > 0` sayısal kuralı geçti. |
+| Sayısal Geçerlilik | `numeric_range_subscriptions_mrr` | ✅ Geçti | `subscriptions` tablosunda `mrr >= 0` sayısal kuralı geçti. |
+| Sayısal Geçerlilik | `numeric_range_invoices_amount_due` | ✅ Geçti | `invoices` tablosunda `amount_due >= 0` sayısal kuralı geçti. |
+| Sayısal Geçerlilik | `numeric_range_payments_amount` | ✅ Geçti | `payments` tablosunda `amount >= 0` sayısal kuralı geçti. |
+| Kapsam | `coverage_account_subscription_1to1` | ✅ Geçti | Hesap-Abonelik 1:1 ilişkisi doğrulandı (2,000 hesap = 2,000 abonelik, 0 uyumsuzluk). |
+| Kapsam | `coverage_invoice_cohort_match` | ✅ Geçti | Fatura kohortu beklenen 120 abonelik ile eşleşiyor (`S000001 - S000120`, %6.0 kapsam). |
+| Kapsam | `coverage_payments_and_invoices` | ✅ Geçti | Ödeme kapsamı doğrulandı: 1815 fatura genelinde ödemesi bulunan 118 abonelik, 0 yetim fatura referansı. |
 
 ## 3. İlişkisel Bütünlük (Foreign Keys)
 
@@ -87,10 +87,10 @@ ham ve temizlenmiş tarihlerin aynı takvim gününü temsil ettiği doğrulanm�
   - Eksik hesap referansı: 0
   - Beklenmeyen hesap referansı: 0
   - Tekrarlı hesap referansı: 0
-  - Toplam uyumsuzluk (mismatch_count): 0
+  - Toplam uyumsuzluk (`mismatch_count`): 0
 - **Fatura Kohort Kapsamı**: 2,000 fatura kaydı tam olarak ilk 120 abonelik (`S000001` - `S000120`) ile ilişkilidir (0 uyumsuzluk).
 - **Ödeme Kapsamı**: 2,000 faturanın 1,815'i için ödeme denemesi mevcuttur; bu ödemeler 118 farklı abonelikle ilişkilidir (0 yetim fatura referansı).
 
 ## 7. Lisans Bildirimi
 
-Attribution: Analytics Engineering, "SaaS Subscriptions & Customer Churn Dataset v1.0.0". https://www.analyticsengineering.com/datasets/saas-subscriptions (CC BY 4.0)
+Atıf: Analytics Engineering, "SaaS Subscriptions & Customer Churn Dataset v1.0.0". https://www.analyticsengineering.com/datasets/saas-subscriptions (CC BY 4.0)

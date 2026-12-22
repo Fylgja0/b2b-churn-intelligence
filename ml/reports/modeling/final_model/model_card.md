@@ -1,46 +1,45 @@
-# Model Card — B2B Churn Prototype (`target_churn_365d`)
+# Model Kartı — B2B Müşteri Kaybı (Churn) Prototipi (`target_churn_365d`)
 
-> **PROTOTYPE / HISTORICAL DEMO CANDIDATE**: This model was trained on historical
-> cohort data with observation date `T0=2024-12-31` and dataset
-> cutoff `2025-12-31`. It is **not** a production model validated
-> on an independent hold-out test set or current live customer data.
+> **PROTOTİP / TARİHSEL DEMO ADAYI**: Bu model, gözlem tarihi `T0=2024-12-31` ve veri seti kesim tarihi `2025-12-31`
+> olan tarihsel kohort verisi üzerinde eğitilmiştir. Bağımsız bir dış tutma (hold-out) test setinde
+> veya güncel canlı müşteri verileri üzerinde doğrulanmış bir **üretim (production) modeli değildir**.
 
-## Model Overview
-- **Model Version**: `1.0.0-prototype`
-- **Configuration**: `balanced_gb_region_excluded`
-- **Algorithm**: `gradient_boosting` (`GradientBoostingClassifier`)
-- **Imbalance Handling**: `balanced_sample_weight` (`BalancedSampleWeightClassifier`)
-- **Calibration**: `sigmoid` (Platt scaling via `CalibratedClassifierCV`, `ensemble=False`)
-- **Target**: `target_churn_365d`
-- **Scenario**: `region_excluded`
-- **Artifact Path**: `ml/artifacts/models/final/target_churn_365d_balanced_gb_region_excluded_sigmoid.joblib`
+## Model Özeti
+- **Model Sürümü**: `1.0.0-prototype`
+- **Konfigürasyon**: `balanced_gb_region_excluded`
+- **Algoritma**: `gradient_boosting` (`GradientBoostingClassifier`)
+- **Sınıf Dengesizliği Yöntemi**: `balanced_sample_weight` (`BalancedSampleWeightClassifier`)
+- **Olasılık Kalibrasyonu**: `sigmoid` (`CalibratedClassifierCV` ile Platt ölçekleme, `ensemble=False`)
+- **Hedef Değişken**: `target_churn_365d`
+- **Senaryo**: `region_excluded`
+- **Artifact Yolu**: `ml/artifacts/models/final/target_churn_365d_balanced_gb_region_excluded_sigmoid.joblib`
 
-## Hyperparameters
+## Hiperparametreler
 - `n_estimators`: `100`
 - `learning_rate`: `0.1`
 - `max_depth`: `3`
 - `min_samples_leaf`: `1`
 - `random_state`: `42`
 
-## Input Feature Contract (Exact Order)
-  1. `segment` (categorical)
-  2. `acquisition_channel` (categorical)
-  3. `account_age_days_at_t0` (numeric)
-  4. `subscription_tenure_days_at_t0` (numeric)
-  5. `subscription_start_month` (numeric)
-  6. `plan_name` (categorical)
+## Girdi Özellik Sözleşmesi (Kesin Sıra)
+  1. `segment` (kategorik)
+  2. `acquisition_channel` (kategorik)
+  3. `account_age_days_at_t0` (sayısal)
+  4. `subscription_tenure_days_at_t0` (sayısal)
+  5. `subscription_start_month` (sayısal)
+  6. `plan_name` (kategorik)
 
-Identifier columns (`subscription_id`, `account_id`), `region`, `region_missing_flag`,
-and target/leakage columns are strictly excluded from model inputs.
+Kimlik sütunları (`subscription_id`, `account_id`), `region`, `region_missing_flag`
+ve hedef/sızıntı sütunları model girdilerinden kesin olarak hariç tutulmuştur.
 
-## Training Data & Calibration Setup
-- **Manifest Version**: `1.1.0`
-- **Dataset Fingerprint (SHA-256)**: `06834bedfca4671bee5b1bcc02562cacdccc544117f99da945db77c41b8e9537`
-- **Training Rows**: `1242`
-- **Positive Class Count**: `182` (14.65%)
-- **Calibration CV**: `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`, `ensemble=False`
+## Eğitim Verisi ve Kalibrasyon Kurulumu
+- **Manifest Sürümü**: `1.1.0`
+- **Veri Seti Parmak İzi (SHA-256)**: `06834bedfca4671bee5b1bcc02562cacdccc544117f99da945db77c41b8e9537`
+- **Eğitim Satır Sayısı**: `1242`
+- **Pozitif Sınıf Sayısı**: `182` (%14.65)
+- **Kalibrasyon Çapraz Doğrulama (CV)**: `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`, `ensemble=False`
 
-## Runtime Environment
+## Çalışma Zamanı Ortamı
 - **Python**: `3.12.3`
 - **scikit-learn**: `1.9.1`
 - **joblib**: `1.6.0`

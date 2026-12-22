@@ -26,6 +26,7 @@ import pytest
 
 from ml.src.evaluation.build_temporal_validation import compute_file_sha256
 from ml.src.evaluation.run_temporal_backtest import (
+    _METHODOLOGICAL_LIMITATION_TR_MAP,
     CandidateSpec,
     EVALUATION_METHODOLOGY_CAVEATS,
     TemporalBacktestConfig,
@@ -516,25 +517,25 @@ def test_orchestration_boundaries_with_mocked_cv_and_report_accuracy(
     assert summary["temporal_split_metadata"]["train_observation_date"] == "2023-12-31"
     assert summary["temporal_split_metadata"]["test_observation_date"] == "2024-12-31"
     assert "2023-12-31" in report_md
-    assert "uncalibrated" in report_md.lower()
-    assert "not a confidence interval" in report_md.lower() or "not** a confidence interval" in report_md.lower()
+    assert "kalibre edilmemiş" in report_md.lower()
+    assert "güven aralığı veya istatistiksel anlamlılık testi **değildir**" in report_md.lower()
 
     # Accurate test label handling statement (no overstated "never accessed" claim)
-    assert "test labels were read during pre-modeling input integrity validation" in report_md.lower()
-    assert "never used in candidate ranking, hyperparameter search, or model fitting" in report_md.lower()
+    assert "test etiketleri modelleme öncesi girdi bütünlüğü doğrulaması" in report_md.lower()
+    assert "aday sıralaması, hiperparametre araması veya model eğitiminde hiçbir zaman kullanılmamıştır" in report_md.lower()
     assert "test labels were never accessed" not in report_md.lower()
 
     # Dummy Prior test reference present in summary and report
     dummy_ref = summary["test_evaluation"]["dummy_prior_reference"]
     assert dummy_ref["train_positive_rate_probability"] == pytest.approx(float(train_df["target_churn_365d"].mean()))
     assert dummy_ref["top_k_applicable"] is False
-    assert "Dummy Prior Reference (Train Rate)" in report_md
-    assert "| Comparison Rank |" in report_md
+    assert "Dummy Prior Referansı (Eğitim Oranı)" in report_md
+    assert "| Karşılaştırma Sırası |" in report_md
 
     # All required methodological limitations present in both summary and Markdown report
     for caveat in EVALUATION_METHODOLOGY_CAVEATS:
         assert caveat in summary["methodological_limitations"]
-        assert caveat in report_md
+        assert _METHODOLOGICAL_LIMITATION_TR_MAP[caveat] in report_md
 
     # Verify all 9 output files created (7 CSVs + summary JSON + Markdown report)
     assert (cfg.output_data_dir / "training_cv_candidate_comparison.csv").exists()

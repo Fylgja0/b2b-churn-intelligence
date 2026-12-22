@@ -833,7 +833,7 @@ class SaasChurnEDA:
             "> **Gözlem**: `partner` (%18.00) ve `referral` (%18.48) kanalları en yüksek sadakate sahiptir. `organic` (%22.60) ve `outbound` (%22.37) kanallarında müşteri kaybı belirgin biçimde daha yüksektir.",
             "",
             "### 2.5. Gelir (MRR) ve Süre (Tenure) Analizi",
-            "- **MRR**: Churned müşterilerin ortalama sözleşmeli MRR değeri ($357.90), aktif müşterilerin ortalamasından ($332.08) bir miktar daha yüksektir. Bunun sebebi churn eden az sayıdaki Enterprise müşterisinin ortalamayı yukarı çekmesidir. Medyan MRR her iki grupta da $199.00 seviyesindedir.",
+            "- **MRR**: İptal edilen (churn) müşterilerin ortalama sözleşmeli MRR değeri (\\$357.90), aktif müşterilerin ortalamasından (\\$332.08) bir miktar daha yüksektir. Bunun sebebi churn eden az sayıdaki Enterprise müşterisinin ortalamayı yukarı çekmesidir. Medyan MRR her iki grupta da \\$199.00 seviyesindedir.",
             "- **Tenure**: Churn eden müşteriler ortalama 355 gün (medyan 344 gün) sonra ayrılmaktadır. Kayıplar özellikle 6. ve 12. aylar arasında yoğunlaşmaktadır.",
             "- **Tenure Değişkeni ve Hedef Sızıntısı (Target Leakage) Uyarısı**:",
             "  - Veri setindeki `tenure_days` değişkeni, iptal edilmiş aboneliklerde `ended_at - started_at`, aktif aboneliklerde ise gözlem kesim tarihi olan `2025-12-31` ile `started_at` arasındaki fark olarak hesaplanmıştır (farklı referans tarihleri kullanılmıştır).",
@@ -853,8 +853,9 @@ class SaasChurnEDA:
             ])
             for col_name, stats in desc_stats.items():
                 fmt = lambda v: f"{v:,.2f}" if v is not None else "N/A"
+                label_tr = str(stats.get("label_tr", col_name)).replace("$", r"\$")
                 md_lines.append(
-                    f"| `{col_name}` ({stats.get('label_tr', col_name)}) | {stats['count']:,} | {stats['missing_count']:,} | "
+                    f"| `{col_name}` ({label_tr}) | {stats['count']:,} | {stats['missing_count']:,} | "
                     f"{fmt(stats['mean'])} | {fmt(stats['median'])} | {fmt(stats['std'])} | "
                     f"{fmt(stats['min'])} | {fmt(stats['q1'])} | {fmt(stats['q3'])} | {fmt(stats['max'])} |"
                 )

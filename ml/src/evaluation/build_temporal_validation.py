@@ -183,7 +183,7 @@ def _verify_both_classes_present(series: pd.Series, split_name: str, target_col:
 
 
 def render_temporal_split_report(summary: dict[str, Any]) -> str:
-    """Render a comprehensive Markdown report for the account-disjoint temporal backtest split."""
+    """Render a comprehensive Turkish Markdown report for the account-disjoint temporal backtest split."""
     train_dist = summary["train_target_distribution"]
     test_dist = summary["test_target_distribution"]
     full_test_dist = summary["full_test_target_distribution"]
@@ -198,90 +198,104 @@ def render_temporal_split_report(summary: dict[str, Any]) -> str:
 
     horizon_verification_rows = []
     for h_key, h_info in prediction_horizons.items():
-        train_valid = "Yes (`< test T0`)" if h_info["train_window_before_test_t0"] else "No"
-        cutoff_valid = "Yes (`<= cutoff`)" if h_info["within_declared_cutoff"] else "No"
+        train_valid = "Evet (`< test T0`)" if h_info["train_window_before_test_t0"] else "Hayır"
+        cutoff_valid = "Evet (`<= kesim tarihi`)" if h_info["within_declared_cutoff"] else "Hayır"
         horizon_verification_rows.append(
-            f"| `{h_info['target_column']}` | {h_info['horizon_days']} days | "
+            f"| `{h_info['target_column']}` | {h_info['horizon_days']} gün | "
             f"`{h_info['train_window_end_date']}` | `{h_info['test_window_end_date']}` | "
             f"{train_valid} | {cutoff_valid} |"
         )
 
+    methodology_note_tr = (
+        f"Bu bölünme, hesap-ayrık zamansal geri test (account-disjoint temporal backtest) kurgusudur; "
+        f"dokunulmamış bağımsız bir dış tutma (independent external holdout) **DEĞİLDİR**. "
+        f"`{summary['test_observation_date']}` kohortu daha önceki rastgele çapraz doğrulama (random-CV) "
+        f"deneylerinde kullanıldığından bu zamansal bölünme bağımsız dış doğrulama sağlamaz."
+    )
+
+    observability_note_tr = (
+        "Negatif müşteri kaybı (churn) etiketleri (`ended_at IS NULL` veya `ended_at > window_end_date`), "
+        f"beyan edilen `{summary['dataset_cutoff_date']}` kesim tarihine kadar gözlemlenmemiş iptallerden "
+        "kaynaklı sağdan sansürleme (right-censoring) olmaksızın tüm olayların eksiksiz yakalandığını "
+        "varsayar. Bu varsayım bağımsız olarak doğrulanmamıştır."
+    )
+
     lines = [
-        "# B2B Churn Intelligence — Account-Disjoint Temporal Backtest Split Report",
+        "# B2B Churn Intelligence — Hesap-Ayrık Zamansal Geri Test (Account-Disjoint Temporal Backtest) Bölünme Raporu",
         "",
         "> [!WARNING]",
-        "> **Methodological Framing — Account-Disjoint Temporal Backtest (Not Independent External Holdout)**:",
-        f"> {summary['methodology_note']}",
+        "> **Metodolojik Çerçeve — Hesap-Ayrık Zamansal Geri Test (Bağımsız Dış Tutma Değildir)**:",
+        f"> {methodology_note_tr}",
         "",
-        "## 1. Temporal Windows & Cutoff Verification",
+        "## 1. Zamansal Pencereler ve Kesim Tarihi Doğrulaması",
         "",
-        "| Split | Observation Date ($T_0$) | Selected Horizon | Label Window End (Inclusive) | Declared Cutoff | Window Valid |",
+        "| Bölünme | Gözlem Tarihi ($T_0$) | Seçilen Ufuk | Etiket Penceresi Bitişi (Dahil) | Beyan Edilen Kesim Tarihi | Pencere Geçerliliği |",
         "|---|:---:|:---:|:---:|:---:|:---:|",
-        f"| Training | `{summary['train_observation_date']}` | {horizon} days | `{summary['train_window_end_date']}` | `{summary['dataset_cutoff_date']}` | Yes (`< test T0`) |",
-        f"| Testing | `{summary['test_observation_date']}` | {horizon} days | `{summary['test_window_end_date']}` | `{summary['dataset_cutoff_date']}` | Yes (`<= cutoff`) |",
+        f"| Eğitim (Train) | `{summary['train_observation_date']}` | {horizon} gün | `{summary['train_window_end_date']}` | `{summary['dataset_cutoff_date']}` | Evet (`< test T0`) |",
+        f"| Test | `{summary['test_observation_date']}` | {horizon} gün | `{summary['test_window_end_date']}` | `{summary['dataset_cutoff_date']}` | Evet (`<= kesim tarihi`) |",
         "",
-        "### All Target Horizons Temporal Separation Verification",
+        "### Tüm Hedef Ufukları İçin Zamansal Ayrım Doğrulaması",
         "",
-        "| Target Column | Horizon | Train Window End (Inclusive) | Test Window End (Inclusive) | Train Ends Before Test $T_0$ | Within Declared Cutoff |",
+        "| Hedef Sütunu | Ufuk | Eğitim Penceresi Bitişi (Dahil) | Test Penceresi Bitişi (Dahil) | Eğitim, Test $T_0$ Öncesinde Bitiyor | Beyan Edilen Kesim Tarihi İçinde |",
         "|---|:---:|:---:|:---:|:---:|:---:|",
         *horizon_verification_rows,
         "",
-        f"- **Selected Primary Target**: `{target_col}`",
-        f"- **All Emitted Horizons Temporally Valid**: `{str(summary.get('all_horizons_temporally_valid', True)).lower()}`",
-        f"- **Target Definition**: `1` if `T0 < ended_at <= window_end_date` else `0` (missing `ended_at` is treated as negative under the declared cutoff observability assumption; never classified as unknown).",
-        f"- **Temporal Separation Check**: Every emitted training label window ends strictly before test observation date (`{summary['test_observation_date']}`), and every training/test window ends on or before declared cutoff (`{summary['dataset_cutoff_date']}`).",
+        f"- **Seçilen Birincil Hedef**: `{target_col}`",
+        f"- **Üretilen Tüm Ufuklar Zamansal Olarak Geçerli**: `{str(summary.get('all_horizons_temporally_valid', True)).lower()}`",
+        "- **Hedef Tanımı**: `T0 < ended_at <= window_end_date` ise `1`, aksi hâlde `0` (eksik `ended_at` değerleri beyan edilen kesim tarihi gözlemlenebilirlik varsayımı altında negatif kabul edilir; hiçbir zaman bilinmeyen olarak sınıflandırılmaz).",
+        f"- **Zamansal Ayrım Kontrolü**: Üretilen her eğitim etiket penceresi test gözlem tarihinden (`{summary['test_observation_date']}`) kesin olarak önce sona erer ve her eğitim/test penceresi beyan edilen kesim tarihinde veya öncesinde (`{summary['dataset_cutoff_date']}`) biter.",
         "",
-        "## 2. Cohort Construction & Account-Disjoint Exclusion",
+        "## 2. Kohort Oluşturma ve Hesap-Ayrık Dışlama",
         "",
-        "| Metric | Count |",
+        "| Metrik | Sayı |",
         "|---|---:|",
-        f"| Training Cohort Rows (`T0 = {summary['train_observation_date']}`) | {summary['final_train_rows']:,} |",
-        f"| Full Test Cohort Rows Before Exclusion (`T0 = {summary['test_observation_date']}`) | {summary['full_test_cohort_rows']:,} |",
-        f"| Shared Accounts Identified & Excluded from Test | {summary['shared_accounts_removed']:,} |",
-        f"| Test Rows Removed via Account Exclusion | {summary['shared_test_rows_removed']:,} |",
-        f"| **Final Account-Disjoint Test Cohort Rows** | **{summary['final_test_rows']:,}** |",
-        f"| Remaining `account_id` Overlap Between Train and Final Test | {overlap['account_id_overlap_count']} |",
-        f"| Remaining `subscription_id` Overlap Between Train and Final Test | {overlap['subscription_id_overlap_count']} |",
+        f"| Eğitim Kohortu Satır Sayısı (`T0 = {summary['train_observation_date']}`) | {summary['final_train_rows']:,} |",
+        f"| Dışlama Öncesi Tam Test Kohortu Satır Sayısı (`T0 = {summary['test_observation_date']}`) | {summary['full_test_cohort_rows']:,} |",
+        f"| Tespit Edilen ve Testten Çıkarılan Ortak Hesaplar | {summary['shared_accounts_removed']:,} |",
+        f"| Hesap Dışlaması ile Testten Kaldırılan Satırlar | {summary['shared_test_rows_removed']:,} |",
+        f"| **Nihai Hesap-Ayrık Test Kohortu Satır Sayısı** | **{summary['final_test_rows']:,}** |",
+        f"| Eğitim ve Nihai Test Arasında Kalan `account_id` Çakışması | {overlap['account_id_overlap_count']} |",
+        f"| Eğitim ve Nihai Test Arasında Kalan `subscription_id` Çakışması | {overlap['subscription_id_overlap_count']} |",
         "",
-        "## 3. Target Class Distributions",
+        "## 3. Hedef Sınıf Dağılımları",
         "",
-        f"Selected target: `{target_col}`",
+        f"Seçilen hedef: `{target_col}`",
         "",
-        "| Split | Total Rows | Positives (Churn = 1) | Negatives (Retained = 0) | Positive Rate (%) |",
+        "| Bölünme | Toplam Satır | Pozitif (Churn = 1) | Negatif (Aktif/Korunan = 0) | Pozitif Oran (%) |",
         "|---|---:|---:|---:|---:|",
-        f"| Training (`{summary['train_observation_date']}`) | {train_dist['total']:,} | {train_dist['positive_count']:,} | {train_dist['negative_count']:,} | {train_dist['positive_rate_pct']:.2f}% |",
-        f"| Full Test Before Exclusion (`{summary['test_observation_date']}`) | {full_test_dist['total']:,} | {full_test_dist['positive_count']:,} | {full_test_dist['negative_count']:,} | {full_test_dist['positive_rate_pct']:.2f}% |",
-        f"| **Final Account-Disjoint Test (`{summary['test_observation_date']}`)** | **{test_dist['total']:,}** | **{test_dist['positive_count']:,}** | **{test_dist['negative_count']:,}** | **{test_dist['positive_rate_pct']:.2f}%** |",
+        f"| Eğitim (`{summary['train_observation_date']}`) | {train_dist['total']:,} | {train_dist['positive_count']:,} | {train_dist['negative_count']:,} | %{train_dist['positive_rate_pct']:.2f} |",
+        f"| Dışlama Öncesi Tam Test (`{summary['test_observation_date']}`) | {full_test_dist['total']:,} | {full_test_dist['positive_count']:,} | {full_test_dist['negative_count']:,} | %{full_test_dist['positive_rate_pct']:.2f} |",
+        f"| **Nihai Hesap-Ayrık Test (`{summary['test_observation_date']}`)** | **{test_dist['total']:,}** | **{test_dist['positive_count']:,}** | **{test_dist['negative_count']:,}** | **%{test_dist['positive_rate_pct']:.2f}** |",
         "",
-        "## 4. Schema & Leakage Guardrails",
+        "## 4. Şema ve Veri Sızıntısı Korumaları",
         "",
-        f"- **Schemas Match Across Train & Test**: `{str(schema['schemas_match']).lower()}` ({len(schema['all_columns'])} total columns)",
-        f"- **Metadata Identifiers (Never Model Features)**: " + ", ".join(f"`{c}`" for c in schema["metadata_columns"]),
-        f"- **Feature Columns ({len(schema['feature_columns'])})**: " + ", ".join(f"`{c}`" for c in schema["feature_columns"]),
-        f"- **Target Columns ({len(schema['target_columns'])})**: " + ", ".join(f"`{c}`" for c in schema["target_columns"]),
-        "- **Status / `ended_at` Consistency**: Verified `0` logical inconsistencies in both snapshots.",
+        f"- **Eğitim ve Test Şemaları Eşleşiyor**: `{str(schema['schemas_match']).lower()}` (toplam {len(schema['all_columns'])} sütun)",
+        "- **Metadata Kimlik Alanları (Model Özelliği Değildir)**: " + ", ".join(f"`{c}`" for c in schema["metadata_columns"]),
+        f"- **Özellik Sütunları ({len(schema['feature_columns'])})**: " + ", ".join(f"`{c}`" for c in schema["feature_columns"]),
+        f"- **Hedef Sütunları ({len(schema['target_columns'])})**: " + ", ".join(f"`{c}`" for c in schema["target_columns"]),
+        "- **`status` / `ended_at` Tutarlılığı**: Her iki anlık görüntüde de `0` mantıksal tutarsızlık doğrulandı.",
         "",
-        "## 5. Source Coverage & Label Observability Assumption",
+        "## 5. Kaynak Kapsamı ve Etiket Gözlemlenebilirliği Varsayımı",
         "",
-        f"- **Declared Coverage Window**: `{coverage['coverage_start_date']}` to `{coverage['coverage_end_date']}`",
-        f"- **Coverage Basis**: `{coverage['coverage_basis']}`",
-        f"- **Independently Verified**: `{str(coverage['independently_verified']).lower()}`",
-        f"- **Observed Max `started_at`**: `{coverage['observed_max_started_at']}`",
-        f"- **Observed Max `ended_at`**: `{coverage['observed_max_ended_at']}`",
+        f"- **Beyan Edilen Kapsam Penceresi**: `{coverage['coverage_start_date']}` – `{coverage['coverage_end_date']}`",
+        f"- **Kapsam Dayanağı**: `{coverage['coverage_basis']}`",
+        f"- **Bağımsız Doğrulandı mı?**: `{str(coverage['independently_verified']).lower()}`",
+        f"- **Gözlemlenen En Geç `started_at`**: `{coverage['observed_max_started_at']}`",
+        f"- **Gözlemlenen En Geç `ended_at`**: `{coverage['observed_max_ended_at']}`",
         "",
         "> [!IMPORTANT]",
-        "> **Observability Assumption**:",
-        f"> {coverage['label_observability_assumption']} This assumption has not been independently verified.",
+        "> **Gözlemlenebilirlik Varsayımı**:",
+        f"> {observability_note_tr}",
         "",
-        "## 6. Generated Artifacts & Reproducibility Fingerprints",
+        "## 6. Üretilen Çıktılar ve Tekrarlanabilirlik Parmak İzleri",
         "",
-        f"- **Source Tables Directory**: `{paths['source_tables_dir']}`",
-        f"- **Training Dataset CSV**: `{paths['train_dataset_csv']}`",
+        f"- **Kaynak Tablolar Dizini**: `{paths['source_tables_dir']}`",
+        f"- **Eğitim Veri Seti CSV**: `{paths['train_dataset_csv']}`",
         f"  - SHA-256: `{fingerprints['train_dataset_sha256']}`",
-        f"- **Test Dataset CSV**: `{paths['test_dataset_csv']}`",
+        f"- **Test Veri Seti CSV**: `{paths['test_dataset_csv']}`",
         f"  - SHA-256: `{fingerprints['test_dataset_sha256']}`",
-        f"- **Summary JSON**: `{paths['summary_json']}`",
-        f"- **Markdown Report**: `{paths['report_md']}`",
+        f"- **Özet JSON**: `{paths['summary_json']}`",
+        f"- **Markdown Raporu**: `{paths['report_md']}`",
         "",
     ]
     return "\n".join(lines)

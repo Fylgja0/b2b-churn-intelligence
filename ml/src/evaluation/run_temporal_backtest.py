@@ -957,11 +957,36 @@ def compute_dummy_prior_test_reference(
     }
 
 
+_METHODOLOGICAL_LIMITATION_TR_MAP: dict[str, str] = {
+    "This is an account-disjoint temporal backtest, not an untouched independent external holdout.": (
+        "Bu değerlendirme, hesap-ayrık bir zamansal geri testtir (account-disjoint temporal backtest); "
+        "dokunulmamış bağımsız bir dış tutma (independent external holdout) değildir."
+    ),
+    "The 2024 cohort was used in earlier random-CV, ablation, and model-selection experiments.": (
+        "2024 kohortu daha önceki rastgele çapraz doğrulama (random-CV), özellik eksiltme (ablation) "
+        "ve model seçimi deneylerinde kullanılmıştır."
+    ),
+    "Source event completeness through the declared cutoff remains independently unverified.": (
+        "Beyan edilen kesim tarihine kadar kaynak olay bütünlüğü bağımsız olarak doğrulanmamıştır."
+    ),
+    "Time invariance of `region`, `segment`, and `plan_name` is assumed due to missing historical snapshots.": (
+        "Tarihsel anlık görüntüler (historical snapshot) bulunmadığından `region`, `segment` ve `plan_name` "
+        "alanlarının zaman içinde sabit kaldığı varsayılmıştır."
+    ),
+    "Test metrics are descriptive evidence, not proof of production readiness.": (
+        "Test metrikleri tanımlayıcı nitelikte kanıt sunar; üretime hazır olunduğunun kanıtı değildir."
+    ),
+    "No probability calibration or threshold optimization was performed in this phase.": (
+        "Bu aşamada olasılık kalibrasyonu veya karar eşiği optimizasyonu uygulanmamıştır."
+    ),
+}
+
+
 def render_temporal_backtest_report(
     summary: dict[str, Any],
     candidate_comparison_df: pd.DataFrame,
 ) -> str:
-    """Render a comprehensive Markdown report for the temporal backtest evaluation."""
+    """Render a comprehensive Turkish Markdown report for the temporal backtest evaluation."""
     split_meta = summary["temporal_split_metadata"]
     refit = summary["final_refit"]
     test_m = summary["test_evaluation"]
@@ -972,7 +997,7 @@ def render_temporal_backtest_report(
 
     candidate_rows: list[str] = []
     for _, r in candidate_comparison_df.iterrows():
-        ref_tag = " *(reference — excluded from selection)*" if bool(r["is_reference_model"]) else ""
+        ref_tag = " *(referans — seçim dışı)*" if bool(r["is_reference_model"]) else ""
         candidate_rows.append(
             f"| {int(r['comparison_rank'])} | `{r['candidate_id']}`{ref_tag} | `{r['scenario']}` | "
             f"`{r['imbalance_method']}` | `{r['variant']}` | "
@@ -986,7 +1011,7 @@ def render_temporal_backtest_report(
     for key, _ in TOP_K_CAPACITIES:
         tk = test_m["top_k"][key]
         topk_rows.append(
-            f"| Top-{tk['capacity_pct']}% | {tk['selected_count']:,} | {tk['cutoff_probability']:.4f} | "
+            f"| Top-%{tk['capacity_pct']} | {tk['selected_count']:,} | {tk['cutoff_probability']:.4f} | "
             f"{tk['precision']:.4f} | {tk['recall']:.4f} | {tk['precision_lift']:.2f}x | "
             f"{tk['tp']} / {tk['fp']} |"
         )
@@ -994,103 +1019,107 @@ def render_temporal_backtest_report(
     dummy_comparison_section: list[str] = []
     if dummy_ref is not None and delta_ref is not None:
         dummy_comparison_section = [
-            "### Selected Model vs. Train-Prior Dummy Reference (Test Set)",
+            "### Seçilen Model ile Eğitim Öncülü Dummy Referansı Karşılaştırması (Test Seti)",
             "",
-            f"The Dummy Prior reference predicts the constant training positive rate (`{dummy_ref['train_positive_rate_probability']:.4f}`, computed strictly from the training dataset) for every test observation. It is not part of model selection, and Top-K comparison is omitted because constant probabilities tie all rows equally.",
+            f"Dummy Prior referans modeli, her test gözlemi için sabit eğitim pozitif oranını (`{dummy_ref['train_positive_rate_probability']:.4f}`, yalnızca eğitim veri setinden hesaplanmıştır) tahmin eder. Model seçimine dahil edilmez; sabit olasılıklar tüm satırları eşit sıraladığı için Top-K karşılaştırması yapılmaz.",
             "",
-            "| Metric | Selected Model | Dummy Prior Reference (Train Rate) | Delta (Model - Reference) |",
+            "| Metrik | Seçilen Model | Dummy Prior Referansı (Eğitim Oranı) | Fark (Model - Referans) |",
             "|---|---:|---:|---:|",
             f"| **Average Precision (AP)** | **{test_m['average_precision']:.4f}** | {dummy_ref['average_precision']:.4f} | {delta_ref['average_precision']:+.4f} |",
             f"| **ROC-AUC** | **{test_m['roc_auc']:.4f}** | {dummy_ref['roc_auc']:.4f} | {delta_ref['roc_auc']:+.4f} |",
-            f"| Brier Score *(uncalibrated, lower is better)* | {test_m['brier_score_uncalibrated']:.4f} | {dummy_ref['brier_score_uncalibrated']:.4f} | {delta_ref['brier_score_uncalibrated']:+.4f} |",
-            f"| Log Loss *(uncalibrated, lower is better)* | {test_m['log_loss_uncalibrated']:.4f} | {dummy_ref['log_loss_uncalibrated']:.4f} | {delta_ref['log_loss_uncalibrated']:+.4f} |",
+            f"| Brier Score *(kalibre edilmemiş, düşük daha iyi)* | {test_m['brier_score_uncalibrated']:.4f} | {dummy_ref['brier_score_uncalibrated']:.4f} | {delta_ref['brier_score_uncalibrated']:+.4f} |",
+            f"| Log Loss *(kalibre edilmemiş, düşük daha iyi)* | {test_m['log_loss_uncalibrated']:.4f} | {dummy_ref['log_loss_uncalibrated']:.4f} | {delta_ref['log_loss_uncalibrated']:+.4f} |",
             "",
         ]
 
-    caveat_lines = [f"- {c}" for c in summary["methodological_limitations"]]
+    caveat_lines = [
+        f"- {_METHODOLOGICAL_LIMITATION_TR_MAP.get(c, c)}"
+        for c in summary["methodological_limitations"]
+    ]
 
     lines = [
-        "# B2B Churn Intelligence — Account-Disjoint Temporal Backtest Evaluation Report",
+        "# B2B Churn Intelligence — Hesap-Ayrık Zamansal Geri Test (Account-Disjoint Temporal Backtest) Değerlendirme Raporu",
         "",
         "> [!WARNING]",
-        "> **Methodological Framing — Account-Disjoint Temporal Backtest (Not Independent External Holdout)**:",
-        "> This evaluation is an account-disjoint temporal backtest, not an untouched independent external holdout. "
-        "The 2024 cohort was already used in earlier random-CV, ablation, and model-selection experiments. "
-        "Test metrics are descriptive evidence, not proof of production readiness.",
+        "> **Metodolojik Çerçeve — Hesap-Ayrık Zamansal Geri Test (Bağımsız Dış Tutma Değildir)**:",
+        "> Bu değerlendirme, hesap-ayrık bir zamansal geri testtir (account-disjoint temporal backtest); "
+        "dokunulmamış bağımsız bir dış tutma (independent external holdout) değildir. "
+        "2024 kohortu daha önceki rastgele çapraz doğrulama (random-CV), özellik eksiltme (ablation) ve model seçimi deneylerinde zaten kullanılmıştır. "
+        "Test metrikleri tanımlayıcı kanıttır; üretime hazır olunduğunun kanıtı değildir.",
         "",
-        "## 1. Dataset Fingerprints, Cohort Dates & Zero-Overlap Verification",
+        "## 1. Veri Seti Parmak İzleri, Kohort Tarihleri ve Sıfır Çakışma Doğrulaması",
         "",
-        "| Split | Observation Date ($T_0$) | Label Window End (Inclusive) | Declared Cutoff | Rows | Positives | Positive Rate | SHA-256 Fingerprint |",
+        "| Bölünme | Gözlem Tarihi ($T_0$) | Etiket Penceresi Bitişi (Dahil) | Beyan Edilen Kesim Tarihi | Satır | Pozitif | Pozitif Oran | SHA-256 Parmak İzi |",
         "|---|:---:|:---:|:---:|---:|---:|---:|---|",
-        f"| Training | `{split_meta['train_observation_date']}` | `{split_meta['train_window_end_date']}` | `{split_meta['dataset_cutoff_date']}` | {split_meta['train_rows']:,} | {split_meta['train_positives']:,} | {split_meta['train_positive_rate_pct']:.2f}% | `{split_meta['train_dataset_sha256']}` |",
-        f"| Account-Disjoint Test | `{split_meta['test_observation_date']}` | `{split_meta['test_window_end_date']}` | `{split_meta['dataset_cutoff_date']}` | {split_meta['test_rows']:,} | {split_meta['test_positives']:,} | {split_meta['test_positive_rate_pct']:.2f}% | `{split_meta['test_dataset_sha256']}` |",
+        f"| Eğitim (Train) | `{split_meta['train_observation_date']}` | `{split_meta['train_window_end_date']}` | `{split_meta['dataset_cutoff_date']}` | {split_meta['train_rows']:,} | {split_meta['train_positives']:,} | %{split_meta['train_positive_rate_pct']:.2f} | `{split_meta['train_dataset_sha256']}` |",
+        f"| Hesap-Ayrık Test | `{split_meta['test_observation_date']}` | `{split_meta['test_window_end_date']}` | `{split_meta['dataset_cutoff_date']}` | {split_meta['test_rows']:,} | {split_meta['test_positives']:,} | %{split_meta['test_positive_rate_pct']:.2f} | `{split_meta['test_dataset_sha256']}` |",
         "",
-        f"- **Selected Target**: `{summary['target']}`",
-        f"- **Account Overlap (`account_id`)**: `{overlap['account_id_overlap_count']}` (verified 0; intra-split uniqueness enforced)",
-        f"- **Subscription Overlap (`subscription_id`)**: `{overlap['subscription_id_overlap_count']}` (verified 0; intra-split uniqueness enforced)",
-        "- **Authoritative Date Source**: Observation dates and label windows are sourced strictly from `temporal_split_summary.json` (not from the default 2024 date in `feature_manifest.json`).",
+        f"- **Seçilen Hedef**: `{summary['target']}`",
+        f"- **Hesap Çakışması (`account_id`)**: `{overlap['account_id_overlap_count']}` (0 olduğu doğrulandı; bölünme içi tekillik zorunlu tutuldu)",
+        f"- **Abonelik Çakışması (`subscription_id`)**: `{overlap['subscription_id_overlap_count']}` (0 olduğu doğrulandı; bölünme içi tekillik zorunlu tutuldu)",
+        "- **Yetkili Tarih Kaynağı**: Gözlem tarihleri ve etiket pencereleri yalnızca `temporal_split_summary.json` dosyasından alınmıştır (`feature_manifest.json` içindeki varsayılan 2024 tarihinden alınmamıştır).",
         "",
-        "## 2. Training-Only Model Comparison & Selection Ranking",
+        "## 2. Yalnızca Eğitim Verisine Dayalı Model Karşılaştırması ve Seçim Sıralaması",
         "",
-        f"- **Outer CV Strategy**: `{summary['cv_strategy']}` (`n_splits={summary['n_splits']}`, `shuffle=True`, `random_state={summary['random_state']}`) generated exclusively on the {split_meta['train_rows']:,}-row training dataset.",
-        "- **Selection Rule**: Primary metric = outer-fold mean **Average Precision (AP)**; first tie-breaker = higher outer-fold mean **ROC-AUC**; second tie-breaker = lower outer-fold mean **Brier Score**; final deterministic tie-breaker = ascending `candidate_id`. Reference models (`dummy_prior`) are shown for context and excluded from winning selection.",
-        "- **Dispersion Note**: Fold standard deviation (`± Std`) summarizes empirical variation across the outer folds; it is **not** a confidence interval or a statistical significance test.",
-        "- **Test Label Handling**: Test labels were read during pre-modeling input integrity validation (binary/class checks and split-summary verification) and used once during final test evaluation; they were never used in candidate ranking, hyperparameter search, or model fitting.",
+        f"- **Dış Çapraz Doğrulama (Outer CV) Stratejisi**: Yalnızca {split_meta['train_rows']:,} satırlık eğitim veri seti üzerinde oluşturulan `{summary['cv_strategy']}` (`n_splits={summary['n_splits']}`, `shuffle=True`, `random_state={summary['random_state']}`).",
+        "- **Seçim Kuralı**: Birincil metrik = dış katman ortalama **Average Precision (AP)**; ilk eşitlik bozucu = daha yüksek dış katman ortalama **ROC-AUC**; ikinci eşitlik bozucu = daha düşük dış katman ortalama **Brier Score**; son deterministik eşitlik bozucu = artan `candidate_id` sırası. Referans modeller (`dummy_prior`) bağlam sunmak amacıyla gösterilir ve kazanan seçiminin dışında tutulur.",
+        "- **Dağılım Notu**: Katman standart sapması (`± Std`), dış katmanlar arasındaki ampirik değişkenliği özetler; bir güven aralığı veya istatistiksel anlamlılık testi **değildir**.",
+        "- **Test Etiketi Kullanım Politikası**: Test etiketleri modelleme öncesi girdi bütünlüğü doğrulaması (ikili/sınıf kontrolleri ve bölünme özeti doğrulaması) sırasında okunmuş ve yalnızca nihai test değerlendirmesinde bir kez kullanılmıştır; aday sıralaması, hiperparametre araması veya model eğitiminde hiçbir zaman kullanılmamıştır.",
         "",
-        "| Comparison Rank | Candidate ID | Scenario | Imbalance Method | Variant | Outer AP (Mean ± Std) | Outer ROC-AUC (Mean ± Std) | Outer Brier (Mean ± Std, uncalibrated) | Outer Log Loss (Mean ± Std, uncalibrated) |",
+        "| Karşılaştırma Sırası | Aday Kimliği (`candidate_id`) | Senaryo | Dengesizlik Yöntemi | Varyant | Dış AP (Ort. ± Std) | Dış ROC-AUC (Ort. ± Std) | Dış Brier (Ort. ± Std, kalibre edilmemiş) | Dış Log Loss (Ort. ± Std, kalibre edilmemiş) |",
         "|---:|---|---|---|---|---:|---:|---:|---:|",
         *candidate_rows,
         "",
-        f"- **Selected Candidate**: `{refit['candidate_id']}` (`{refit['label']}`)",
+        f"- **Seçilen Aday**: `{refit['candidate_id']}` (`{refit['label']}`)",
         "",
-        "## 3. Final Refit on Complete Training Dataset",
+        "## 3. Tüm Eğitim Veri Seti Üzerinde Nihai Yeniden Eğitim (Refit)",
         "",
-        f"- **Candidate**: `{refit['candidate_id']}` (`model={refit['model']}`, `scenario={refit['scenario']}`, `imbalance_method={refit['imbalance_method']}`, `variant={refit['variant']}`)",
-        f"- **Training Samples Used**: {refit['n_train_samples']:,} rows ({refit['n_train_positive']:,} positives)",
-        f"- **Selected Features ({len(refit['selected_features'])})**: " + ", ".join(f"`{c}`" for c in refit["selected_features"]),
-        f"- **Selected Hyperparameters**: `{json.dumps(refit['selected_hyperparameters'], sort_keys=True)}`",
-        f"- **Full-Train Grid Search Best CV AP**: `{refit['full_train_grid_search_best_cv_ap']}`" if refit["full_train_grid_search_best_cv_ap"] is not None else "- **Full-Train Grid Search Best CV AP**: `N/A (fixed baseline configuration)`",
-        "- **Probability Calibration / Threshold Optimization**: None applied in this phase (`calibrated=False`, `threshold_optimized=False`).",
-        "- **Model Artifact Policy**: No production or prototype `.joblib` model artifact was saved or overwritten.",
+        f"- **Aday**: `{refit['candidate_id']}` (`model={refit['model']}`, `scenario={refit['scenario']}`, `imbalance_method={refit['imbalance_method']}`, `variant={refit['variant']}`)",
+        f"- **Kullanılan Eğitim Örnekleri**: {refit['n_train_samples']:,} satır ({refit['n_train_positive']:,} pozitif)",
+        f"- **Seçilen Özellikler ({len(refit['selected_features'])})**: " + ", ".join(f"`{c}`" for c in refit["selected_features"]),
+        f"- **Seçilen Hiperparametreler**: `{json.dumps(refit['selected_hyperparameters'], sort_keys=True)}`",
+        f"- **Tam Eğitim Grid Search En İyi CV AP**: `{refit['full_train_grid_search_best_cv_ap']}`" if refit["full_train_grid_search_best_cv_ap"] is not None else "- **Tam Eğitim Grid Search En İyi CV AP**: `Uygulanmadı (sabit baseline konfigürasyonu)`",
+        "- **Olasılık Kalibrasyonu / Eşik Optimizasyonu**: Bu aşamada uygulanmamıştır (`calibrated=False`, `threshold_optimized=False`).",
+        "- **Model Artifact Politikası**: Herhangi bir üretim veya prototip `.joblib` model artifact'ı kaydedilmemiş veya üzerine yazılmamıştır.",
         "",
-        "## 4. Final Account-Disjoint Test Evaluation",
+        "## 4. Nihai Hesap-Ayrık Test Değerlendirmesi",
         "",
-        f"Evaluated once on the {test_m['n_samples']:,}-row account-disjoint test dataset ({test_m['n_positive']:,} positives, {test_m['positive_rate_pct']:.2f}% positive rate):",
+        f"{test_m['n_samples']:,} satırlık hesap-ayrık test veri seti üzerinde tek seferde değerlendirilmiştir ({test_m['n_positive']:,} pozitif, %{test_m['positive_rate_pct']:.2f} pozitif oranı):",
         "",
-        "### Probability & Fixed-Threshold Metrics",
+        "### Olasılık ve Sabit Eşik Metrikleri",
         "",
-        "| Metric | Value | Notes |",
+        "| Metrik | Değer | Notlar |",
         "|---|---:|---|",
-        f"| **Average Precision (AP)** | **{test_m['average_precision']:.4f}** | Primary ranking metric |",
-        f"| **ROC-AUC** | **{test_m['roc_auc']:.4f}** | Discrimination metric |",
-        f"| Brier Score *(uncalibrated)* | {test_m['brier_score_uncalibrated']:.4f} | Computed on uncalibrated probabilities |",
-        f"| Log Loss *(uncalibrated)* | {test_m['log_loss_uncalibrated']:.4f} | Computed on uncalibrated probabilities |",
-        f"| Precision (@ 0.5) | {test_m['precision_at_0_5']:.4f} | Fixed unoptimized threshold = 0.5 |",
-        f"| Recall (@ 0.5) | {test_m['recall_at_0_5']:.4f} | Fixed unoptimized threshold = 0.5 |",
-        f"| F1 (@ 0.5) | {test_m['f1_at_0_5']:.4f} | Fixed unoptimized threshold = 0.5 |",
+        f"| **Average Precision (AP)** | **{test_m['average_precision']:.4f}** | Birincil sıralama metriği |",
+        f"| **ROC-AUC** | **{test_m['roc_auc']:.4f}** | Ayrıştırma metriği |",
+        f"| Brier Score *(kalibre edilmemiş)* | {test_m['brier_score_uncalibrated']:.4f} | Kalibre edilmemiş olasılıklar üzerinden hesaplandı |",
+        f"| Log Loss *(kalibre edilmemiş)* | {test_m['log_loss_uncalibrated']:.4f} | Kalibre edilmemiş olasılıklar üzerinden hesaplandı |",
+        f"| Precision (@ 0.5) | {test_m['precision_at_0_5']:.4f} | Optimize edilmemiş sabit eşik = 0.5 |",
+        f"| Recall (@ 0.5) | {test_m['recall_at_0_5']:.4f} | Optimize edilmemiş sabit eşik = 0.5 |",
+        f"| F1 (@ 0.5) | {test_m['f1_at_0_5']:.4f} | Optimize edilmemiş sabit eşik = 0.5 |",
         "",
         *dummy_comparison_section,
-        "### Top-K Capacity Metrics (Selected Model, Label-Independent Ranking)",
+        "### Top-K Kapasite Metrikleri (Seçilen Model, Etiketten Bağımsız Sıralama)",
         "",
-        "| Capacity Bucket | Selected Accounts | Cutoff Probability | Precision | Recall | Precision Lift | TP / FP |",
+        "| Kapasite Dilimi | Seçilen Hesap Sayısı | Kesim Olasılığı | Precision | Recall | Precision Lift | TP / FP |",
         "|---|---:|---:|---:|---:|---:|:---:|",
         *topk_rows,
         "",
-        "## 5. Methodological Limitations",
+        "## 5. Metodolojik Sınırlamalar",
         "",
         *caveat_lines,
         "",
-        "## 6. Generated Outputs",
+        "## 6. Üretilen Çıktılar",
         "",
-        f"- **Training CV Candidate Comparison CSV**: `{paths['training_cv_candidate_comparison_csv']}`",
-        f"- **Training CV Fold Metrics CSV**: `{paths['training_cv_fold_metrics_csv']}`",
-        f"- **Training OOF Predictions CSV**: `{paths['training_oof_predictions_csv']}`",
-        f"- **Nested HPO Search Results CSV**: `{paths['nested_hpo_search_results_csv']}`",
-        f"- **Nested HPO Fold Metrics CSV**: `{paths['nested_hpo_fold_metrics_csv']}`",
-        f"- **Nested HPO Paired Differences CSV**: `{paths['nested_hpo_paired_differences_csv']}`",
-        f"- **Test Predictions CSV**: `{paths['test_predictions_csv']}`",
-        f"- **Summary JSON**: `{paths['summary_json']}`",
-        f"- **Markdown Report**: `{paths['report_md']}`",
+        f"- **Eğitim CV Aday Karşılaştırma CSV**: `{paths['training_cv_candidate_comparison_csv']}`",
+        f"- **Eğitim CV Katman Metrikleri CSV**: `{paths['training_cv_fold_metrics_csv']}`",
+        f"- **Eğitim OOF Tahminleri CSV**: `{paths['training_oof_predictions_csv']}`",
+        f"- **İç İçe (Nested) HPO Arama Sonuçları CSV**: `{paths['nested_hpo_search_results_csv']}`",
+        f"- **İç İçe (Nested) HPO Katman Metrikleri CSV**: `{paths['nested_hpo_fold_metrics_csv']}`",
+        f"- **İç İçe (Nested) HPO Eşleştirilmiş Farklar CSV**: `{paths['nested_hpo_paired_differences_csv']}`",
+        f"- **Test Tahminleri CSV**: `{paths['test_predictions_csv']}`",
+        f"- **Özet JSON**: `{paths['summary_json']}`",
+        f"- **Markdown Raporu**: `{paths['report_md']}`",
         "",
     ]
     return "\n".join(lines)

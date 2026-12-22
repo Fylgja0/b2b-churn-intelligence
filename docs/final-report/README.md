@@ -13,16 +13,24 @@ Ders yönergesindeki biçimsel beklentilere uyum için `final-raporu.md` dosyas�
 - **Satır Aralığı:** 1,5 satır aralığı
 - **Hizalama:** İki yana yaslama (Justified)
 - **Sayfa Numaraları:** Alt bilgi (footer) sağ alt veya ortada sayfa numarası
-- **Tablo ve Şekiller:** Rapor içindeki grafik yolları `ml/reports/eda/figures/` ve `ml/reports/modeling/experiments/` altındaki 300 DPI PNG dosyalarına işaret eder.
+- **Tablo ve Şekiller:** `final-raporu.md` içindeki grafik yolları `ml/reports/eda/figures/` ve `docs/final-report/figures/historical_demo_prediction_run.png` dosyalarına işaret eder; dışa aktarım betiği ayrıca `ml/reports/modeling/experiments/probability_calibration/reliability_diagram.png` grafiğini gömer.
 
-Örnek Pandoc dönüştürme komutu (isteğe bağlı):
+### Word (`.docx`) ve PDF Dışa Aktarımı
+
+Bu dizindeki [`build_final_report_exports.py`](./build_final_report_exports.py) betiği, `docs/final-report/exports/B2B_Churn_Intelligence_Final_Rapor.docx` ve `.pdf` çıktılarını (Git'te izlenmez) ders biçimlendirme yönergesine uygun şekilde üretir:
+
+```bash
+python3 docs/final-report/build_final_report_exports.py
+```
+
+İsteğe bağlı Pandoc dönüştürme komutu:
 
 ```bash
 pandoc docs/final-report/final-raporu.md \
   --from=gfm \
   --to=docx \
-  --resource-path=.:ml/reports/eda/figures:ml/reports/modeling/experiments/probability_calibration \
-  -o docs/final-report/B2B_Churn_Intelligence_Final_Raporu.docx
+  --resource-path=.:docs/final-report/figures:ml/reports/eda/figures:ml/reports/modeling/experiments/probability_calibration \
+  -o docs/final-report/exports/B2B_Churn_Intelligence_Final_Raporu.docx
 ```
 
 > [!NOTE]

@@ -17,6 +17,7 @@ ml/
 │   ├── main.py                         # /health ve /v1/predict endpoint'leri
 │   ├── schemas.py                      # Katı 6-feature ve PredictResponse (artifact_sha256 dahil) şemaları
 │   ├── dependencies.py                 # Model ve metadata yaşam döngüsü yönetimi
+│   ├── probability_calibration_experiment_shim.py # Artifact yükleme uyumluluk köprüsü
 │   └── tests/test_api.py               # Mock estimator tabanlı FastAPI testleri
 ├── data/
 │   ├── raw/                            # Orijinal ham CSV veri setleri (değiştirilmez)
@@ -28,16 +29,21 @@ ml/
 │   └── processed/
 │       ├── tables/                     # Temizlenmiş ve tipleri normalize edilmiş tekil tablolar
 │       ├── merged/                     # Analiz amaçlı birleştirilmiş veri seti (account_level_eda_dataset.csv)
-│       └── modeling/                   # Point-in-time güvenli modelleme veri seti (T0=2024-12-31)
+│       ├── modeling/                   # Point-in-time güvenli modelleme veri seti (T0=2024-12-31)
+│       └── temporal_validation/        # Account-disjoint temporal split ve değerlendirme CSV çıktıları
 ├── src/
 │   ├── data/
 │   │   ├── preprocess.py               # Veri ön işleme, tekilleştirme, tip ve format standardizasyonu
 │   │   ├── validation.py               # Güçlendirilmiş bütünlük, PK/FK, kural, tarih ve kapsam testleri (39 kontrol)
 │   │   └── build_dataset.py            # Çoğalmayı önleyen 2 aşamalı birleştirme pipeline'ı
 │   ├── eda/
-│   │   └── eda.py                      # İstatistiksel analiz ve 12 adet görselleştirme üretici
+│   │   ├── eda.py                      # İstatistiksel analiz ve 15 adet görselleştirme üretici
+│   │   ├── statistics.py               # Tanımlayıcı istatistik, IQR ve korelasyon yardımcıları
+│   │   ├── build_bulgu_raporu.py       # EDA bulgu raporu üreticisi
+│   │   └── build_vize_dashboard.py     # Vize sunumu için EDA dashboard görsel üreticisi
 │   ├── features/
-│   │   └── build_features.py           # Zaman noktası tabanlı sızıntısız özellik mühendisliği ve kohort oluşturucu
+│   │   ├── build_features.py           # Zaman noktası tabanlı sızıntısız özellik mühendisliği ve kohort oluşturucu
+│   │   └── experimental_features.py    # Kontrollü özellik mühendisliği deneyi dönüşüm yardımcıları
 │   ├── models/                         # Modelleme deneyleri, final prototip üreticisi ve inference sözleşmesi
 │   │   ├── experiment_config.py        # feature_manifest.json tabanlı senaryo konfigürasyonu
 │   │   ├── preprocessing.py            # Sızıntısız scikit-learn ColumnTransformer & Pipeline
@@ -52,19 +58,28 @@ ml/
 │   │   ├── hyperparameter_optimization_experiment.py # Nested CV Gradient Boosting hiperparametre optimizasyonu
 │   │   ├── build_final_model.py        # Final prototip model artifact ve metadata üreticisi
 │   │   └── inference.py                # Giriş doğrulama, tekli ve batch predict_proba inference sözleşmesi
-│   └── evaluation/                     # Metrikler, görseller, senaryo karşılaştırma ve temporal backtest
+│   └── evaluation/                     # Metrikler, görseller, senaryo karşılaştırma, veri hazırlık denetimi ve temporal backtest
 │       ├── metrics.py                  # Önceliklendirilmiş ikili sınıflandırma metrikleri
 │       ├── plots.py                    # PR/ROC eğrileri ve senaryo karşılaştırma grafikleri
 │       ├── compare_experiments.py      # region_included vs region_excluded karşılaştırıcı
+│       ├── audit_data_readiness.py     # Veri hazırlık ve point-in-time güvenilirlik denetimi
 │       ├── build_temporal_validation.py # Account-disjoint temporal split oluşturucu (T0=2023 vs T0=2024)
+│       ├── run_feature_engineering_experiment.py # Kontrollü özellik mühendisliği deneyi (yalnızca T0=2023 eğitim split'i)
 │       └── run_temporal_backtest.py    # Temporal backtest yürütücüsü ve Dummy Prior karşılaştırması
 ├── reports/
 │   ├── cleaning/                       # Temizlik ve doğrulama JSON/Markdown raporları
-│   ├── eda/                            # EDA özet raporları ve 12 grafik (figures/*.png)
-│   └── modeling/                       # Kohort raporları, feature_manifest.json ve deney çıktıları
+│   ├── eda/                            # EDA özet raporları ve 15 grafik (figures/*.png)
+│   ├── vize/                           # Vize sunumu için üretilen görsel ve özet çıktılar
+│   └── modeling/                       # Kohort raporları, feature_manifest.json, özet raporlar ve deney çıktıları
 │       ├── feature_manifest.json
+│       ├── modeling_dataset_report.md
+│       ├── modeling_dataset_summary.json
+│       ├── ml_methodology_and_results_summary.md
+│       ├── feature_ablation_experiment_report.md
+│       ├── temporal_feature_ablation_report.md
+│       ├── data_readiness/             # Veri hazırlık ve point-in-time denetim JSON/Markdown raporları
 │       ├── final_model/                # Final prototip model_metadata.json ve model_card.md
-│       ├── temporal_validation/        # Temporal split ve temporal backtest JSON/Markdown raporları
+│       ├── temporal_validation/        # Temporal split, feature engineering ve temporal backtest raporları
 │       └── experiments/                # Baseline, ablation, imbalance, calibration, threshold, HPO çıktıları
 ├── artifacts/
 │   └── models/                         # Eğitilen .joblib modeller için yerel alan (.gitignore ile Git dışında)
@@ -100,7 +115,7 @@ python ml/src/data/preprocess.py
 # veya modül olarak:
 python -m ml.src.data.preprocess
 ```
-*Çıktılar*: `ml/data/processed/tables/*.csv`, `ml/reports/cleaning/cleaning_report.md`
+*Çıktılar*: `ml/data/processed/tables/*.csv`, `ml/reports/cleaning/cleaning_report.md`, `ml/reports/cleaning/cleaning_summary.json`
 
 ### Adım 2: Veri Bütünlüğü Doğrulaması (Validation)
 Tablolar arası ilişkileri ve veri bütünlüğünü 39 ayrı kontrol ile doğrular:
@@ -128,7 +143,7 @@ python -m ml.src.data.build_dataset
 *Çıktılar*: `ml/data/processed/merged/account_level_eda_dataset.csv`, `ml/reports/cleaning/dataset_build_summary.json`
 
 ### Adım 4: Keşifsel Veri Analizi (EDA)
-Kapsamlı tanımlayıcı istatistikler ve bağımsızlık analizleri çalıştırır; Scipy kütüphanesi ile $\chi^2$ test istatistiği, serbestlik derecesi, p-değeri (`correction=False`) ve Cochran beklenen hücre frekansı varsayımlarını dinamik olarak hesaplar. 12 adet görsel grafik ile detaylı markdown özet raporu oluşturur.
+Kapsamlı tanımlayıcı istatistikler ve bağımsızlık analizleri çalıştırır; Scipy kütüphanesi ile $\chi^2$ test istatistiği, serbestlik derecesi, p-değeri (`correction=False`) ve Cochran beklenen hücre frekansı varsayımlarını dinamik olarak hesaplar. 15 adet görsel grafik ile detaylı markdown özet raporu oluşturur.
 
 ```bash
 python ml/src/eda/eda.py

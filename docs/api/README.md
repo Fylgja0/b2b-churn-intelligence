@@ -39,8 +39,8 @@ Bu referans yalnızca **.NET Backend API** sözleşmesini belgeler.
 
 | Method | Route | Policy | `X-Tenant-Id` | İstek Parametreleri / Body | Başarı | Hata |
 | --- | --- | --- | --- | --- | --- | --- |
-| `POST` | `/api/auth/register` | `[AllowAnonymous]` | Hayır | Body: `email`, `password` (en az 12 karakter) | `201` (`AuthResponse`) | `400`, `409` |
-| `POST` | `/api/auth/login` | `[AllowAnonymous]` | Hayır | Body: `email`, `password` | `200` (`AuthResponse`) | `401` |
+| `POST` | `/api/auth/register` | `[AllowAnonymous]` | Hayır | Body: `email`, `password` (en az 12 karakter) | `201` (`AuthResponse`) | `400`, `403` (kapalı kayıt), `409`, `429` |
+| `POST` | `/api/auth/login` | `[AllowAnonymous]` | Hayır | Body: `email`, `password` | `200` (`AuthResponse`) | `400`, `401`, `429` |
 | `GET` | `/api/auth/me` | `[Authorize]` | Hayır | — | `200` (`AuthUserResponse`) | `401` |
 
 ---
@@ -51,7 +51,7 @@ Bu referans yalnızca **.NET Backend API** sözleşmesini belgeler.
 | --- | --- | --- | --- | --- | --- | --- |
 | `POST` | `/api/tenants` | `[Authorize]` | Hayır | Body: `name`, `slug` (oluşturan kullanıcı `owner` olur) | `201` (`CreateTenantResponse`) | `400`, `401`, `409` |
 | `GET` | `/api/tenants` | `[Authorize]` | Hayır | Kullanıcının aktif üyeliğe sahip olduğu workspace listesi | `200` (`TenantSummaryResponse[]`) | `401` |
-| `GET` | `/api/tenancy/context` | `TenantRead` | Evet | Aktif tenant kimliği, kullanıcı kimliği ve DB'den çözülen rol | `200` (`TenantContextResponse`) | `400`, `401`, `403`, `404` |
+| `GET` | `/api/tenancy/context` | `TenantRead` | Evet | Aktif tenant kimliği (`tenantId`) ve DB'den çözülen rol (`role`) | `200` (`TenantContextResponse`) | `400`, `401`, `403`, `404` |
 
 ---
 
@@ -151,7 +151,7 @@ Tüm yazma işlemleri `historical_demo` ve doğrulanmamış model çalıştırma
 | Method | Route | Policy | `X-Tenant-Id` | Body | Başarı | Hata |
 | --- | --- | --- | --- | --- | --- | --- |
 | `GET` | `/api/prediction-runs/{predictionRunId:guid}/predictions/{predictionId:guid}/outcome` | `TenantRead` | Evet | — | `200` (`PredictionOutcomeDto`) | `404` |
-| `POST` | `/api/prediction-runs/{predictionRunId:guid}/predictions/{predictionId:guid}/outcome` | `TenantWrite` | Evet | Body: `observedChurn`, `outcomeDate?`, `outcomeSource` (`manual_review`, `subscription_status_sync`, `historical_backfill`) | `201` (`PredictionOutcomeDto`) | `400`, `404`, `409` |
+| `POST` | `/api/prediction-runs/{predictionRunId:guid}/predictions/{predictionId:guid}/outcome` | `TenantWrite` | Evet | Body: `observedChurn`, `outcomeDate?`, `outcomeSource` (boş olmayan metin, en fazla 64 karakter; örn. `manual_review`, `subscription_status_sync`, `historical_backfill`) | `201` (`PredictionOutcomeDto`) | `400`, `404`, `409` |
 
 `POST .../outcome` gözlem penceresi (`observation_date` + hedef ufuk) kurallarını denetler; `historical_demo` veya doğrulanmamış model çalıştırmalarında `409 Conflict` döner. Ayrıntılar için bkz. [`../operations/prediction-outcome-management.md`](../operations/prediction-outcome-management.md).
 

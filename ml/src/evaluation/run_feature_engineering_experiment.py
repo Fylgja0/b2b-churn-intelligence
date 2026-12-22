@@ -612,7 +612,7 @@ def _render_markdown_report(summary: dict[str, Any]) -> str:
             "## 8. Metodolojik Sınırlamalar",
             "",
             "- Eğitim kohortu küçüktür (`n=660`, `128` pozitif); küçük AP değişimleri gürültüden ayırt edilemeyebilir.",
-            "- Yalnızca 6 temel statik/takvim özelliği ve bunların türevleri kullanılmıştır; ürün kullanım veya destek sinyalleri kaynak veride yoktur.",
+            "- Yalnızca 6 (`region_excluded`) / 7 (`region_included`) temel statik/takvim özelliği ve bunların türevleri kullanılmıştır; ürün kullanım veya destek sinyalleri kaynak veride yoktur.",
             "- Olasılık kalibrasyonu ve eşik optimizasyonu bu deneyde uygulanmamıştır.",
             "",
         ]

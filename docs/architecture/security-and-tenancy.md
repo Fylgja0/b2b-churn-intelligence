@@ -13,11 +13,14 @@ Bu belge, B2B Churn Intelligence platformundaki kimlik doğrulama, tenant çöz�
   - `MapInboundClaims = false` (standart JWT `sub` claim adı korunur).
   - Issuer, Audience, Lifetime (`ClockSkew = 30s`), Expiration ve HMAC-SHA256 imza anahtarı (en az 32 byte) uygulama başlangıcında `JwtOptionsValidator` ile doğrulanır.
   - Varsayılan `FallbackPolicy` (`RequireAuthenticatedUser`) nedeniyle `[AllowAnonymous]` işaretlenmemiş her endpoint geçerli JWT gerektirir.
+- **Auth Güvenlik Sıkılaştırması (`AuthSecurityOptions`):**
+  - `/api/auth/register` ve `/api/auth/login` uçları sabit pencereli IP tabanlı hız sınırlaması (`[EnableRateLimiting("auth")]`, `AuthSecurity:EnableRateLimiting`, `PermitLimit`, `WindowSeconds`) ile korunur; limit aşımında `429 Too Many Requests` döner.
+  - `AuthSecurity:AllowPublicRegistration` açıkça `true` yapılmadıkça `Production` ortamında fail-closed (`false`) davranır ve `/api/auth/register` isteklerini `403 Forbidden` ile reddeder.
 
 ## 2. Tenant Çözümleme ve `X-Tenant-Id`
 
 `Program.cs` içindeki middleware sırası şöyledir:
-`UseHttpsRedirection` → `UseAuthentication` → `TenantResolutionMiddleware` → `UseAuthorization` → `MapControllers`.
+`UseHttpsRedirection` → `UseRateLimiter` → `UseAuthentication` → `TenantResolutionMiddleware` → `UseAuthorization` → `MapHealthChecks` → `MapControllers`.
 
 `[RequireTenant]` özniteliği taşıyan tüm endpoint'lerde `TenantResolutionMiddleware` şu adımları uygular:
 
@@ -25,7 +28,7 @@ Bu belge, B2B Churn Intelligence platformundaki kimlik doğrulama, tenant çöz�
 2. İstek başlıklarında tam olarak bir adet geçerli `Guid` biçiminde `X-Tenant-Id` başlığı bulunmasını zorunlu kılar; eksik, birden fazla veya geçersizse `400 Bad Request` döner.
 3. Global query filter'ları atlayarak veritabanında ilgili `Tenant` kaydının `status = "active"` olduğunu ve kullanıcının bu tenant'ta `status = "active"` bir `TenantMember` kaydına sahip olduğunu doğrular.
 4. Aktif tenant veya aktif üyelik bulunamazsa varlık sızıntısını önlemek için `404 Not Found` döner.
-5. Doğrulanan `TenantId`, `UserId` ve veritabanındaki `TenantMember.Role` bilgisi scoped `ITenantContext` üzerine yazılır.
+5. Doğrulanan `TenantId` ve veritabanındaki `TenantMember.Role` bilgisi scoped `ITenantContext` üzerine yazılır.
 
 > [!IMPORTANT]
 > **Rol Kaynağı Kuralı:** Tenant rolleri (`owner`, `admin`, `analyst`, `viewer`) **JWT claim'lerinden okunmaz**. Her tenant kapsamlı istekte veritabanındaki güncel aktif `TenantMember` kaydından çözülür. Böylece rol değişiklikleri veya üyelik iptalleri mevcut JWT süresi dolmadan hemen etkili olur.

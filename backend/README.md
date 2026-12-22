@@ -4,13 +4,14 @@ Bu dizin, platformun çok kiracılı (**multi-tenant**) iş kurallarını, kimli
 
 ## 1. Katmanlı Mimari ve Bağımlılık Yönü
 
-Çözüm `Directory.Build.props` ile `net10.0` hedefler ve `Directory.Packages.props` ile merkezi NuGet paket sürüm yönetimi (*Central Package Management*) kullanır. Gerçek `.csproj` referanslarına göre bağımlılık yönü kesin biçimde içe doğrudur:
+Çözüm `backend/Directory.Build.props` ile `net10.0` hedefler ve `backend/Directory.Packages.props` ile merkezi NuGet paket sürüm yönetimi (*Central Package Management*) kullanır. Gerçek `.csproj` referanslarına göre bağımlılık yönü kesin biçimde içe doğrudur:
 
 ```mermaid
 flowchart TD
     Api["ChurnIntelligence.Api<br/>(Web API, Controllers, Middleware)"]
     ImportCli["ChurnIntelligence.HistoricalImport<br/>(CLI Tool)"]
     GovCli["ChurnIntelligence.ModelGovernance<br/>(CLI Tool)"]
+    E2ECli["ChurnIntelligence.E2EBootstrap<br/>(CLI Tool)"]
     Infra["ChurnIntelligence.Infrastructure<br/>(EF Core, Identity, JWT, Npgsql, ML HTTP Client)"]
     App["ChurnIntelligence.Application<br/>(Services, DTOs, Abstractions, Validation)"]
     Domain["ChurnIntelligence.Domain<br/>(Entities, Value Constants, ITenantScopedEntity)"]
@@ -21,6 +22,8 @@ flowchart TD
     ImportCli --> Infra
     GovCli --> App
     GovCli --> Infra
+    E2ECli --> App
+    E2ECli --> Infra
     Infra --> App
     Infra --> Domain
     App --> Domain
@@ -31,19 +34,21 @@ flowchart TD
 | `ChurnIntelligence.Domain` | Varlıklar (`Tenant`, `TenantMember`, `Account`, `Subscription`, `ModelVersion`, `PredictionRun`, `ChurnPrediction`, `PredictionOutcome`, `InterventionRecommendation`, `InterventionEvent`), `ITenantScopedEntity` ve alan sabitleri | Proje ve NuGet bağımlılığı yok |
 | `ChurnIntelligence.Application` | İş servisleri, soyutlamalar (`IChurnInferenceClient`, `ITenantContext` vb.), DTO'lar, doğrulama kuralları, Top-K öneri ve üyelik yönetimi mantığı | Yalnızca `Domain` |
 | `ChurnIntelligence.Infrastructure` | `AppDbContext`, Fluent API konfigürasyonları, EF Core migration'ları, ASP.NET Core Identity (`AppUser`), JWT Bearer yapılandırması, `ChurnInferenceHttpClient`, readiness health check'leri | `Domain`, `Application` |
-| `ChurnIntelligence.Api` | `Program.cs`, 12 REST Controller, `TenantResolutionMiddleware` (`ChurnIntelligence.Api.Tenancy`), `TenantRoleAuthorizationHandler` (`ChurnIntelligence.Api.Authorization`), Development OpenAPI eşlemesi ve `/health/live`, `/health/ready` endpoint'leri | `Application`, `Infrastructure` |
+| `ChurnIntelligence.Api` | `Program.cs`, 13 REST Controller, `TenantResolutionMiddleware` (`ChurnIntelligence.Api.Tenancy`), `TenantRoleAuthorizationHandler` (`ChurnIntelligence.Api.Authorization`), Development OpenAPI eşlemesi ve `/health/live`, `/health/ready` endpoint'leri | `Application`, `Infrastructure` |
 | `ChurnIntelligence.HistoricalImport` | Tarihsel hesap/abonelik CSV'lerini ve pasif `ModelVersion` metadata'sını veritabanına aktaran CLI | `Application`, `Infrastructure` |
-| `ChurnIntelligence.ModelGovernance` | Kayıtlı `ModelVersion` kayıtlarını listeleyen ve yalnızca `validated` modeli tek aktif model olarak promote eden CLI | `Application`, `Infrastructure` |
-| `ChurnIntelligence.Tests` | xUnit birim, `WebApplicationFactory` API ve Testcontainers PostgreSQL entegrasyon testleri | `Api`, `Application`, `Infrastructure`, `HistoricalImport`, `ModelGovernance` |
+| `ChurnIntelligence.ModelGovernance` | Yalnızca `validated` durumundaki bir `ModelVersion` kaydını tek aktif model olarak promote eden CLI (`promote`) | `Application`, `Infrastructure` |
+| `ChurnIntelligence.E2EBootstrap` | İzole E2E ortamında (`compose.e2e.yaml`) EF Core migration uygulayan ve E2E modelini kaydedip aktive eden CLI | `Application`, `Infrastructure` |
+| `ChurnIntelligence.Tests` | xUnit birim, `WebApplicationFactory` API ve Testcontainers PostgreSQL entegrasyon testleri | `Api`, `Application`, `Infrastructure`, `HistoricalImport`, `ModelGovernance`, `E2EBootstrap` |
 
 ---
 
 ## 2. API Endpoint Grupları
 
-Tüm 12 controller'ın tam sözleşmesi, query/body parametreleri ve yanıt kodları [`docs/api/README.md`](../docs/api/README.md) içinde belgelenmiştir:
+Tüm 13 controller'ın tam sözleşmesi, query/body parametreleri ve yanıt kodları [`docs/api/README.md`](../docs/api/README.md) içinde belgelenmiştir:
 
 - **Kimlik Doğrulama (`AuthController`):** `/api/auth/register`, `/api/auth/login`, `/api/auth/me`
 - **Workspace / Tenant (`TenantsController`, `TenancyController`):** `/api/tenants`, `/api/tenancy/context`
+- **Genel Bakış (`DashboardController`):** `/api/dashboard/summary`
 - **Üye Yönetimi (`TenantMembersController`):** `/api/tenancy/members` (listeleme, mevcut kullanıcıyı e-posta ile ekleme, rol güncelleme, devre dışı bırakma)
 - **Kiracı Verisi (`AccountsController`, `SubscriptionsController`, `DataImportsController`):** `/api/accounts`, `/api/subscriptions`, `/api/data-imports/preview`, `/api/data-imports/apply`
 - **Model Kataloğu (`ModelVersionsController`):** `/api/model-versions`
@@ -59,6 +64,9 @@ OpenAPI dokümanı yalnızca `Development` ortamında (`app.MapOpenApi().AllowAn
 ## 3. Kimlik Doğrulama, Tenant Çözümleme ve Yetkilendirme
 
 - **ASP.NET Core Identity + JWT Bearer:** `AppUser : IdentityUser<Guid>` benzersiz e-posta zorunluluğu, minimum 12 karakterli parola ve hesap kilitleme (5 başarısız deneme / 15 dakika) ile yapılandırılır. JWT doğrulaması `MapInboundClaims = false`, HMAC-SHA256 (en az 32 byte anahtar) ve 30 saniyelik saat kayması toleransı kullanır. Varsayılan `FallbackPolicy` kimlik doğrulanmış kullanıcı gerektirir.
+- **Auth Güvenlik Sıkılaştırması (`AuthSecurityOptions`):**
+  - `/api/auth/register` ve `/api/auth/login` uçları sabit pencereli IP tabanlı hız sınırlaması (`[EnableRateLimiting("auth")]`, `AuthSecurity:EnableRateLimiting`, `PermitLimit` [kod varsayılanı `60`, `compose.yaml` varsayılanı `15`], `WindowSeconds` [`60`]) ile korunur; limit aşımında `429 Too Many Requests` döner.
+  - `AuthSecurity:AllowPublicRegistration` ayarlanmadığında `Production` ortamında fail-closed (`false`) davranır ve `/api/auth/register` isteğini `403 Forbidden` ile reddeder.
 - **Tenant Çözümleme (`TenantResolutionMiddleware`):** `[RequireTenant]` ile işaretli tüm endpoint'lerde JWT `sub` claim'i ve tek bir geçerli GUID `X-Tenant-Id` başlığı aranır (`400` eksik/geçersiz başlık). Middleware, query filter'ları atlayarak veritabanında aktif `Tenant` ve aktif `TenantMember` kaydını doğrular; erişim yoksa `404` döner. **Tenant rolleri hiçbir zaman JWT claim'lerinden okunmaz.**
 - **Authorization Policies (`TenantRoleAuthorizationHandler`):**
   - `TenantRead`: `owner`, `admin`, `analyst`, `viewer`
@@ -76,7 +84,7 @@ Ayrıntılar için bkz. [`docs/architecture/security-and-tenancy.md`](../docs/ar
 - **Global Query Filters:** `Tenant` (`Id == CurrentTenantId`) ve `ITenantScopedEntity` uygulayan 8 domain varlığı (`TenantId == CurrentTenantId`) otomatik olarak aktif tenant'a filtrelenir. `ModelVersion` (paylaşılan katalog) ve ASP.NET Core Identity tabloları kiracı filtresi dışındadır.
 - **Persistence Write Isolation (`SaveChanges` / `SaveChangesAsync`):**
   - Yeni tenant oluşturma yalnızca `BeginProvisioningScope()` ile tek bir `Tenant` ve tek bir aktif `owner` `TenantMember` kaydı eklenmesine izin verir.
-  - Normal çalışma sırasında kiracılar arası yazma, `TenantId` değiştirme ve `InterventionEvent` kayıtlarını güncelleme/silme (*append-only* kuralı) uygulama katmanında engellenir.
+  - Normal çalışma sırasında kiracılar arası yazma, `TenantId` değiştirme ve `InterventionEvent` kayıtlarını güncelleme/silme (*append-only* kuralı) `AppDbContext` (`Infrastructure` katmanı) tarafından engellenir.
 - **Migration Yönetimi (`Persistence/Migrations/`):**
   ```bash
   dotnet ef database update \
@@ -99,7 +107,8 @@ Ayrıntılar için bkz. [`docs/architecture/security-and-tenancy.md`](../docs/ar
 ## 6. Operasyonel CLI Araçları
 
 - **Historical Import CLI (`tools/ChurnIntelligence.HistoricalImport`):** İşlenmiş tarihsel hesap/abonelik CSV'lerini ve pasif `ModelVersion` metadata'sını içe aktarır. Varsayılan çalışma modu **dry-run**'dır; gerçek veritabanı yazımı için `--apply` bayrağı zorunludur. Bkz. [`docs/operations/historical-data-import.md`](../docs/operations/historical-data-import.md).
-- **Model Governance CLI (`tools/ChurnIntelligence.ModelGovernance`):** Kayıtlı model sürümlerini listeler ve yalnızca `validation_status = "validated"` olan bir sürümü atomik biçimde tek aktif model olarak promote eder (`uq_model_versions_single_active`). Bkz. [`docs/operations/model-version-governance.md`](../docs/operations/model-version-governance.md).
+- **Model Governance CLI (`tools/ChurnIntelligence.ModelGovernance`):** Yalnızca `validation_status = "validated"` olan bir `ModelVersion` kaydını `promote --version <VERSION> --confirm` komutuyla atomik biçimde tek aktif model olarak promote eder (`uq_model_versions_single_active`). Bkz. [`docs/operations/model-version-governance.md`](../docs/operations/model-version-governance.md).
+- **E2E Bootstrap CLI (`tools/ChurnIntelligence.E2EBootstrap`):** Yalnızca izole E2E ortamında (`CHURN_E2E_BOOTSTRAP_ALLOWED=true`, `Host=postgres`, `Port=5432`) EF Core migration uygular ve E2E modelini kaydedip aktive eder. Bkz. [`docs/operations/e2e-and-release-readiness.md`](../docs/operations/e2e-and-release-readiness.md).
 
 ---
 

@@ -9,7 +9,7 @@ Bu rehber, `Fylgja0/b2b-churn-intelligence` deposunun yerel geliştirme kurulumu
 | **.NET SDK** | `10.0.x` | Backend API, CLI araçları ve xUnit testleri |
 | **Node.js / npm** | `22.x` | Next.js frontend, BFF, ESLint ve birim testleri |
 | **Python** | `3.12` | ML pipeline, FastAPI inference servisi ve `pytest` |
-| **Docker & Docker Compose** | Güncel sürüm | `api` + `ml-inference` container çalıştırma ve Testcontainers PostgreSQL testleri |
+| **Docker & Docker Compose** | Güncel sürüm | `ml-inference` + `api` + `frontend` container çalıştırma ve Testcontainers PostgreSQL testleri |
 | **PostgreSQL / Neon** | PostgreSQL 16+ uyumlu | Uygulama çalışma zamanı veritabanı (dış bağlantı) |
 
 ---
@@ -19,7 +19,8 @@ Bu rehber, `Fylgja0/b2b-churn-intelligence` deposunun yerel geliştirme kurulumu
 - `backend/` — .NET 10 çözümü (`Domain`, `Application`, `Infrastructure`, `Api`, `tools/*`, `tests/`)
 - `frontend/` — Next.js 16 App Router uygulaması ve sunucu taraflı BFF Route Handler'ları
 - `ml/` — Veri ön işleme, doğrulama, EDA, özellik mühendisliği, deneyler, temporal validation/backtest ve `ml/api/` FastAPI servisi
-- `docs/` — Mimari, API referansı, operasyon, geliştirme ve ADR dokümantasyonu
+- `scripts/` — Yardımcı otomasyon betikleri (`scripts/prepare-e2e-model.sh`)
+- `docs/` — Mimari, API referansı, operasyon, geliştirme, akademik final raporu ve ADR dokümantasyonu
 - `.github/workflows/` — Backend, Frontend, ML ve Docker CI tanımları
 
 ---
@@ -47,6 +48,8 @@ dotnet restore backend/ChurnIntelligence.slnx
 dotnet build backend/ChurnIntelligence.slnx
 
 # Migration'ları hedef PostgreSQL/Neon veritabanına uygulama
+# (AppDbContextDesignTimeFactory için ConnectionStrings__MigrationConnection tanımlı olmalıdır)
+ConnectionStrings__MigrationConnection="Host=...;Database=...;Username=...;Password=...;SSL Mode=Require" \
 dotnet ef database update \
   --project backend/src/ChurnIntelligence.Infrastructure \
   --startup-project backend/src/ChurnIntelligence.Api
@@ -55,7 +58,7 @@ dotnet ef database update \
 dotnet run --project backend/src/ChurnIntelligence.Api
 ```
 
-> Alternatif olarak yalnızca `api` ve `ml-inference` servislerini birlikte çalıştırmak için kök dizinde `.env` dosyasını hazırlayıp `docker compose up --build` kullanabilirsiniz (`compose.yaml` PostgreSQL veya Next.js başlatmaz).
+> Alternatif olarak `ml-inference`, `api` ve `frontend` servislerini birlikte çalıştırmak için kök dizinde `.env` dosyasını hazırlayıp `docker compose up --build` kullanabilirsiniz (`compose.yaml` PostgreSQL başlatmaz; harici Neon/PostgreSQL bağlantısı bekler).
 
 ### 3.3. Frontend (Next.js App Router + BFF)
 
@@ -85,6 +88,12 @@ Frontend `http://localhost:3000` adresinde başlar ve sunucu taraflı BFF üzeri
 | `MlInference__BaseAddress` | FastAPI inference URL'i (Docker içi `http://ml-inference:8000`, yerelde `http://127.0.0.1:8000`) |
 | `MlInference__TimeoutSeconds` | Inference HTTP zaman aşımı (varsayılan `30`) |
 | `PredictionRuns__EnableHistoricalDemo` | Varsayılan `false`; yalnızca `Development` ortamında prototip demo çalıştırmasını açar |
+| `AuthSecurity__AllowPublicRegistration` | Varsayılan `false` (`Production`'da fail-closed); açık kayıt uç noktasını kontrol eder |
+| `AuthSecurity__EnableRateLimiting` | Varsayılan `true`; `/api/auth/register` ve `/api/auth/login` için IP tabanlı hız sınırlamasını etkinleştirir |
+| `AuthSecurity__PermitLimit` | Pencere başına izin verilen kimlik doğrulama istek sayısı (`.env.example` / `compose.yaml` varsayılanı `15`) |
+| `AuthSecurity__WindowSeconds` | Hız sınırlama pencere süresi (saniye, varsayılan `60`) |
+| `FRONTEND_PORT` | `compose.yaml` için frontend loopback portu (varsayılan `3000`) |
+| `APP_ORIGIN` | CSRF `Origin` doğrulaması için izin verilen uygulama kökeni (varsayılan `http://localhost:3000`) |
 
 ### `frontend/.env.example` (Next.js Sunucu / BFF)
 

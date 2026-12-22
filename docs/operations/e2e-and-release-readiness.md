@@ -1,6 +1,6 @@
 # Tam Yığın E2E Entegrasyon ve Sürüm Hazırlığı Rehberi
 
-Bu rehber, 4 servisli izole E2E Docker Compose ortamının (`postgres` → `db-bootstrap` → `ml-inference` + `api` → `frontend`) yerel olarak hazırlanmasını, çalıştırılmasını, Playwright tarayıcı testlerinin yürütülmesini ve sürüm hazırlığı kontrol listesini belgeler.
+Bu rehber, 5 servisli izole E2E Docker Compose ortamının (`postgres` → `db-bootstrap` → `ml-inference` + `api` → `frontend`) yerel olarak hazırlanmasını, çalıştırılmasını, Playwright tarayıcı testlerinin yürütülmesini ve sürüm hazırlığı kontrol listesini belgeler.
 
 ---
 
@@ -15,7 +15,7 @@ Bu rehber, 4 servisli izole E2E Docker Compose ortamının (`postgres` → `db-b
 | **Portlar** | `127.0.0.1:3000` (`frontend`), `127.0.0.1:8080` (`api` loopback) | Yalnızca `127.0.0.1:3000` (`frontend`); `postgres`, `ml-inference` ve `api` yalnızca iç ağda (`e2e-net`) erişilir |
 
 > [!CAUTION]
-> `ChurnIntelligence.E2EBootstrap`, `CHURN_E2E_BOOTSTRAP_ALLOWED=true` olmadan çalışmaz ve `neon.tech`, `amazonaws.com`, `azure.com` veya `supabase.co` gibi dış barındırılan veritabanlarına bağlanmayı reddeder. Üretim API başlangıcı (`ChurnIntelligence.Api`) otomatik migration veya seed yapmaz.
+> `ChurnIntelligence.E2EBootstrap`, `CHURN_E2E_BOOTSTRAP_ALLOWED=true` olmadan çalışmaz ve katı izin listesi (`Host=postgres`, `Port=5432`) dışındaki tüm adresleri (IP adresleri, çoklu host dizeleri ve `neon.tech`, `amazonaws.com`, `azure.com`, `supabase.co` gibi dış barındırılan veritabanları dahil) reddeder. Üretim API başlangıcı (`ChurnIntelligence.Api`) otomatik migration veya seed yapmaz.
 
 ---
 
@@ -103,5 +103,5 @@ docker compose --env-file .env.e2e -f compose.e2e.yaml down --volumes --remove-o
 - [ ] `frontend/`: `npm test`, `npm run lint` ve `npm run build` (`output: "standalone"`) geçti.
 - [ ] `pytest ml/tests ml/api/tests -v` geçti.
 - [ ] `compose.yaml` (harici DB) ve `compose.e2e.yaml` (izole E2E) `docker compose config --quiet` doğrulamasını geçti.
-- [ ] İzole 4 servisli stack üzerinde `npm run test:e2e` (kayıt, tenant, CSV preview/apply, canlı dashboard, tahmin çalıştırması, Top-K müdahale, sonuç kaydı, `viewer` kısıtı, tenant izolasyonu) geçti.
+- [ ] İzole 5 servisli stack üzerinde `npm run test:e2e` (kayıt, tenant, CSV preview/apply, canlı dashboard, tahmin çalıştırması, Top-K müdahale, sonuç kaydı, `viewer` kısıtı, tenant izolasyonu) geçti.
 - [ ] `.env`, `.env.e2e` ve `.joblib` dosyaları Git çalışma ağacına eklenmedi.

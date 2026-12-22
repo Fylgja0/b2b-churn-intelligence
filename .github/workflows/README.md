@@ -9,7 +9,7 @@ Bu dizin, `Fylgja0/b2b-churn-intelligence` deposunun dört ayrı doğrulama hatt
 | **Backend CI** | [`backend-ci.yml`](backend-ci.yml) | `push` (`main`), `pull_request` (`main`) | `.NET 10.0.x` | .NET restore, Release build ve Testcontainers PostgreSQL dahil tüm backend testleri |
 | **Frontend CI** | [`frontend-ci.yml`](frontend-ci.yml) | `push` (`main`), `pull_request` (`main`), `workflow_dispatch` | `Node.js 22` | `npm ci`, birim/BFF testleri, ESLint ve Next.js production build |
 | **ML CI** | [`ml-ci.yml`](ml-ci.yml) | `push` (`main`), `pull_request` (`main`) | `Python 3.12` | Veri işleme, modelleme, temporal validation ve FastAPI inference `pytest` testleri |
-| **Docker CI** | [`docker-ci.yml`](docker-ci.yml) | `push` (`main`), `pull_request` (`main`) | Docker + Compose | Backend ve ML API Dockerfile build'leri ile `compose.yaml` şema doğrulaması |
+| **Docker CI** | [`docker-ci.yml`](docker-ci.yml) | `push` (`main`), `pull_request` (`main`) | Docker + Compose, Python 3.12, Node.js 22 | Backend, Frontend ve ML API Dockerfile build'leri, `compose.yaml` & `compose.e2e.yaml` doğrulaması ve tam yığın Playwright E2E testi |
 
 ---
 
@@ -46,6 +46,7 @@ Bu dizin, `Fylgja0/b2b-churn-intelligence` deposunun dört ayrı doğrulama hatt
 - **Kurulum:** `actions/checkout@v4` ve `actions/setup-python@v5` (`python-version: '3.12'`, `cache: 'pip'`, `cache-dependency-path: ml/requirements.txt`).
 - **Yürüttüğü Komutlar:**
   ```bash
+  python -m pip install --upgrade pip
   pip install -r ml/requirements.txt
   pytest ml/tests ml/api/tests -v
   ```
@@ -54,16 +55,31 @@ Bu dizin, `Fylgja0/b2b-churn-intelligence` deposunun dört ayrı doğrulama hatt
 ## 4. Docker CI (`docker-ci.yml`)
 
 - **Tetikleyiciler:** `main` dalına `push` ve `main` hedefli `pull_request`.
+- İki sıralı işten (job) oluşur:
+
+### 4.1. `build-and-validate`
 - **Kurulum:** `actions/checkout@v4`.
 - **Yürüttüğü Komutlar:**
   ```bash
   docker build --file backend/Dockerfile --tag churn-intelligence-api:ci ./backend
+  docker build --file frontend/Dockerfile --tag churn-intelligence-frontend:ci ./frontend
   docker build --file ml/api/Dockerfile --tag churn-intelligence-ml:ci .
   docker compose config --quiet
+  docker compose --env-file .env.e2e.example -f compose.e2e.yaml config --quiet
   ```
-- **Ortam Değişkenleri:** `docker compose config --quiet` doğrulaması yalnızca yer tutucu ortam değişkenleriyle (`ConnectionStrings__DefaultConnection`, `Jwt__Issuer`, `Jwt__Audience`, `Jwt__SigningKey`, `Jwt__AccessTokenMinutes`, `MlInference__BaseAddress`, `MlInference__TimeoutSeconds`) çalıştırılır; gerçek bağlantı dizesi veya gizli anahtar kullanılmaz ve imajlar registry'ye push edilmez.
+- **Ortam Değişkenleri:** `compose.yaml` doğrulaması yalnızca yer tutucu ortam değişkenleriyle çalıştırılır; gerçek bağlantı dizesi veya gizli anahtar kullanılmaz ve imajlar registry'ye push edilmez.
+
+### 4.2. `full-stack-e2e` (`needs: build-and-validate`)
+- **Kurulum:** `actions/checkout@v4`, `actions/setup-python@v5` (`Python 3.12`), `actions/setup-node@v4` (`Node.js 22`).
+- **Adımlar:**
+  1. `ml/requirements.txt` (`-c ml/api/requirements.txt`) kurulur ve `./scripts/prepare-e2e-model.sh` ile geçici E2E prototip modeli (`ml/artifacts/e2e/`) hazırlanır.
+  2. `frontend/` içinde `npm ci` ve `npx playwright install --with-deps chromium` çalıştırılır.
+  3. `docker compose --env-file .env.e2e.example -f compose.e2e.yaml up -d --build` ile 5 servisli izole E2E yığını (`postgres`, `db-bootstrap`, `ml-inference`, `api`, `frontend`) başlatılır.
+  4. `npm run test:e2e` ile tam yığın Playwright E2E testleri yürütülür.
+  5. Hata durumunda Compose logları toplanır ve `playwright-e2e-diagnostics` artifact'ı (`actions/upload-artifact@v4`) yüklenir; iş sonunda yığın `docker compose --env-file .env.e2e.example -f compose.e2e.yaml down --volumes --remove-orphans` ile temizlenir.
 
 ## İlgili Dokümanlar
 
 - Yerel test çalıştırma komutları ve doğrulama stratejisi: [`docs/development/testing-and-validation.md`](../../docs/development/testing-and-validation.md)
 - Docker Compose çalışma zamanı ve servis detayları: [`docs/operations/runtime-and-docker-deployment.md`](../../docs/operations/runtime-and-docker-deployment.md)
+- Tam yığın E2E doğrulama rehberi: [`docs/operations/e2e-and-release-readiness.md`](../../docs/operations/e2e-and-release-readiness.md)

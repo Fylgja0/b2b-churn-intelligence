@@ -28,7 +28,7 @@ flowchart LR
 | **.NET 10 Backend API (`backend/`)** | Kimlik doğrulama (Identity + JWT), veritabanı tabanlı tenant/rol çözümleme, EF Core global query filter ve write isolation, hesap/abonelik CRUD, model kataloğu, tahmin çalıştırma orkestrasyonu, SHA-256 doğrulama, Top-K müdahale ve sonuç yaşam döngüsü | ML modeli eğitimi veya pickle/joblib deserializasyonu |
 | **FastAPI ML Inference (`ml/api/`)** | Startup (`lifespan`) sırasında `.joblib` artifact ve metadata yükleme, `GET /health`, katı 6-feature şemasıyla `POST /v1/predict` (1–1000 kayıt) ve `model_version` + `artifact_sha256` + `churn_probability` döndürme | Veritabanı bağlantısı, tenant çözümleme, authentication, authorization, Top-K veya müdahale iş kuralları |
 | **PostgreSQL / Neon** | Çok kiracılı ilişkisel şema (`snake_case`), composite foreign key'ler, tek aktif model kısıtı (`uq_model_versions_single_active`), optimistic concurrency (`concurrency_version`) ve benzersiz e-posta indeksi | Uygulama seviyesi RLS politikaları (mevcut sürümde kullanılmamaktadır) |
-| **Operasyonel CLI Araçları (`backend/tools/`)** | `HistoricalImport` (dry-run / `--apply` veri ve pasif model içe aktarma) ve `ModelGovernance` (model listeleme ve yalnızca `validated` model promotion) | HTTP API üzerinden herkese açık model promotion veya toplu veri içe aktarma |
+| **Operasyonel CLI Araçları (`backend/tools/`)** | `HistoricalImport` (dry-run / `--apply` tarihsel veri ve pasif model içe aktarma), `ModelGovernance` (yalnızca `validated` model `promote`) ve `E2EBootstrap` (izole E2E migration + model aktivasyonu) | HTTP API üzerinden model promotion veya ham tarihsel veri seti + pasif model tohumlama (kiracı CSV içe aktarma `DataImportsController` üzerinden `TenantWrite` yetkisiyle desteklenir) |
 
 ## 3. Temel Senkron Veri Akışları
 
@@ -60,8 +60,8 @@ Platformda tüm bileşenler arası iletişim senkron olarak yürür; mevcut sist
 
 ## 4. Dağıtım Topolojisi Özeti
 
-- **Docker Compose (`compose.yaml`):** Yalnızca `ml-inference` (dahili ağ, port `8000`) ve `api` (`127.0.0.1:8080`) servislerini birlikte ayağa kaldırır.
+- **Docker Compose (`compose.yaml`):** `ml-inference` (dahili ağ, port `8000`), `api` (`127.0.0.1:8080`) ve `frontend` (`127.0.0.1:${FRONTEND_PORT:-3000}:3000`, `frontend/Dockerfile`) servislerini birlikte ayağa kaldırır.
 - **Veritabanı:** Dış PostgreSQL / Neon sunucusu (`ConnectionStrings__DefaultConnection`).
-- **Frontend:** Next.js uygulaması yerel geliştirme ortamında (`npm run dev`, port `3000`) veya ayrı bir Node.js çalışma zamanında çalıştırılır.
+- **Yerel Geliştirme Alternatifi:** Next.js uygulaması istenirse yerel hot-reload için `cd frontend && npm run dev` (port `3000`) ile de bağımsız çalıştırılabilir.
 
 Ayrıntılar için bkz. [`security-and-tenancy.md`](security-and-tenancy.md), [`database-design.md`](database-design.md) ve [`../operations/runtime-and-docker-deployment.md`](../operations/runtime-and-docker-deployment.md).

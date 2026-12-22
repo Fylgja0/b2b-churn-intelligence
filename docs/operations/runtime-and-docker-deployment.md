@@ -1,6 +1,6 @@
 # Yerel Docker Runtime ve Dağıtım Rehberi (Runtime & Deployment Foundation)
 
-Bu doküman, B2B Churn Intelligence **.NET 10 ASP.NET Core API** ve **Python 3.12 FastAPI ML Inference** servislerinin Docker ve Docker Compose ile birlikte çalıştırılmasını açıklar.
+Bu doküman, B2B Churn Intelligence **.NET 10 ASP.NET Core API**, **Python 3.12 FastAPI ML Inference** ve **Next.js 16 Frontend + BFF** servislerinin Docker ve Docker Compose (`compose.yaml`) ile birlikte çalıştırılmasını açıklar.
 
 > [!IMPORTANT]
 > Bu kurulum harici **Neon PostgreSQL** veritabanına bağlanır; varsayılan `compose.yaml` dosyasında yerel PostgreSQL container'ı bulunmaz ve container başlangıcında otomatik EF Core migration **çalıştırılmaz**. Veritabanı şeması önceden uygulanmış olmalıdır.

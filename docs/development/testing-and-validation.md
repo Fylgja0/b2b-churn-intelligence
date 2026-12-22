@@ -47,8 +47,10 @@ npm run build
 
 ```bash
 docker build --file backend/Dockerfile --tag churn-intelligence-api:local ./backend
+docker build --file frontend/Dockerfile --tag churn-intelligence-frontend:local ./frontend
 docker build --file ml/api/Dockerfile --tag churn-intelligence-ml:local .
 docker compose config --quiet
+docker compose --env-file .env.e2e.example -f compose.e2e.yaml config --quiet
 ```
 
 GitHub Actions CI hatlarının tam detayları için bkz. [`.github/workflows/README.md`](../../.github/workflows/README.md).
@@ -67,7 +69,7 @@ GitHub Actions CI hatlarının tam detayları için bkz. [`.github/workflows/REA
 
 ## 3. Kontrollü Uçtan Uca Smoke Testleri ve Bilinen Sınırlar
 
-- **Tam Yığın Tarayıcı E2E Paketi (Playwright):** İzole 4 servisli `compose.e2e.yaml` stack'i (`postgres` → `db-bootstrap` → `ml-inference` + `api` → `frontend`) üzerinde gerçek PostgreSQL ve FastAPI ML Inference ile `cd frontend && npm run test:e2e` (`frontend/e2e/full-stack.spec.ts`) çalıştırılır. Ayrıntılar için bkz. [`../operations/e2e-and-release-readiness.md`](../operations/e2e-and-release-readiness.md).
+- **Tam Yığın Tarayıcı E2E Paketi (Playwright):** İzole 5 servisli `compose.e2e.yaml` stack'i (`postgres` → `db-bootstrap` → `ml-inference` + `api` → `frontend`) üzerinde gerçek PostgreSQL ve FastAPI ML Inference ile `cd frontend && npm run test:e2e` (`frontend/e2e/full-stack.spec.ts`) çalıştırılır. Ayrıntılar için bkz. [`../operations/e2e-and-release-readiness.md`](../operations/e2e-and-release-readiness.md).
 - **Oturum / Çerez ve Veritabanı Yazma Ayrımı:**
   - **Oturum ve Çerez Değiştiren Adımlar:** Oturum açma (`POST /api/auth/login`) ve workspace/tenant seçimi salt okunur işlemler değildir; Next.js BFF üzerinde `HttpOnly` oturum ve aktif tenant çerezlerini (`ci_access_token`, `ci_active_tenant`) oluşturur veya günceller.
   - **Veritabanında Kayıt Oluşturan Adımlar:** Tahmin çalıştırmaları (`POST /api/prediction-runs/historical-simulation` veya geliştirme ortamında `POST /api/prediction-runs/historical-demo`) salt okunur değildir; veritabanında `prediction_runs` ve `churn_predictions` kayıtları oluşturur.

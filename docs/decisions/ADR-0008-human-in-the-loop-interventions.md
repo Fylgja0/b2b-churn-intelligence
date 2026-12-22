@@ -11,7 +11,7 @@ Churn olasılık skorları tek başına operasyonel değer üretmez; ancak B2B m
 
 - **Kapasite Tabanlı Top-K Önceliklendirme:** Müdahale karar motoru (`InterventionDecisionService`), uydurma risk kategorileri ("Yüksek/Orta/Düşük") veya sabit `0.5` eşiği yerine ekip kapasitesine göre tanımlı Top-K (`%5`, `%10`, `%15`, `%20`) dilimlerinden idempotent biçimde `retention_review` önerileri üretir.
 - **İnsan Denetimli Yaşam Döngüsü (*Human-in-the-Loop*):** Öneriler aktif tenant üyelerine atanır ve yalnızca açık kullanıcı eylemleriyle `pending` → `in_progress` → `completed` / `dismissed` durumlarından geçer. Eşzamanlı güncellemeler `concurrency_version` optimistic concurrency ile korunur.
-- **Append-Only Denetim İzi:** Tüm sistem (`created`, `assigned`, `status_changed`) ve kullanıcı (`contacted`, `offer_sent`) olayları değiştirilemez/silinemez `intervention_events` tablosuna kaydedilir.
+- **Append-Only Denetim İzi:** Tüm sistem (`created`, `assigned`, `status_changed`, `completed`, `dismissed`) ve kullanıcı (`contacted`, `offer_sent`) olayları değiştirilemez/silinemez `intervention_events` tablosuna kaydedilir.
 - **Otomatik Müşteri Aksiyonu Yoktur:** Platform hiçbir müşteriye otomatik kampanya, e-posta veya indirim göndermez.
 
 ## Gerekçe

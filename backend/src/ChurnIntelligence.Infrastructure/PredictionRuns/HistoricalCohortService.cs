@@ -68,13 +68,15 @@ public sealed class HistoricalCohortService(
     {
         EnsureActiveTenant();
 
-        var isDevelopment = hostEnvironment?.IsDevelopment() == true;
+        var isAllowedEnvironment =
+            hostEnvironment?.IsDevelopment() == true ||
+            hostEnvironment?.IsEnvironment("Exhibition") == true;
         var isFlagEnabled = predictionRunOptions?.Value.EnableHistoricalDemo == true;
-        if (!isDevelopment || !isFlagEnabled)
+        if (!isAllowedEnvironment || !isFlagEnabled)
         {
             return Failure(
                 HistoricalCohortFailureReason.HistoricalDemoDisabled,
-                "Historical prototype demo mode is disabled. It requires Development environment and PredictionRuns:EnableHistoricalDemo=true.");
+                "Historical prototype demo mode is disabled. It requires Development or Exhibition environment and PredictionRuns:EnableHistoricalDemo=true.");
         }
 
         var demoCandidates = await dbContext.ModelVersions

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { extractIncomingClientIp } from "@/lib/api/backend-client";
 import { toApiErrorResponse } from "@/lib/api/backend-errors";
 import {
   clearActiveTenantCookie,
@@ -51,7 +52,10 @@ export async function POST(
       );
     }
 
-    const authResponse = await loginWithBackend(parsed.data);
+    const authResponse = await loginWithBackend(
+      parsed.data,
+      extractIncomingClientIp(request)
+    );
     await clearActiveTenantCookie();
     await setAccessTokenCookie(authResponse.accessToken, authResponse.expiresAt);
 

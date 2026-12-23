@@ -34,6 +34,7 @@ import {
 import { PageHeader } from "@/components/shared/page-header";
 import { ReadOnlyAccessNotice } from "@/components/shared/read-only-access-notice";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { DemoRecommendationsPreview } from "@/features/interventions/components/demo-recommendations-preview";
 import {
   fetchRecommendationsByRunRequest,
   generateTopKRecommendationsRequest,
@@ -646,7 +647,12 @@ export function InterventionsWorkspace({
         </CardContent>
       </Card>
 
-      {selectedRunId ? (
+      {selectedRun &&
+      isSelectedRunDemo &&
+      isSelectedRunCompleted &&
+      selectedRun.totalScored > 0 ? (
+        <DemoRecommendationsPreview runId={selectedRun.id} />
+      ) : selectedRunId ? (
         <Card>
           <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">

@@ -673,6 +673,24 @@ export function isHistoricalDemoPredictionRun(run: PredictionRunDto): boolean {
   );
 }
 
+export function shouldShowDemoInterventionPreviewShortcut(
+  run: PredictionRunDto | null | undefined
+): boolean {
+  if (!run) {
+    return false;
+  }
+
+  return (
+    run.runType.trim().toLowerCase() === "historical_demo" &&
+    run.status.trim().toLowerCase() === "completed" &&
+    run.totalScored > 0
+  );
+}
+
+export function buildDemoInterventionPreviewHref(runId: string): string {
+  return `/interventions?runId=${encodeURIComponent(runId)}`;
+}
+
 const GENERIC_PREDICTION_RUN_ERROR_MESSAGE =
   "Çalıştırma sırasında bir hata oluştu. Teknik ayrıntılar güvenlik nedeniyle gizlenmiştir.";
 

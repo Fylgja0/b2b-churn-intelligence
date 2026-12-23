@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
+  Download,
   FileSpreadsheet,
   Info,
   Loader2,
@@ -220,6 +221,83 @@ export function DataImportWorkspace() {
         title="Veri İçe Aktarma"
         description="Aktif çalışma alanına plans.csv, accounts.csv ve subscriptions.csv dosyalarını yükleyerek önizleyin ve atomik olarak içe aktarın."
       />
+
+      <Card className="border-primary/20 bg-primary/[0.02] shadow-2xs">
+        <CardHeader className="border-b border-border/60 pb-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Download className="size-4 text-primary" aria-hidden="true" />
+            <CardTitle className="text-base font-semibold">
+              Sergi / Hızlı Başlangıç Örnek Veri Seti (Sentetik)
+            </CardTitle>
+          </div>
+          <CardDescription>
+            Kişisel veri içermeyen sentetik B2B veri setini indirip kendi
+            çalışma alanınıza aktarabilirsiniz. Tüm veriler yalnızca aktif
+            çalışma alanınızda (tenant) saklanır.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4 pt-4">
+          <div className="flex flex-wrap gap-2.5">
+            <a
+              href="/api/samples/plans.csv"
+              download="plans.csv"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <Download className="size-3.5" aria-hidden="true" />
+              plans.csv (4 plan)
+            </a>
+            <a
+              href="/api/samples/accounts.csv"
+              download="accounts.csv"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <Download className="size-3.5" aria-hidden="true" />
+              accounts.csv (1.999 geçerli hesap)
+            </a>
+            <a
+              href="/api/samples/subscriptions.csv"
+              download="subscriptions.csv"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <Download className="size-3.5" aria-hidden="true" />
+              subscriptions.csv (1.999 geçerli abonelik)
+            </a>
+          </div>
+          <ol className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
+            <li>Yukarıdaki üç örnek CSV dosyasını bilgisayarınıza indirin.</li>
+            <li>
+              Aşağıdaki ilgili alanlara <code>plans.csv</code>,{" "}
+              <code>accounts.csv</code> ve <code>subscriptions.csv</code>{" "}
+              dosyalarını seçin.
+            </li>
+            <li>
+              Önce <strong>Önizle</strong>, ardından{" "}
+              <strong>İçe Aktar</strong> adımıyla verileri kendi çalışma
+              alanınıza kaydedin.
+            </li>
+            <li>
+              <Link
+                href="/prediction-runs"
+                className="font-medium text-foreground underline-offset-4 hover:underline"
+              >
+                Tahmin Çalıştırmaları
+              </Link>{" "}
+              sayfasından <strong>Tarihsel Prototip Demo</strong> çalıştırmasını
+              başlatın (<code>T0 = 2024-12-31</code>, 1.242 uygun abonelik).
+            </li>
+            <li>
+              <Link
+                href="/interventions"
+                className="font-medium text-foreground underline-offset-4 hover:underline"
+              >
+                Müdahale Yönetimi
+              </Link>{" "}
+              ekranında tamamlanan demo çalıştırması için salt okunur Top-K
+              öneri önizlemesini (%5, %10, %15, %20) inceleyin.
+            </li>
+          </ol>
+        </CardContent>
+      </Card>
 
       {!canWrite ? (
         <ReadOnlyAccessNotice message="Görüntüleyici (viewer) rolü CSV veri içe aktarma işlemi yapamaz. Veri yüklemek için sahip, yönetici veya analist rolü gereklidir." />

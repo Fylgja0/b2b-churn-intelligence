@@ -2,6 +2,7 @@ using ChurnIntelligence.Application.Abstractions.Tenancy;
 using ChurnIntelligence.Domain.Entities;
 using ChurnIntelligence.Domain.Tenancy;
 using ChurnIntelligence.Infrastructure.Identity;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 namespace ChurnIntelligence.Infrastructure.Persistence;
 
 public sealed class AppDbContext
-    : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>
+    : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>, IDataProtectionKeyContext
 {
     private readonly ITenantContext _tenantContext;
     private bool _isProvisioningScopeActive;
@@ -36,6 +37,7 @@ public sealed class AppDbContext
     public DbSet<PredictionOutcome> PredictionOutcomes => Set<PredictionOutcome>();
     public DbSet<InterventionRecommendation> InterventionRecommendations => Set<InterventionRecommendation>();
     public DbSet<InterventionEvent> InterventionEvents => Set<InterventionEvent>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     internal IDisposable BeginProvisioningScope()
     {
@@ -235,6 +237,7 @@ public sealed class AppDbContext
         builder.Entity<IdentityUserLogin<Guid>>().ToTable("asp_net_user_logins");
         builder.Entity<IdentityUserToken<Guid>>().ToTable("asp_net_user_tokens");
         builder.Entity<IdentityRoleClaim<Guid>>().ToTable("asp_net_role_claims");
+        builder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
 
         builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 

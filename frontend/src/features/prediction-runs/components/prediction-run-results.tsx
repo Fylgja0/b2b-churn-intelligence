@@ -503,23 +503,41 @@ export function PredictionRunResults({ runId }: PredictionRunResultsProps) {
       {isDemo ? (
         <div
           role="status"
-          className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100"
+          className="flex flex-col gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between dark:text-amber-100"
         >
-          <FlaskConical
-            className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
-            aria-hidden="true"
-          />
-          <div className="space-y-1">
-            <p className="font-medium">
-              Tarihsel Prototip Demo Sonuçları — Üretim Doğrulaması Yapılmamıştır
-            </p>
-            <p className="text-xs leading-relaxed text-amber-900/90 dark:text-amber-100/90">
-              Bu tahmin sonuçları, üretim doğrulaması tamamlanmamış prototip bir
-              model adayıyla yalnızca gösterim amaçlı üretilmiştir. Operasyonel
-              kararlar veya gerçek müşteri müdahaleleri için kullanılmamalı ve
-              doğrulanmış tarihsel simülasyon sonuçlarıyla karıştırılmamalıdır.
-            </p>
+          <div className="flex items-start gap-3">
+            <FlaskConical
+              className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
+              aria-hidden="true"
+            />
+            <div className="space-y-1">
+              <p className="font-medium">
+                Tarihsel Prototip Demo Sonuçları — Üretim Doğrulaması Yapılmamıştır
+              </p>
+              <p className="text-xs leading-relaxed text-amber-900/90 dark:text-amber-100/90">
+                Bu tahmin sonuçları, üretim doğrulaması tamamlanmamış prototip bir
+                model adayıyla yalnızca gösterim amaçlı üretilmiştir. Operasyonel
+                kararlar veya gerçek müşteri müdahaleleri için kullanılmamalı ve
+                doğrulanmış tarihsel simülasyon sonuçlarıyla karıştırılmamalıdır.
+              </p>
+            </div>
           </div>
+          {run &&
+          run.runType.trim().toLowerCase() === "historical_demo" &&
+          isCompleted &&
+          run.totalScored > 0 ? (
+            <Link
+              href={`/interventions?runId=${encodeURIComponent(run.id)}`}
+              className={buttonVariants({
+                variant: "outline",
+                size: "sm",
+                className:
+                  "shrink-0 border-amber-600/40 bg-background/80 text-amber-950 hover:bg-background dark:text-amber-100",
+              })}
+            >
+              Salt Okunur Top-K Öneri Önizlemesi
+            </Link>
+          ) : null}
         </div>
       ) : null}
 

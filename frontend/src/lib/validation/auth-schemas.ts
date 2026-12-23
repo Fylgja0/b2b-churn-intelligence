@@ -1,5 +1,7 @@
 import { z } from "zod";
 import type {
+  AuthConfigResponse,
+  AuthMessageResponse,
   AuthUserResponse,
   BackendAuthResponse,
   SessionResponse,
@@ -26,8 +28,50 @@ export const registerSchema = z.object({
     .min(12, "Parola en az 12 karakter olmalıdır."),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: emailField,
+});
+
+export const resetPasswordRequestSchema = z.object({
+  email: emailField,
+  token: z
+    .string({ error: "Sıfırlama bağlantısı geçersiz." })
+    .trim()
+    .min(1, "Sıfırlama bağlantısı geçersiz."),
+  newPassword: z
+    .string({ error: "Yeni parola zorunludur." })
+    .min(1, "Yeni parola zorunludur.")
+    .min(12, "Yeni parola en az 12 karakter olmalıdır."),
+});
+
+export const resetPasswordFormSchema = resetPasswordRequestSchema
+  .extend({
+    confirmPassword: z
+      .string({ error: "Parola tekrarı zorunludur." })
+      .min(1, "Parola tekrarı zorunludur."),
+  })
+  .refine((value) => value.newPassword === value.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Parolalar eşleşmiyor.",
+  });
+
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordRequestInput = z.infer<
+  typeof resetPasswordRequestSchema
+>;
+export type ResetPasswordFormInput = z.infer<typeof resetPasswordFormSchema>;
+
+export const authConfigResponseSchema: z.ZodType<AuthConfigResponse> = z.object({
+  publicRegistrationEnabled: z.boolean(),
+  passwordResetEnabled: z.boolean(),
+});
+
+export const authMessageResponseSchema: z.ZodType<AuthMessageResponse> =
+  z.object({
+    message: z.string().min(1),
+  });
 
 export const authUserResponseSchema: z.ZodType<AuthUserResponse> = z.object({
   id: z.string().min(1),

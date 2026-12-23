@@ -32,6 +32,7 @@ public sealed class MigrationAndSchemaTests(PostgreSqlContainerFixture fixture) 
         Assert.Contains("20261209162641_AddInterventionEventStatusChangedType", appliedMigrations);
         Assert.Contains("20261209165201_AddInterventionRecommendationConcurrencyVersion", appliedMigrations);
         Assert.Contains("20261210224234_EnforceSingleActiveModelVersion", appliedMigrations);
+        Assert.Contains(appliedMigrations, m => m.EndsWith("_AddDataProtectionKeys", StringComparison.Ordinal));
 
         await using var connection = new NpgsqlConnection(_testDb.ConnectionString);
         await connection.OpenAsync();
@@ -62,6 +63,7 @@ public sealed class MigrationAndSchemaTests(PostgreSqlContainerFixture fixture) 
             "asp_net_user_logins",
             "asp_net_user_tokens",
             "asp_net_role_claims",
+            "data_protection_keys",
             "tenants",
             "tenant_members",
             "accounts",

@@ -11,8 +11,11 @@ const UUID_PATTERN =
 const NIL_UUID = "00000000-0000-0000-0000-000000000000";
 
 export const BACKEND_API_PATHS = {
+  authConfig: "/api/auth/config",
   authLogin: "/api/auth/login",
   authRegister: "/api/auth/register",
+  authForgotPassword: "/api/auth/forgot-password",
+  authResetPassword: "/api/auth/reset-password",
   authMe: "/api/auth/me",
   tenants: "/api/tenants",
   tenancyContext: "/api/tenancy/context",
@@ -46,6 +49,8 @@ export type PredictionRunRecommendationsBackendPath =
   `/api/prediction-runs/${string}/recommendations`;
 export type PredictionRunRecommendationsGenerateBackendPath =
   `/api/prediction-runs/${string}/recommendations/generate`;
+export type PredictionRunRecommendationsPreviewBackendPath =
+  `/api/prediction-runs/${string}/recommendations/preview`;
 export type PredictionRunRecommendationDetailBackendPath =
   `/api/prediction-runs/${string}/recommendations/${string}`;
 export type PredictionRunRecommendationAssigneeBackendPath =
@@ -69,6 +74,7 @@ export type BackendApiPath =
   | PredictionRunPredictionOutcomeBackendPath
   | PredictionRunRecommendationsBackendPath
   | PredictionRunRecommendationsGenerateBackendPath
+  | PredictionRunRecommendationsPreviewBackendPath
   | PredictionRunRecommendationDetailBackendPath
   | PredictionRunRecommendationAssigneeBackendPath
   | PredictionRunRecommendationStatusBackendPath
@@ -88,7 +94,7 @@ const PREDICTION_RUN_PREDICTIONS_BACKEND_PATH_PATTERN =
 const PREDICTION_RUN_PREDICTION_SUBPATH_PATTERN =
   /^\/api\/prediction-runs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/predictions\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/outcome)?$/i;
 const PREDICTION_RUN_RECOMMENDATIONS_BACKEND_PATH_PATTERN =
-  /^\/api\/prediction-runs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/recommendations(?:\/generate)?$/i;
+  /^\/api\/prediction-runs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/recommendations(?:\/(?:generate|preview))?$/i;
 const PREDICTION_RUN_RECOMMENDATION_SUBPATH_PATTERN =
   /^\/api\/prediction-runs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/recommendations\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(?:assignee|status|events))?$/i;
 
@@ -152,6 +158,12 @@ export function buildPredictionRunRecommendationsGeneratePath(
   runId: string
 ): PredictionRunRecommendationsGenerateBackendPath {
   return `/api/prediction-runs/${assertValidResourceId(runId)}/recommendations/generate`;
+}
+
+export function buildPredictionRunRecommendationsPreviewPath(
+  runId: string
+): PredictionRunRecommendationsPreviewBackendPath {
+  return `/api/prediction-runs/${assertValidResourceId(runId)}/recommendations/preview`;
 }
 
 export function buildPredictionRunRecommendationDetailPath(
@@ -324,6 +336,7 @@ export interface BackendFetchOptions {
   query?: BackendQueryParams;
   accessToken?: string;
   tenantId?: string;
+  clientIp?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
 }
@@ -341,6 +354,8 @@ export interface BackendJsonResult<T = unknown> {
   data: T;
 }
 
+export { extractIncomingClientIp } from "@/lib/api/client-ip";
+
 export async function backendFetchJson<T = unknown>(
   path: BackendApiPath,
   options: BackendFetchOptions = {}
@@ -351,6 +366,12 @@ export async function backendFetchJson<T = unknown>(
 
   if (options.body !== undefined) {
     headers.set("Content-Type", "application/json");
+  }
+
+  const bffSecret = process.env.BFF_TRUSTED_CLIENT_IP_SECRET?.trim();
+  if (bffSecret && options.clientIp?.trim()) {
+    headers.set("X-Churn-Client-Ip", options.clientIp.trim());
+    headers.set("X-Churn-Bff-Secret", bffSecret);
   }
 
   return executeBackendFetch<T>(path, {

@@ -1,6 +1,8 @@
+using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using ChurnIntelligence.Api.Authorization;
+using ChurnIntelligence.Api.Configuration;
 using ChurnIntelligence.Api.Tenancy;
 using ChurnIntelligence.Domain.Tenancy;
 using ChurnIntelligence.Infrastructure;
@@ -8,6 +10,7 @@ using ChurnIntelligence.Infrastructure.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -20,6 +23,52 @@ builder.Services.AddInfrastructure(builder.Configuration);
 var authSecurityOptions = builder.Configuration
     .GetSection(AuthSecurityOptions.SectionName)
     .Get<AuthSecurityOptions>() ?? new AuthSecurityOptions();
+
+var openApiOptions = builder.Configuration
+    .GetSection(OpenApiOptions.SectionName)
+    .Get<OpenApiOptions>() ?? new OpenApiOptions();
+
+var reverseProxyOptions = builder.Configuration
+    .GetSection(ReverseProxyOptions.SectionName)
+    .Get<ReverseProxyOptions>() ?? new ReverseProxyOptions();
+
+if (reverseProxyOptions.Enabled)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = Math.Max(1, reverseProxyOptions.ForwardLimit);
+
+        if (reverseProxyOptions.KnownProxies.Length > 0 || reverseProxyOptions.KnownNetworks.Length > 0)
+        {
+            options.KnownProxies.Clear();
+            options.KnownIPNetworks.Clear();
+
+            foreach (var rawProxy in reverseProxyOptions.KnownProxies)
+            {
+                if (!IPAddress.TryParse(rawProxy?.Trim(), out var proxyIp))
+                {
+                    throw new InvalidOperationException(
+                        $"ReverseProxy:KnownProxies contains an invalid IP address: '{rawProxy}'.");
+                }
+
+                options.KnownProxies.Add(proxyIp);
+            }
+
+            foreach (var rawNetwork in reverseProxyOptions.KnownNetworks)
+            {
+                if (string.IsNullOrWhiteSpace(rawNetwork) ||
+                    !System.Net.IPNetwork.TryParse(rawNetwork.Trim(), out var network))
+                {
+                    throw new InvalidOperationException(
+                        $"ReverseProxy:KnownNetworks contains an invalid CIDR network: '{rawNetwork}'.");
+                }
+
+                options.KnownIPNetworks.Add(network);
+            }
+        }
+    });
+}
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -48,7 +97,7 @@ builder.Services.AddRateLimiter(options =>
             return RateLimitPartition.GetNoLimiter("disabled");
         }
 
-        var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var partitionKey = ClientIpRateLimitResolver.ResolvePartitionKey(httpContext, reverseProxyOptions);
         var permitLimit = Math.Max(1, authSecurityOptions.PermitLimit);
         var windowSeconds = Math.Max(1, authSecurityOptions.WindowSeconds);
 
@@ -104,7 +153,12 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+if (reverseProxyOptions.Enabled)
+{
+    app.UseForwardedHeaders();
+}
+
+if (openApiOptions.IsEnabled(app.Environment.IsDevelopment()))
 {
     app.MapOpenApi().AllowAnonymous();
 }

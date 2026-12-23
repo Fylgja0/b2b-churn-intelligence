@@ -16,6 +16,15 @@ export interface SessionResponse {
   user: AuthUserResponse;
 }
 
+export interface AuthConfigResponse {
+  publicRegistrationEnabled: boolean;
+  passwordResetEnabled: boolean;
+}
+
+export interface AuthMessageResponse {
+  message: string;
+}
+
 export interface ApiErrorResponse {
   status: number;
   title: string;

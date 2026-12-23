@@ -177,3 +177,15 @@ Tüm teknik, operasyonel ve mimari dokümanların ana dizini için [`docs/README
   - [`docs/development/README.md`](docs/development/README.md) ve [`testing-and-validation.md`](docs/development/testing-and-validation.md)
 - **Mimari Karar Kayıtları (ADR):**
   - [`docs/decisions/README.md`](docs/decisions/README.md) — `ADR-0001` – `ADR-0008`
+
+---
+
+## 7. Yapay Zekâ Kullanım Beyanı
+
+Bu projenin geliştirme sürecinde üretken yapay zekâ araçlarından yardımcı araç olarak yararlanılmıştır.
+
+Yapay zekâ araçları; problem analizi, mimari tasarımın değerlendirilmesi, kod geliştirme önerileri, hata ayıklama, teknik dokümantasyon ve rapor düzenleme süreçlerinde destek amacıyla kullanılmıştır.
+
+Yapay zekâ tarafından sunulan kod ve öneriler doğrudan ve kontrolsüz biçimde projeye aktarılmamış; incelenmiş, gerektiğinde değiştirilmiş ve test edilmiştir. Projenin teknik kararları, uygulama tercihleri, doğrulama süreçleri ve elde edilen sonuçların yorumlanmasından proje geliştiricisi sorumludur.
+
+Yapay zekâ araçları bu çalışmada yardımcı geliştirme araçları olarak kullanılmıştır; projenin sahipliği ve nihai sorumluluğu geliştiriciye aittir.

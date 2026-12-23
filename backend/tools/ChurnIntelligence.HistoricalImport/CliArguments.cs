@@ -8,6 +8,7 @@ internal sealed record CliOptions(
     string ModelMetadataPath,
     string? ArtifactPathOverride,
     bool Apply,
+    bool ModelOnly,
     bool ShowHelp);
 
 internal static class CliArguments
@@ -22,6 +23,7 @@ internal static class CliArguments
         string? modelMetadata = null;
         string? artifactPath = null;
         var apply = false;
+        var modelOnly = false;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -30,10 +32,14 @@ internal static class CliArguments
             {
                 case "--help":
                 case "-h":
-                    return new CliOptions(Guid.Empty, string.Empty, string.Empty, null, false, ShowHelp: true);
+                    return new CliOptions(Guid.Empty, string.Empty, string.Empty, null, false, false, ShowHelp: true);
 
                 case "--apply":
                     apply = true;
+                    break;
+
+                case "--model-only":
+                    modelOnly = true;
                     break;
 
                 case "--tenant-id":
@@ -65,16 +71,32 @@ internal static class CliArguments
             }
         }
 
-        if (tenantId is null)
+        if (modelOnly)
+        {
+            if (tenantId is not null)
+            {
+                throw new HistoricalImportValidationException(
+                    "Option '--model-only' cannot be combined with '--tenant-id'.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(sourceDir))
+            {
+                throw new HistoricalImportValidationException(
+                    "Option '--model-only' cannot be combined with '--source-dir'.");
+            }
+        }
+        else if (tenantId is null)
         {
             throw new HistoricalImportValidationException("Missing required argument: --tenant-id <GUID>.");
         }
 
         var repoRoot = FindRepositoryRoot(baseSearchDirectory ?? Directory.GetCurrentDirectory());
 
-        var resolvedSourceDir = string.IsNullOrWhiteSpace(sourceDir)
-            ? Path.Combine(repoRoot, DefaultRelativeSourceDir)
-            : Path.GetFullPath(sourceDir);
+        var resolvedSourceDir = modelOnly
+            ? string.Empty
+            : string.IsNullOrWhiteSpace(sourceDir)
+                ? Path.Combine(repoRoot, DefaultRelativeSourceDir)
+                : Path.GetFullPath(sourceDir);
 
         var resolvedMetadataPath = string.IsNullOrWhiteSpace(modelMetadata)
             ? Path.Combine(repoRoot, DefaultRelativeMetadataPath)
@@ -85,11 +107,12 @@ internal static class CliArguments
             : Path.GetFullPath(artifactPath);
 
         return new CliOptions(
-            tenantId.Value,
+            tenantId ?? Guid.Empty,
             resolvedSourceDir,
             resolvedMetadataPath,
             resolvedArtifactOverride,
             apply,
+            modelOnly,
             ShowHelp: false);
     }
 
@@ -127,9 +150,11 @@ internal static class CliArguments
 
         Usage:
           dotnet run --project backend/tools/ChurnIntelligence.HistoricalImport -- --tenant-id <GUID> [options]
+          dotnet run --project backend/tools/ChurnIntelligence.HistoricalImport -- --model-only [options]
 
         Options:
-          --tenant-id <GUID>         Required. Target active tenant GUID.
+          --tenant-id <GUID>         Required unless --model-only is set. Target active tenant GUID.
+          --model-only               Optional. Register only the inactive prototype model version (no tenant, no CSV import).
           --source-dir <PATH>        Optional. Directory containing accounts.csv, subscriptions.csv, plans.csv.
                                      Default: ml/data/processed/tables
           --model-metadata <PATH>    Optional. Path to model_metadata.json.

@@ -147,3 +147,42 @@ export interface CreatePredictionOutcomeInput {
   outcomeDate: string | null;
   outcomeSource: string;
 }
+
+export interface DemoRecommendationPreviewItemDto {
+  priorityRank: number;
+  churnPredictionId: string;
+  subscriptionId: string;
+  externalSubscriptionId: string;
+  accountId: string;
+  externalAccountId: string;
+  accountName: string | null;
+  accountSegment: string | null;
+  accountRegion: string | null;
+  planName: string;
+  mrrAmount: number;
+  seats: number | null;
+  churnProbability: number;
+  recommendationType: string;
+  ruleCode: string;
+  isReadOnlyPreview: boolean;
+}
+
+export interface DemoRecommendationPreviewDto {
+  predictionRunId: string;
+  isPreviewOnly: boolean;
+  isDemo: boolean;
+  runType: string;
+  modelVersion: string;
+  observationDate: string;
+  datasetCutoffDate: string;
+  validationStatus: string;
+  policyName: string;
+  policyVersion: string;
+  ruleCode: string;
+  capacityPct: number;
+  totalScored: number;
+  selectedCount: number;
+  cutoffProbability: number;
+  recommendationType: string;
+  items: DemoRecommendationPreviewItemDto[];
+}

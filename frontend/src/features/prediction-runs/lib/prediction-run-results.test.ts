@@ -5,12 +5,14 @@ import {
   applyChurnPredictionsPage,
   applyChurnPredictionsSort,
   buildChurnPredictionsQueryUrl,
+  buildDemoInterventionPreviewHref,
   createDefaultChurnPredictionsQueryState,
   fetchChurnPredictionsByRunRequest,
   hasActiveChurnPredictionFilters,
   hasNonDefaultChurnPredictionQuery,
   parseProbabilityPercentInput,
   resetChurnPredictionsQueryState,
+  shouldShowDemoInterventionPreviewShortcut,
   validateChurnPredictionFilterDraft,
 } from "@/features/prediction-runs/lib/prediction-run-api";
 import {
@@ -391,5 +393,73 @@ describe("fetchChurnPredictionsByRunRequest", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+});
+
+describe("demo intervention preview shortcut helpers", () => {
+  const baseRun = {
+    id: VALID_RUN_ID,
+    tenantId: VALID_TENANT_ID,
+    modelVersionId: "0195a1b2-c3d4-7e5f-8a9b-012345678900",
+    initiatedByUserId: null,
+    runType: "historical_demo",
+    observationDate: "2024-12-31",
+    status: "completed",
+    totalScored: 1242,
+    startedAt: "2026-12-23T10:00:00Z",
+    completedAt: "2026-12-23T10:00:05Z",
+    errorMessage: null,
+    createdAt: "2026-12-23T10:00:00Z",
+    modelVersion: {
+      id: "0195a1b2-c3d4-7e5f-8a9b-012345678900",
+      version: "1.0.0-prototype",
+      modelName: "gradient_boosting",
+      configurationKey: "balanced_gb_region_excluded",
+      targetName: "target_churn_365d",
+      calibrationMethod: "sigmoid",
+      scenario: "region_excluded",
+      observationDate: "2024-12-31",
+      datasetCutoffDate: "2025-12-31",
+      validationStatus: "prototype_historical_demo_candidate",
+      isActive: false,
+    },
+  };
+
+  it("shows shortcut only for completed historical_demo runs with totalScored > 0", () => {
+    assert.equal(shouldShowDemoInterventionPreviewShortcut(baseRun), true);
+    assert.equal(
+      buildDemoInterventionPreviewHref(VALID_RUN_ID),
+      `/interventions?runId=${VALID_RUN_ID}`
+    );
+
+    // Must NOT show for operational runs
+    assert.equal(
+      shouldShowDemoInterventionPreviewShortcut({
+        ...baseRun,
+        runType: "historical_simulation",
+        modelVersion: {
+          ...baseRun.modelVersion,
+          validationStatus: "validated",
+          isActive: true,
+        },
+      }),
+      false
+    );
+
+    // Must NOT show for incomplete or 0-scored demo runs
+    assert.equal(
+      shouldShowDemoInterventionPreviewShortcut({
+        ...baseRun,
+        status: "running",
+      }),
+      false
+    );
+    assert.equal(
+      shouldShowDemoInterventionPreviewShortcut({
+        ...baseRun,
+        totalScored: 0,
+      }),
+      false
+    );
   });
 });

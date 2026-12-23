@@ -250,6 +250,94 @@ public sealed class HistoricalImportService(
                 modelStatus));
     }
 
+    public async Task<ModelOnlyImportReport> RegisterModelOnlyAsync(
+        ModelOnlyImportRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var model = await ModelMetadataLoader.LoadAsync(
+            request.ModelMetadataPath,
+            request.ArtifactPathOverride,
+            cancellationToken);
+
+        if (ChurnIntelligence.Domain.Modeling.ModelValidationStatuses.IsPromotionEligible(model.ValidationStatus))
+        {
+            throw new HistoricalImportValidationException(
+                $"Model-only registration cannot register a '{model.ValidationStatus}' model version. Only inactive prototype/candidate models are permitted.");
+        }
+
+        var existingModel = await dbContext.ModelVersions
+            .AsNoTracking()
+            .SingleOrDefaultAsync(m => m.Version == model.Version, cancellationToken);
+
+        ModelVersion? newModelVersion = null;
+        ModelVersionImportStatus modelStatus;
+
+        if (existingModel is not null)
+        {
+            EnsureModelVersionCompatible(existingModel, model);
+            modelStatus = ModelVersionImportStatus.ReusedExisting;
+        }
+        else
+        {
+            var now = timeProvider.GetUtcNow();
+            newModelVersion = new ModelVersion
+            {
+                Id = Guid.CreateVersion7(),
+                Version = model.Version,
+                ModelName = model.ModelName,
+                ConfigurationKey = model.ConfigurationKey,
+                TargetName = model.TargetName,
+                CalibrationMethod = model.CalibrationMethod,
+                Scenario = model.Scenario,
+                ArtifactLocation = model.ArtifactLocation,
+                ArtifactSha256 = model.ArtifactSha256,
+                ObservationDate = model.ObservationDate,
+                DatasetCutoffDate = model.DatasetCutoffDate,
+                ValidationStatus = model.ValidationStatus,
+                IsActive = false,
+                FeatureSchema = model.FeatureSchemaJson,
+                ModelParameters = model.ModelParametersJson,
+                CreatedAt = now
+            };
+
+            modelStatus = ModelVersionImportStatus.WillCreate;
+        }
+
+        if (!request.Apply)
+        {
+            return new ModelOnlyImportReport(
+                Applied: false,
+                ModelVersion: new ModelVersionImportSummary(
+                    model.Version,
+                    model.ModelName,
+                    model.ConfigurationKey,
+                    model.ArtifactLocation,
+                    model.ArtifactSha256,
+                    modelStatus));
+        }
+
+        if (newModelVersion is not null)
+        {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            dbContext.ModelVersions.Add(newModelVersion);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            modelStatus = ModelVersionImportStatus.Created;
+        }
+
+        return new ModelOnlyImportReport(
+            Applied: true,
+            ModelVersion: new ModelVersionImportSummary(
+                model.Version,
+                model.ModelName,
+                model.ConfigurationKey,
+                model.ArtifactLocation,
+                model.ArtifactSha256,
+                modelStatus));
+    }
+
     private static void EnsureModelVersionCompatible(ModelVersion existing, LoadedModelMetadata incoming)
     {
         if (!string.Equals(existing.ArtifactSha256, incoming.ArtifactSha256, StringComparison.Ordinal))

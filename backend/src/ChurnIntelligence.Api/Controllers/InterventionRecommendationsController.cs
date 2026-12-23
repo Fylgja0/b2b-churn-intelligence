@@ -15,11 +15,65 @@ namespace ChurnIntelligence.Api.Controllers;
 [Route("api/prediction-runs/{predictionRunId:guid}/recommendations")]
 public sealed class InterventionRecommendationsController(
     IInterventionRecommendationService recommendationService,
+    IDemoInterventionPreviewService demoPreviewService,
     IInterventionDecisionService decisionService,
     IInterventionEventService eventService) : ControllerBase
 {
     private const int DefaultPageSize = 20;
     private const int MaxPageSize = 100;
+
+    [HttpGet("preview")]
+    [Authorize(Policy = TenantPolicies.TenantRead)]
+    [ProducesResponseType<DemoRecommendationPreviewDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> PreviewDemo(
+        Guid predictionRunId,
+        [FromQuery] int capacityPct = 10,
+        CancellationToken cancellationToken = default)
+    {
+        if (!InterventionRecommendationRuleCodes.IsSupportedTopKCapacity(capacityPct))
+        {
+            ModelState.AddModelError(
+                nameof(capacityPct),
+                "CapacityPct must be one of: 5, 10, 15, 20.");
+            return ValidationProblem(ModelState);
+        }
+
+        var result = await demoPreviewService.PreviewTopKAsync(
+            predictionRunId,
+            capacityPct,
+            cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return result.FailureReason switch
+            {
+                DemoRecommendationPreviewFailureReason.InvalidCapacity => Problem(
+                    title: "Invalid capacity percentage.",
+                    detail: result.ErrorMessage,
+                    statusCode: StatusCodes.Status400BadRequest),
+                DemoRecommendationPreviewFailureReason.PredictionRunNotFound => Problem(
+                    title: "Prediction run not found.",
+                    detail: result.ErrorMessage,
+                    statusCode: StatusCodes.Status404NotFound),
+                DemoRecommendationPreviewFailureReason.NotHistoricalDemoRun
+                    or DemoRecommendationPreviewFailureReason.PredictionRunNotCompleted
+                    or DemoRecommendationPreviewFailureReason.EmptyScoredRun
+                    or DemoRecommendationPreviewFailureReason.DataIntegrityViolation => Problem(
+                        title: "Demo recommendation preview unavailable.",
+                        detail: result.ErrorMessage,
+                        statusCode: StatusCodes.Status409Conflict),
+                _ => Problem(
+                    title: "Demo recommendation preview failed.",
+                    detail: result.ErrorMessage,
+                    statusCode: StatusCodes.Status500InternalServerError)
+            };
+        }
+
+        return Ok(result.Response);
+    }
 
     [HttpGet]
     [Authorize(Policy = TenantPolicies.TenantRead)]

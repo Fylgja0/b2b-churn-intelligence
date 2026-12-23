@@ -3,6 +3,7 @@ using ChurnIntelligence.Application.Abstractions.Authentication;
 using ChurnIntelligence.Application.Abstractions.ChurnPredictions;
 using ChurnIntelligence.Application.Abstractions.Dashboard;
 using ChurnIntelligence.Application.Abstractions.DataImports;
+using ChurnIntelligence.Application.Abstractions.Email;
 using ChurnIntelligence.Application.Abstractions.Interventions;
 using ChurnIntelligence.Application.Abstractions.MlInference;
 using ChurnIntelligence.Application.Abstractions.ModelVersions;
@@ -15,6 +16,7 @@ using ChurnIntelligence.Infrastructure.Authentication;
 using ChurnIntelligence.Infrastructure.ChurnPredictions;
 using ChurnIntelligence.Infrastructure.Dashboard;
 using ChurnIntelligence.Infrastructure.DataImports;
+using ChurnIntelligence.Infrastructure.Email;
 using ChurnIntelligence.Infrastructure.Health;
 using ChurnIntelligence.Infrastructure.Identity;
 using ChurnIntelligence.Infrastructure.Interventions;
@@ -26,6 +28,7 @@ using ChurnIntelligence.Infrastructure.PredictionRuns;
 using ChurnIntelligence.Infrastructure.Subscriptions;
 using ChurnIntelligence.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -59,6 +62,31 @@ public static class DependencyInjection
         services.AddOptions<AuthSecurityOptions>()
             .Bind(configuration.GetSection(AuthSecurityOptions.SectionName));
 
+        services.AddOptions<EmailOptions>()
+            .Bind(configuration.GetSection(EmailOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
+
+        services.AddOptions<PasswordResetOptions>()
+            .Bind(configuration.GetSection(PasswordResetOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PasswordResetOptions>, PasswordResetOptionsValidator>();
+
+        services.AddHttpClient<ResendEmailSender>((sp, client) =>
+        {
+            var options = sp.GetRequiredService<IOptions<EmailOptions>>().Value;
+            client.BaseAddress = new Uri(options.ResendBaseAddress, UriKind.Absolute);
+            client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        });
+
+        services.AddScoped<IEmailSender>(sp =>
+        {
+            var emailOptions = sp.GetRequiredService<IOptions<EmailOptions>>().Value;
+            return emailOptions.Enabled
+                ? sp.GetRequiredService<ResendEmailSender>()
+                : new DisabledEmailSender();
+        });
+
         services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
         services.AddSingleton<IConfigureOptions<JwtBearerOptions>, ConfigureJwtBearerOptions>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
@@ -80,6 +108,7 @@ public static class DependencyInjection
         services.AddScoped<IChurnPredictionService, ChurnPredictionService>();
         services.AddScoped<IPredictionOutcomeService, PredictionOutcomeService>();
         services.AddScoped<IInterventionRecommendationService, InterventionRecommendationService>();
+        services.AddScoped<IDemoInterventionPreviewService, DemoInterventionPreviewService>();
         services.AddScoped<IInterventionDecisionService, InterventionDecisionService>();
         services.AddScoped<IInterventionEventService, InterventionEventService>();
 
@@ -122,6 +151,45 @@ public static class DependencyInjection
                         .MigrationsAssembly(typeof(AppDbContext).Assembly.FullName)
                         .MigrationsHistoryTable("ef_migrations_history"))
                 .UseSnakeCaseNamingConvention());
+
+        services.AddOptions<Authentication.DataProtectionOptions>()
+            .Bind(configuration.GetSection(Authentication.DataProtectionOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<Authentication.DataProtectionOptions>, DataProtectionOptionsValidator>();
+
+        var dataProtectionOptions = configuration
+            .GetSection(Authentication.DataProtectionOptions.SectionName)
+            .Get<Authentication.DataProtectionOptions>() ?? new Authentication.DataProtectionOptions();
+
+        var dataProtectionBuilder = services.AddDataProtection()
+            .SetApplicationName("ChurnIntelligence");
+
+        if (dataProtectionOptions.PersistKeysToDatabase)
+        {
+            dataProtectionBuilder.PersistKeysToDbContext<AppDbContext>();
+        }
+
+        if (!string.IsNullOrWhiteSpace(dataProtectionOptions.CertificateBase64))
+        {
+            var primaryCert = DataProtectionOptionsValidator.LoadPkcs12FromBase64(
+                dataProtectionOptions.CertificateBase64,
+                dataProtectionOptions.CertificatePassword);
+            dataProtectionBuilder.ProtectKeysWithCertificate(primaryCert);
+
+            if (!string.IsNullOrWhiteSpace(dataProtectionOptions.PreviousCertificateBase64))
+            {
+                var previousCert = DataProtectionOptionsValidator.LoadPkcs12FromBase64(
+                    dataProtectionOptions.PreviousCertificateBase64,
+                    dataProtectionOptions.PreviousCertificatePassword);
+                dataProtectionBuilder.UnprotectKeysWithAnyCertificate(previousCert);
+            }
+        }
+
+        services.AddOptions<DataProtectionTokenProviderOptions>()
+            .Configure<IOptions<PasswordResetOptions>>((tokenOptions, resetOptions) =>
+            {
+                tokenOptions.TokenLifespan = TimeSpan.FromMinutes(resetOptions.Value.TokenLifespanMinutes);
+            });
 
         services
             .AddIdentityCore<AppUser>(options =>

@@ -25,7 +25,15 @@ import {
   registerSchema,
 } from "@/lib/validation/auth-schemas";
 
-export function RegisterForm() {
+const REGISTER_REQUEST_TIMEOUT_MS = 20_000;
+
+export interface RegisterFormProps {
+  publicRegistrationEnabled?: boolean;
+}
+
+export function RegisterForm({
+  publicRegistrationEnabled = true,
+}: RegisterFormProps) {
   const router = useRouter();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -33,9 +41,46 @@ export function RegisterForm() {
   const [formError, setFormError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
+  const isMountedRef = React.useRef(true);
+  const submitInFlightRef = React.useRef(false);
+  const activeControllerRef = React.useRef<AbortController | null>(null);
+
+  React.useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      activeControllerRef.current?.abort();
+    };
+  }, []);
+
+  if (!publicRegistrationEnabled) {
+    return (
+      <Card className="shadow-2xs">
+        <CardHeader className="space-y-1.5">
+          <CardTitle className="text-xl font-semibold tracking-tight">
+            Herkese Açık Kayıt Kapalı
+          </CardTitle>
+          <CardDescription className="text-sm leading-relaxed">
+            Bu ortamda yeni hesap kaydı devre dışı bırakılmıştır. Mevcut
+            hesabınızla giriş yapabilir veya çalışma alanı yöneticinizden erişim
+            talep edebilirsiniz.
+          </CardDescription>
+        </CardHeader>
+        <CardFooter className="justify-center text-xs text-muted-foreground">
+          <Link
+            href="/login"
+            className="font-medium text-foreground underline-offset-4 hover:underline"
+          >
+            Giriş ekranına dön
+          </Link>
+        </CardFooter>
+      </Card>
+    );
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting) {
+    if (submitInFlightRef.current) {
       return;
     }
 
@@ -52,12 +97,21 @@ export function RegisterForm() {
     }
 
     setFieldErrors({});
+    submitInFlightRef.current = true;
     setIsSubmitting(true);
+
+    const controller = new AbortController();
+    activeControllerRef.current = controller;
+    const timeoutId = setTimeout(() => {
+      controller.abort();
+    }, REGISTER_REQUEST_TIMEOUT_MS);
 
     try {
       const response = await fetch("/api/auth/register", {
         method: "POST",
         credentials: "same-origin",
+        cache: "no-store",
+        signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
         },
@@ -67,28 +121,48 @@ export function RegisterForm() {
         }),
       });
 
+      if (!isMountedRef.current) {
+        return;
+      }
+
       if (!response.ok) {
         const apiError = await parseAuthApiError(response, "register");
         setFormError(apiError.formError);
         setFieldErrors(apiError.fieldErrors);
-        setIsSubmitting(false);
         return;
       }
 
       const validationError = await validateAuthSuccessResponse(response, 201);
       if (validationError) {
         setFormError(validationError);
-        setIsSubmitting(false);
         return;
       }
 
       router.replace("/tenants");
       router.refresh();
-    } catch {
-      setFormError(
-        "Sunucu ile bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin."
-      );
-      setIsSubmitting(false);
+    } catch (error) {
+      if (!isMountedRef.current) {
+        return;
+      }
+
+      if (error instanceof DOMException && error.name === "AbortError") {
+        setFormError(
+          "Kayıt isteği zaman aşımına uğradı. Lütfen tekrar deneyin."
+        );
+      } else {
+        setFormError(
+          "Sunucu ile bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin."
+        );
+      }
+    } finally {
+      clearTimeout(timeoutId);
+      if (activeControllerRef.current === controller) {
+        activeControllerRef.current = null;
+      }
+      submitInFlightRef.current = false;
+      if (isMountedRef.current) {
+        setIsSubmitting(false);
+      }
     }
   }
 
@@ -99,12 +173,12 @@ export function RegisterForm() {
           Hesap Oluştur
         </CardTitle>
         <CardDescription className="text-sm leading-relaxed">
-          Yeni bir hesap oluşturarak çalışma alanınızı kurmaya başlayın.
+          Yeni bir hesap oluşturarak kendi çalışma alanınızı kurmaya başlayın.
         </CardDescription>
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <form method="post" onSubmit={handleSubmit} noValidate className="space-y-4">
           <AuthFormError message={formError} />
 
           <AuthFormField

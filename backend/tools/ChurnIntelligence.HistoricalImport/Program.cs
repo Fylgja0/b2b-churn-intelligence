@@ -56,6 +56,17 @@ internal sealed class HistoricalImportEntryPoint
             using var scope = serviceProvider.CreateScope();
 
             var importService = scope.ServiceProvider.GetRequiredService<IHistoricalImportService>();
+            if (options.ModelOnly)
+            {
+                var modelReport = await importService.RegisterModelOnlyAsync(new ModelOnlyImportRequest(
+                    options.ModelMetadataPath,
+                    options.ArtifactPathOverride,
+                    options.Apply));
+
+                PrintModelOnlyReport(modelReport);
+                return 0;
+            }
+
             var report = await importService.ExecuteAsync(new HistoricalImportRequest(
                 options.TenantId,
                 options.SourceDirectory,
@@ -76,6 +87,23 @@ internal sealed class HistoricalImportEntryPoint
             Console.Error.WriteLine($"Import failed ({ex.GetType().Name}). Check database connectivity and schema state.");
             return 2;
         }
+    }
+
+    private static void PrintModelOnlyReport(ModelOnlyImportReport report)
+    {
+        Console.WriteLine("============================================================");
+        Console.WriteLine($"Mode                     : {(report.Applied ? "APPLY MODEL-ONLY (changes committed)" : "DRY-RUN MODEL-ONLY (no database writes)")}");
+        Console.WriteLine("Tenant / CSV Import      : skipped (--model-only)");
+        Console.WriteLine("------------------------------------------------------------");
+        Console.WriteLine($"ModelVersion             : {report.ModelVersion.Version} ({report.ModelVersion.ModelName} / {report.ModelVersion.ConfigurationKey})");
+        Console.WriteLine($"ModelVersion Status      : {report.ModelVersion.Status}");
+        if (report.ModelVersion.Status is ModelVersionImportStatus.WillCreate or ModelVersionImportStatus.Created)
+        {
+            Console.WriteLine("ModelVersion Activation  : inactive (candidate version; never promoted automatically)");
+        }
+        Console.WriteLine($"Artifact Location        : {report.ModelVersion.ArtifactLocation}");
+        Console.WriteLine($"Artifact SHA-256         : {report.ModelVersion.ArtifactSha256}");
+        Console.WriteLine("============================================================");
     }
 
     private static void PrintReport(HistoricalImportReport report)

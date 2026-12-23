@@ -44,11 +44,24 @@ public sealed record HistoricalImportReport(
     IReadOnlyList<SkippedRecordInfo> SkippedRecords,
     ModelVersionImportSummary ModelVersion);
 
+public sealed record ModelOnlyImportRequest(
+    string ModelMetadataPath,
+    string? ArtifactPathOverride = null,
+    bool Apply = false);
+
+public sealed record ModelOnlyImportReport(
+    bool Applied,
+    ModelVersionImportSummary ModelVersion);
+
 public sealed class HistoricalImportValidationException(string message) : Exception(message);
 
 public interface IHistoricalImportService
 {
     Task<HistoricalImportReport> ExecuteAsync(
         HistoricalImportRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ModelOnlyImportReport> RegisterModelOnlyAsync(
+        ModelOnlyImportRequest request,
         CancellationToken cancellationToken = default);
 }

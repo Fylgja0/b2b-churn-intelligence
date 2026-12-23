@@ -29,7 +29,15 @@ import {
 
 const LOGIN_REQUEST_TIMEOUT_MS = 20_000;
 
-export function LoginForm() {
+export interface LoginFormProps {
+  publicRegistrationEnabled?: boolean;
+  passwordResetEnabled?: boolean;
+}
+
+export function LoginForm({
+  publicRegistrationEnabled = true,
+  passwordResetEnabled = false,
+}: LoginFormProps) {
   const router = useRouter();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -195,6 +203,17 @@ export function LoginForm() {
             showPasswordToggle
           />
 
+          {passwordResetEnabled ? (
+            <div className="flex justify-end">
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              >
+                Parolamı unuttum
+              </Link>
+            </div>
+          ) : null}
+
           <Button
             type="submit"
             size="lg"
@@ -217,15 +236,19 @@ export function LoginForm() {
       </CardContent>
 
       <CardFooter className="justify-center text-xs text-muted-foreground">
-        <span>
-          Henüz hesabınız yok mu?{" "}
-          <Link
-            href="/register"
-            className="font-medium text-foreground underline-offset-4 hover:underline"
-          >
-            Hesap oluştur
-          </Link>
-        </span>
+        {publicRegistrationEnabled ? (
+          <span>
+            Henüz hesabınız yok mu?{" "}
+            <Link
+              href="/register"
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+            >
+              Hesap oluştur
+            </Link>
+          </span>
+        ) : (
+          <span>Bu ortamda herkese açık yeni hesap kaydı kapalıdır.</span>
+        )}
       </CardFooter>
     </Card>
   );

@@ -52,7 +52,8 @@ const AUTH_MUTATION_TIMEOUT_MS = 15_000;
 const SESSION_VERIFY_TIMEOUT_MS = 10_000;
 
 export async function loginWithBackend(
-  input: LoginInput
+  input: LoginInput,
+  clientIp?: string
 ): Promise<BackendAuthResponse> {
   const result = await backendFetchJson(BACKEND_API_PATHS.authLogin, {
     method: "POST",
@@ -60,6 +61,7 @@ export async function loginWithBackend(
       email: input.email,
       password: input.password,
     },
+    clientIp,
     timeoutMs: AUTH_MUTATION_TIMEOUT_MS,
   });
 
@@ -67,7 +69,8 @@ export async function loginWithBackend(
 }
 
 export async function registerWithBackend(
-  input: RegisterInput
+  input: RegisterInput,
+  clientIp?: string
 ): Promise<BackendAuthResponse> {
   const result = await backendFetchJson(BACKEND_API_PATHS.authRegister, {
     method: "POST",
@@ -75,6 +78,7 @@ export async function registerWithBackend(
       email: input.email,
       password: input.password,
     },
+    clientIp,
     timeoutMs: AUTH_MUTATION_TIMEOUT_MS,
   });
 

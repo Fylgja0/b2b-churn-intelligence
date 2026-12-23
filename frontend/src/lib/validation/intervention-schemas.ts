@@ -413,3 +413,45 @@ export const createPredictionOutcomeRequestSchema: z.ZodType<
       });
     }
   });
+
+export const demoRecommendationPreviewItemSchema = z.object({
+  priorityRank: z.number().int().min(1),
+  churnPredictionId: nonNilUuidSchema,
+  subscriptionId: nonNilUuidSchema,
+  externalSubscriptionId: z.string().min(1),
+  accountId: nonNilUuidSchema,
+  externalAccountId: z.string().min(1),
+  accountName: z.string().nullable(),
+  accountSegment: z.string().nullable(),
+  accountRegion: z.string().nullable(),
+  planName: z.string().min(1),
+  mrrAmount: z.number(),
+  seats: z.number().int().nullable(),
+  churnProbability: z.number().min(0).max(1),
+  recommendationType: z.string().min(1),
+  ruleCode: z.string().min(1),
+  isReadOnlyPreview: z.literal(true),
+});
+
+export const demoRecommendationPreviewSchema = z.object({
+  predictionRunId: nonNilUuidSchema,
+  isPreviewOnly: z.literal(true),
+  isDemo: z.literal(true),
+  runType: z.literal("historical_demo"),
+  modelVersion: z.string().min(1),
+  observationDate: isoDateField,
+  datasetCutoffDate: isoDateField,
+  validationStatus: z.string().min(1),
+  policyName: z.string().min(1),
+  policyVersion: z.string().min(1),
+  ruleCode: z.string().min(1),
+  capacityPct: z.number().int().refine(
+    (v) => SUPPORTED_TOP_K_CAPACITIES.includes(v as (typeof SUPPORTED_TOP_K_CAPACITIES)[number]),
+    { message: "Desteklenmeyen kapasite yüzdesi." }
+  ),
+  totalScored: z.number().int().min(1),
+  selectedCount: z.number().int().min(1),
+  cutoffProbability: z.number().min(0).max(1),
+  recommendationType: z.string().min(1),
+  items: z.array(demoRecommendationPreviewItemSchema),
+});

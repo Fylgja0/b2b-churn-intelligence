@@ -1,6 +1,7 @@
 using ChurnIntelligence.Application.Abstractions.Common;
 using ChurnIntelligence.Application.Abstractions.Interventions;
 using ChurnIntelligence.Application.Abstractions.Tenancy;
+using ChurnIntelligence.Domain.Interventions;
 using ChurnIntelligence.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,11 +17,13 @@ public sealed class InterventionRecommendationService(
     {
         EnsureActiveTenant();
 
-        var runExists = await dbContext.PredictionRuns
+        var runInfo = await dbContext.PredictionRuns
             .AsNoTracking()
-            .AnyAsync(r => r.Id == query.PredictionRunId, cancellationToken);
+            .Where(r => r.Id == query.PredictionRunId)
+            .Select(r => new { r.Id, r.ObservationDate })
+            .SingleOrDefaultAsync(cancellationToken);
 
-        if (!runExists)
+        if (runInfo is null)
         {
             return null;
         }
@@ -50,7 +53,7 @@ public sealed class InterventionRecommendationService(
             return new PagedResult<InterventionRecommendationDto>([], page, pageSize, totalCount);
         }
 
-        var items = await (
+        var rows = await (
                 from x in baseQuery
                 join s in dbContext.Subscriptions.AsNoTracking()
                     on new { x.Prediction.TenantId, x.Prediction.SubscriptionId }
@@ -59,7 +62,7 @@ public sealed class InterventionRecommendationService(
                     on new { s.TenantId, s.AccountId }
                     equals new { a.TenantId, AccountId = a.Id }
                 orderby x.Recommendation.PriorityRank ascending, x.Recommendation.Id ascending
-                select new InterventionRecommendationDto(
+                select new RecommendationProjectionRow(
                     x.Recommendation.Id,
                     x.Recommendation.TenantId,
                     x.Recommendation.ChurnPredictionId,
@@ -72,30 +75,28 @@ public sealed class InterventionRecommendationService(
                     x.Recommendation.RuleContext,
                     x.Recommendation.RecommendedAt,
                     x.Recommendation.UpdatedAt,
-                    new InterventionRecommendationPredictionSummaryDto(
-                        x.Prediction.Id,
-                        x.Prediction.PredictionRunId,
-                        x.Prediction.ChurnProbability,
-                        x.Prediction.RankPosition,
-                        new InterventionRecommendationSubscriptionSummaryDto(
-                            s.Id,
-                            s.ExternalSubscriptionId,
-                            s.PlanName,
-                            s.Status,
-                            s.MrrAmount,
-                            s.Seats,
-                            s.SubscriptionStartDate,
-                            s.SubscriptionEndDate,
-                            new InterventionRecommendationAccountSummaryDto(
-                                a.Id,
-                                a.ExternalAccountId,
-                                a.AccountName,
-                                a.Segment,
-                                a.Region)))))
+                    x.Prediction.Id,
+                    x.Prediction.PredictionRunId,
+                    x.Prediction.ChurnProbability,
+                    x.Prediction.RankPosition,
+                    s.Id,
+                    s.ExternalSubscriptionId,
+                    s.PlanName,
+                    s.Status,
+                    s.MrrAmount,
+                    s.Seats,
+                    s.SubscriptionStartDate,
+                    s.SubscriptionEndDate,
+                    a.Id,
+                    a.ExternalAccountId,
+                    a.AccountName,
+                    a.Segment,
+                    a.Region))
             .Skip((int)offset)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 
+        var items = rows.Select(row => MapToDto(row, runInfo.ObservationDate)).ToList();
         return new PagedResult<InterventionRecommendationDto>(items, page, pageSize, totalCount);
     }
 
@@ -106,7 +107,18 @@ public sealed class InterventionRecommendationService(
     {
         EnsureActiveTenant();
 
-        return await (
+        var runInfo = await dbContext.PredictionRuns
+            .AsNoTracking()
+            .Where(r => r.Id == predictionRunId)
+            .Select(r => new { r.Id, r.ObservationDate })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (runInfo is null)
+        {
+            return null;
+        }
+
+        var row = await (
                 from r in dbContext.InterventionRecommendations.AsNoTracking()
                 join p in dbContext.ChurnPredictions.AsNoTracking()
                     on new { r.TenantId, r.ChurnPredictionId }
@@ -118,7 +130,7 @@ public sealed class InterventionRecommendationService(
                     on new { s.TenantId, s.AccountId }
                     equals new { a.TenantId, AccountId = a.Id }
                 where p.PredictionRunId == predictionRunId && r.Id == recommendationId
-                select new InterventionRecommendationDto(
+                select new RecommendationProjectionRow(
                     r.Id,
                     r.TenantId,
                     r.ChurnPredictionId,
@@ -131,27 +143,86 @@ public sealed class InterventionRecommendationService(
                     r.RuleContext,
                     r.RecommendedAt,
                     r.UpdatedAt,
-                    new InterventionRecommendationPredictionSummaryDto(
-                        p.Id,
-                        p.PredictionRunId,
-                        p.ChurnProbability,
-                        p.RankPosition,
-                        new InterventionRecommendationSubscriptionSummaryDto(
-                            s.Id,
-                            s.ExternalSubscriptionId,
-                            s.PlanName,
-                            s.Status,
-                            s.MrrAmount,
-                            s.Seats,
-                            s.SubscriptionStartDate,
-                            s.SubscriptionEndDate,
-                            new InterventionRecommendationAccountSummaryDto(
-                                a.Id,
-                                a.ExternalAccountId,
-                                a.AccountName,
-                                a.Segment,
-                                a.Region)))))
+                    p.Id,
+                    p.PredictionRunId,
+                    p.ChurnProbability,
+                    p.RankPosition,
+                    s.Id,
+                    s.ExternalSubscriptionId,
+                    s.PlanName,
+                    s.Status,
+                    s.MrrAmount,
+                    s.Seats,
+                    s.SubscriptionStartDate,
+                    s.SubscriptionEndDate,
+                    a.Id,
+                    a.ExternalAccountId,
+                    a.AccountName,
+                    a.Segment,
+                    a.Region))
             .SingleOrDefaultAsync(cancellationToken);
+
+        return row is null ? null : MapToDto(row, runInfo.ObservationDate);
+    }
+
+    private static InterventionRecommendationDto MapToDto(
+        RecommendationProjectionRow row,
+        DateOnly observationDate)
+    {
+        var tenureDays = observationDate != default
+            ? InterventionRecommendationRuleEngine.ComputeTenureDays(observationDate, row.SubscriptionStartDate)
+            : null;
+
+        var explanation = InterventionRuleContextCodec.ResolveExplanation(
+            row.RuleContext,
+            row.RecommendationType,
+            new InterventionRecommendationInput(
+                ChurnProbability: row.ChurnProbability,
+                Segment: row.AccountSegment,
+                MrrAmount: row.MrrAmount,
+                PlanName: row.PlanName,
+                Seats: row.Seats,
+                Region: row.AccountRegion,
+                SubscriptionTenureDays: tenureDays));
+
+        return new InterventionRecommendationDto(
+            Id: row.Id,
+            TenantId: row.TenantId,
+            ChurnPredictionId: row.ChurnPredictionId,
+            AssignedToUserId: row.AssignedToUserId,
+            RecommendationType: row.RecommendationType,
+            RuleCode: row.RuleCode,
+            PriorityRank: row.PriorityRank,
+            TopKCutoffPct: row.TopKCutoffPct,
+            Status: row.Status,
+            RuleContext: row.RuleContext,
+            RecommendedAt: row.RecommendedAt,
+            UpdatedAt: row.UpdatedAt,
+            Prediction: new InterventionRecommendationPredictionSummaryDto(
+                row.PredictionId,
+                row.PredictionRunId,
+                row.ChurnProbability,
+                row.RankPosition,
+                new InterventionRecommendationSubscriptionSummaryDto(
+                    row.SubscriptionId,
+                    row.ExternalSubscriptionId,
+                    row.PlanName,
+                    row.SubscriptionStatus,
+                    row.MrrAmount,
+                    row.Seats,
+                    row.SubscriptionStartDate,
+                    row.SubscriptionEndDate,
+                    new InterventionRecommendationAccountSummaryDto(
+                        row.AccountId,
+                        row.ExternalAccountId,
+                        row.AccountName,
+                        row.AccountSegment,
+                        row.AccountRegion))),
+            MatchedRuleCode: explanation.MatchedRuleCode,
+            PriorityLevel: explanation.PriorityLevel,
+            RecommendationTitle: explanation.TitleTr,
+            RecommendationReason: explanation.ReasonTr,
+            SuggestedAction: explanation.SuggestedActionTr);
     }
 
     private void EnsureActiveTenant()
@@ -161,4 +232,35 @@ public sealed class InterventionRecommendationService(
             throw new InvalidOperationException("An active tenant context is required.");
         }
     }
+
+    private sealed record RecommendationProjectionRow(
+        Guid Id,
+        Guid TenantId,
+        Guid ChurnPredictionId,
+        Guid? AssignedToUserId,
+        string RecommendationType,
+        string RuleCode,
+        int PriorityRank,
+        decimal? TopKCutoffPct,
+        string Status,
+        string? RuleContext,
+        DateTimeOffset RecommendedAt,
+        DateTimeOffset UpdatedAt,
+        Guid PredictionId,
+        Guid PredictionRunId,
+        decimal ChurnProbability,
+        int RankPosition,
+        Guid SubscriptionId,
+        string ExternalSubscriptionId,
+        string PlanName,
+        string SubscriptionStatus,
+        decimal MrrAmount,
+        int? Seats,
+        DateOnly SubscriptionStartDate,
+        DateOnly? SubscriptionEndDate,
+        Guid AccountId,
+        string ExternalAccountId,
+        string? AccountName,
+        string AccountSegment,
+        string? AccountRegion);
 }

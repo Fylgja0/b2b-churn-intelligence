@@ -141,18 +141,27 @@ export async function parseAuthApiError(
   };
 }
 
-export async function validateAuthSuccessResponse(
+export async function parseAuthSuccessResponse(
   response: Response,
   expectedStatus: 200 | 201
-): Promise<string | null> {
+): Promise<
+  | { ok: true; data: import("@/types/auth").SessionResponse }
+  | { ok: false; error: string }
+> {
   if (response.status !== expectedStatus) {
-    return "Oturum yanıtı doğrulanamadı. Lütfen tekrar deneyin.";
+    return {
+      ok: false,
+      error: "Oturum yanıtı doğrulanamadı. Lütfen tekrar deneyin.",
+    };
   }
 
   const rawContentType = response.headers.get("content-type") ?? "";
   const mediaType = rawContentType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   if (mediaType !== "application/json") {
-    return "Sunucudan beklenen JSON oturum yanıtı alınamadı.";
+    return {
+      ok: false,
+      error: "Sunucudan beklenen JSON oturum yanıtı alınamadı.",
+    };
   }
 
   let payload: unknown;
@@ -162,13 +171,27 @@ export async function validateAuthSuccessResponse(
     if (isAbortError(error)) {
       throw error;
     }
-    return "Oturum yanıtı okunamadı. Lütfen tekrar deneyin.";
+    return {
+      ok: false,
+      error: "Oturum yanıtı okunamadı. Lütfen tekrar deneyin.",
+    };
   }
 
   const parsed = sessionResponseSchema.safeParse(payload);
   if (!parsed.success) {
-    return "Sunucudan geçerli kullanıcı oturum bilgisi alınamadı.";
+    return {
+      ok: false,
+      error: "Sunucudan geçerli kullanıcı oturum bilgisi alınamadı.",
+    };
   }
 
-  return null;
+  return { ok: true, data: parsed.data };
+}
+
+export async function validateAuthSuccessResponse(
+  response: Response,
+  expectedStatus: 200 | 201
+): Promise<string | null> {
+  const result = await parseAuthSuccessResponse(response, expectedStatus);
+  return result.ok ? null : result.error;
 }

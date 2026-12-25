@@ -5,15 +5,32 @@ export interface AuthUserResponse {
   createdAt: string;
 }
 
+export interface SessionMetadata {
+  accessTokenExpiresAt: string;
+  idleExpiresAt: string;
+  absoluteExpiresAt: string;
+}
+
 export interface BackendAuthResponse {
   accessToken: string;
   tokenType: string;
   expiresAt: string;
   user: AuthUserResponse;
+  refreshToken: string;
+  sessionId: string;
+  idleExpiresAt: string;
+  absoluteExpiresAt: string;
+}
+
+export interface SessionActivityResponse {
+  lastActivityAt: string;
+  idleExpiresAt: string;
+  absoluteExpiresAt: string;
 }
 
 export interface SessionResponse {
   user: AuthUserResponse;
+  session?: SessionMetadata;
 }
 
 export interface AuthConfigResponse {

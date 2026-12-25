@@ -3,6 +3,7 @@ import type * as React from "react";
 import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { AccessUnavailable } from "@/components/shared/access-unavailable";
+import { SessionRestoreGate } from "@/features/auth/components/session-restore-gate";
 import { resolveDashboardAccess } from "@/lib/auth/guards";
 
 function DashboardAccessFallback() {
@@ -36,6 +37,10 @@ async function DashboardAccessGate({
   children: React.ReactNode;
 }) {
   const access = await resolveDashboardAccess();
+
+  if (access.status === "refresh-required") {
+    return <SessionRestoreGate />;
+  }
 
   if (access.status === "unauthenticated") {
     redirect("/login");

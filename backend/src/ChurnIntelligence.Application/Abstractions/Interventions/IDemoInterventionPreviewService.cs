@@ -26,7 +26,12 @@ public sealed record DemoRecommendationPreviewItemDto(
     decimal ChurnProbability,
     string RecommendationType,
     string RuleCode,
-    bool IsReadOnlyPreview);
+    bool IsReadOnlyPreview,
+    string MatchedRuleCode,
+    string PriorityLevel,
+    string RecommendationTitle,
+    string RecommendationReason,
+    string SuggestedAction);
 
 public sealed record DemoRecommendationPreviewDto(
     Guid PredictionRunId,

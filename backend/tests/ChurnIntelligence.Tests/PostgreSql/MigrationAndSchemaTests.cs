@@ -73,7 +73,9 @@ public sealed class MigrationAndSchemaTests(PostgreSqlContainerFixture fixture) 
             "churn_predictions",
             "prediction_outcomes",
             "intervention_recommendations",
-            "intervention_events"
+            "intervention_events",
+            "user_sessions",
+            "user_session_refresh_tokens"
         ];
 
         Assert.Equal(

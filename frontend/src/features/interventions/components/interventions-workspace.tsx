@@ -827,8 +827,15 @@ export function InterventionsWorkspace({
                               </p>
                             </div>
                           </TableCell>
-                          <TableCell className="font-mono text-xs text-muted-foreground">
-                            {item.ruleCode}
+                          <TableCell className="max-w-[220px]">
+                            <div className="space-y-0.5">
+                              <p className="truncate text-xs font-medium text-foreground">
+                                {item.recommendationTitle ?? item.recommendationType}
+                              </p>
+                              <p className="truncate font-mono text-[11px] text-muted-foreground">
+                                {item.recommendationType} · {item.ruleCode}
+                              </p>
+                            </div>
                           </TableCell>
                           <TableCell>
                             <StatusBadge

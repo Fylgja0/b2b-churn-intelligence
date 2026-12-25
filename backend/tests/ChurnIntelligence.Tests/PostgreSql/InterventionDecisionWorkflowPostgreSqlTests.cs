@@ -160,7 +160,7 @@ public sealed class InterventionDecisionWorkflowPostgreSqlTests(PostgreSqlContai
             Assert.Equal([predAIds[0], predAIds[1]], top20Recs.Select(r => r.ChurnPredictionId).ToArray());
             Assert.All(top20Recs, r =>
             {
-                Assert.Equal(InterventionRecommendationTypes.RetentionReview, r.RecommendationType);
+                Assert.True(InterventionRecommendationTypes.IsValid(r.RecommendationType));
                 Assert.Equal(20m, r.TopKCutoffPct);
                 Assert.NotNull(r.RuleContext);
                 using var doc = JsonDocument.Parse(r.RuleContext!);
@@ -168,6 +168,11 @@ public sealed class InterventionDecisionWorkflowPostgreSqlTests(PostgreSqlContai
                 Assert.Equal(20, doc.RootElement.GetProperty("capacity_pct").GetInt32());
                 Assert.Equal(10, doc.RootElement.GetProperty("total_scored").GetInt32());
                 Assert.Equal(2, doc.RootElement.GetProperty("selected_count").GetInt32());
+                Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("matched_rule_code").GetString()));
+                Assert.True(InterventionRecommendationPriorityLevels.IsValid(doc.RootElement.GetProperty("priority_level").GetString()));
+                Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("title_tr").GetString()));
+                Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("reason_tr").GetString()));
+                Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("suggested_action_tr").GetString()));
             });
 
             targetRecId = top20Recs[0].Id;

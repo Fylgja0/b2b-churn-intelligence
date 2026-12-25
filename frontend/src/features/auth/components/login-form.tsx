@@ -19,9 +19,10 @@ import {
   AUTH_NETWORK_ERROR_MESSAGE,
   LOGIN_TIMEOUT_ERROR_MESSAGE,
   parseAuthApiError,
-  validateAuthSuccessResponse,
+  parseAuthSuccessResponse,
   type AuthFieldErrors,
 } from "@/features/auth/lib/auth-error-mapper";
+import { persistSessionMetadata } from "@/features/auth/lib/session-activity";
 import {
   formatZodFieldErrors,
   loginSchema,
@@ -118,15 +119,16 @@ export function LoginForm({
         return;
       }
 
-      const validationError = await validateAuthSuccessResponse(response, 200);
+      const parsedSuccess = await parseAuthSuccessResponse(response, 200);
       if (!isMountedRef.current) {
         return;
       }
-      if (validationError) {
-        setFormError(validationError);
+      if (!parsedSuccess.ok) {
+        setFormError(parsedSuccess.error);
         return;
       }
 
+      persistSessionMetadata(parsedSuccess.data.session);
       router.replace("/tenants");
       router.refresh();
     } catch {

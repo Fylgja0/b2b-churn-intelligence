@@ -299,7 +299,9 @@ public sealed class DemoInterventionPreviewTests
             Assert.True(dto.IsPreviewOnly);
             Assert.True(dto.IsDemo);
             Assert.Equal("historical_demo", dto.RunType);
-            Assert.Equal("retention_review", dto.RecommendationType);
+            Assert.True(
+                InterventionRecommendationTypes.IsValid(dto.RecommendationType)
+                || dto.RecommendationType == InterventionRecommendationTypes.RuleBasedMixed);
             Assert.Equal($"TOP_K_{pct}_PERCENT", dto.RuleCode);
             Assert.Equal(TopKDecisionEngine.CalculateTargetCount(20, pct), dto.SelectedCount);
             Assert.Equal(dto.SelectedCount, dto.Items.Count);
@@ -310,7 +312,12 @@ public sealed class DemoInterventionPreviewTests
             Assert.All(dto.Items, item =>
             {
                 Assert.True(item.IsReadOnlyPreview);
-                Assert.Equal("retention_review", item.RecommendationType);
+                Assert.True(InterventionRecommendationTypes.IsValid(item.RecommendationType));
+                Assert.True(InterventionRecommendationPriorityLevels.IsValid(item.PriorityLevel));
+                Assert.False(string.IsNullOrWhiteSpace(item.MatchedRuleCode));
+                Assert.False(string.IsNullOrWhiteSpace(item.RecommendationTitle));
+                Assert.False(string.IsNullOrWhiteSpace(item.RecommendationReason));
+                Assert.False(string.IsNullOrWhiteSpace(item.SuggestedAction));
             });
         }
 

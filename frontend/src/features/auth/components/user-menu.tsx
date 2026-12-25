@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { broadcastLogoutAcrossTabs } from "@/features/auth/components/session-activity-monitor";
 
 export interface UserMenuProps {
   userEmail: string;
@@ -73,6 +74,7 @@ export function UserMenu({ userEmail }: UserMenuProps) {
         return;
       }
 
+      broadcastLogoutAcrossTabs("logout");
       router.replace("/login");
       router.refresh();
     } catch {

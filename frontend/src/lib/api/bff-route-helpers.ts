@@ -6,8 +6,13 @@ import {
   clearAuthCookies,
   getAccessTokenCookie,
   getActiveTenantCookie,
+  getRefreshIdempotencyKeyCookie,
+  getRefreshTokenCookie,
+  setAccessTokenCookie,
+  setRefreshTokenCookie,
 } from "@/lib/auth/cookies";
 import { validateCsrfOrigin } from "@/lib/auth/csrf";
+import { refreshWithBackend } from "@/lib/auth/session";
 import { tenantIdSchema } from "@/lib/validation/tenant-schemas";
 import type { ApiErrorResponse } from "@/types/auth";
 
@@ -36,7 +41,33 @@ export async function requireBffSessionAndTenant(): Promise<
   | { ok: true; accessToken: string; tenantId: string }
   | { ok: false; response: NextResponse<ApiErrorResponse> }
 > {
-  const accessToken = await getAccessTokenCookie();
+  let accessToken = await getAccessTokenCookie();
+  if (!accessToken) {
+    const [refreshToken, idempotencyKey] = await Promise.all([
+      getRefreshTokenCookie(),
+      getRefreshIdempotencyKeyCookie(),
+    ]);
+    if (refreshToken) {
+      try {
+        const refreshed = await refreshWithBackend(
+          refreshToken,
+          undefined,
+          idempotencyKey ?? undefined
+        );
+        await setAccessTokenCookie(refreshed.accessToken, refreshed.expiresAt);
+        await setRefreshTokenCookie(
+          refreshed.refreshToken,
+          refreshed.absoluteExpiresAt
+        );
+        accessToken = refreshed.accessToken;
+      } catch (error) {
+        if (error instanceof BackendApiError && error.status === 401) {
+          await clearAuthCookies();
+        }
+      }
+    }
+  }
+
   if (!accessToken) {
     return {
       ok: false,

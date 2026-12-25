@@ -13,7 +13,7 @@ public sealed class JwtTokenService(
     private readonly JwtOptions _options = jwtOptions.Value;
     private readonly TimeProvider _timeProvider = timeProvider;
 
-    public AccessTokenResult GenerateToken(Guid userId, string email)
+    public AccessTokenResult GenerateToken(Guid userId, string email, Guid? sessionId = null)
     {
         if (userId == Guid.Empty)
         {
@@ -25,6 +25,11 @@ public sealed class JwtTokenService(
             throw new ArgumentException("Email is required for token generation.", nameof(email));
         }
 
+        if (sessionId.HasValue && sessionId.Value == Guid.Empty)
+        {
+            throw new ArgumentException("SessionId cannot be Guid.Empty when provided.", nameof(sessionId));
+        }
+
         var now = _timeProvider.GetUtcNow();
         var expiresAt = now.AddMinutes(_options.AccessTokenMinutes);
 
@@ -32,12 +37,17 @@ public sealed class JwtTokenService(
         var signingKey = new SymmetricSecurityKey(keyBytes);
         var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);
 
-        var claims = new Claim[]
+        var claims = new List<Claim>(4)
         {
             new(JwtRegisteredClaimNames.Sub, userId.ToString()),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new(JwtRegisteredClaimNames.Email, email)
         };
+
+        if (sessionId.HasValue)
+        {
+            claims.Add(new Claim(JwtRegisteredClaimNames.Sid, sessionId.Value.ToString()));
+        }
 
         var token = new JwtSecurityToken(
             issuer: _options.Issuer,

@@ -38,6 +38,8 @@ public sealed class AppDbContext
     public DbSet<InterventionRecommendation> InterventionRecommendations => Set<InterventionRecommendation>();
     public DbSet<InterventionEvent> InterventionEvents => Set<InterventionEvent>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<UserSessionRefreshToken> UserSessionRefreshTokens => Set<UserSessionRefreshToken>();
 
     internal IDisposable BeginProvisioningScope()
     {

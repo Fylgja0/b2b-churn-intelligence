@@ -12,7 +12,6 @@ public sealed class DemoInterventionPreviewService(
     ITenantContext tenantContext) : IDemoInterventionPreviewService
 {
     private const string CompletedStatus = "completed";
-    private const string DefaultRecommendationType = "retention_review";
 
     public async Task<DemoRecommendationPreviewResult> PreviewTopKAsync(
         Guid predictionRunId,
@@ -39,6 +38,7 @@ public sealed class DemoInterventionPreviewService(
                 predictionRun.RunType,
                 predictionRun.Status,
                 predictionRun.TotalScored,
+                RunObservationDate = predictionRun.ObservationDate,
                 ModelVersion = modelVersion.Version,
                 modelVersion.ObservationDate,
                 modelVersion.DatasetCutoffDate,
@@ -97,7 +97,8 @@ public sealed class DemoInterventionPreviewService(
                 account.Region,
                 subscription.PlanName,
                 subscription.MrrAmount,
-                subscription.Seats
+                subscription.Seats,
+                subscription.SubscriptionStartDate
             })
             .ToListAsync(cancellationToken);
 
@@ -114,12 +115,32 @@ public sealed class DemoInterventionPreviewService(
         }
 
         var rowByPredictionId = predictionRows.ToDictionary(r => r.Id);
+        var effectiveObservationDate = run.RunObservationDate != default
+            ? run.RunObservationDate
+            : run.ObservationDate;
 
         var items = new List<DemoRecommendationPreviewItemDto>(selection.SelectedPredictions.Count);
+        var distinctTypes = new HashSet<string>(StringComparer.Ordinal);
+
         for (var i = 0; i < selection.SelectedPredictions.Count; i++)
         {
             var selected = selection.SelectedPredictions[i];
             var row = rowByPredictionId[selected.PredictionId];
+            var tenureDays = InterventionRecommendationRuleEngine.ComputeTenureDays(
+                effectiveObservationDate,
+                row.SubscriptionStartDate);
+
+            var decision = InterventionRecommendationRuleEngine.Evaluate(
+                new InterventionRecommendationInput(
+                    ChurnProbability: row.ChurnProbability,
+                    Segment: row.Segment,
+                    MrrAmount: row.MrrAmount,
+                    PlanName: row.PlanName,
+                    Seats: row.Seats,
+                    Region: row.Region,
+                    SubscriptionTenureDays: tenureDays));
+
+            distinctTypes.Add(decision.RecommendationType);
 
             items.Add(new DemoRecommendationPreviewItemDto(
                 PriorityRank: i + 1,
@@ -135,10 +156,19 @@ public sealed class DemoInterventionPreviewService(
                 MrrAmount: row.MrrAmount,
                 Seats: row.Seats,
                 ChurnProbability: row.ChurnProbability,
-                RecommendationType: DefaultRecommendationType,
+                RecommendationType: decision.RecommendationType,
                 RuleCode: selection.RuleCode,
-                IsReadOnlyPreview: true));
+                IsReadOnlyPreview: true,
+                MatchedRuleCode: decision.MatchedRuleCode,
+                PriorityLevel: decision.PriorityLevel,
+                RecommendationTitle: decision.TitleTr,
+                RecommendationReason: decision.ReasonTr,
+                SuggestedAction: decision.SuggestedActionTr));
         }
+
+        var summaryRecommendationType = distinctTypes.Count == 1
+            ? distinctTypes.First()
+            : InterventionRecommendationTypes.RuleBasedMixed;
 
         return new DemoRecommendationPreviewResult(
             Succeeded: true,
@@ -160,7 +190,7 @@ public sealed class DemoInterventionPreviewService(
                 TotalScored: selection.TotalScored,
                 SelectedCount: selection.SelectedCount,
                 CutoffProbability: selection.CutoffProbability,
-                RecommendationType: DefaultRecommendationType,
+                RecommendationType: summaryRecommendationType,
                 Items: items));
     }
 

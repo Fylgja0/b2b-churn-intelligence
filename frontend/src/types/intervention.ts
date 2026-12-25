@@ -73,6 +73,11 @@ export interface InterventionRecommendationDto {
   recommendedAt: string;
   updatedAt: string;
   prediction: InterventionRecommendationPredictionSummaryDto;
+  matchedRuleCode?: string;
+  priorityLevel?: string;
+  recommendationTitle?: string;
+  recommendationReason?: string;
+  suggestedAction?: string;
 }
 
 export interface PagedInterventionRecommendationsResponse {
@@ -165,6 +170,11 @@ export interface DemoRecommendationPreviewItemDto {
   recommendationType: string;
   ruleCode: string;
   isReadOnlyPreview: boolean;
+  matchedRuleCode?: string;
+  priorityLevel?: string;
+  recommendationTitle?: string;
+  recommendationReason?: string;
+  suggestedAction?: string;
 }
 
 export interface DemoRecommendationPreviewDto {

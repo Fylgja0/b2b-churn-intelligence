@@ -14,6 +14,10 @@ export const BACKEND_API_PATHS = {
   authConfig: "/api/auth/config",
   authLogin: "/api/auth/login",
   authRegister: "/api/auth/register",
+  authRefresh: "/api/auth/refresh",
+  authActivity: "/api/auth/activity",
+  authLogout: "/api/auth/logout",
+  authLogoutAll: "/api/auth/logout-all",
   authForgotPassword: "/api/auth/forgot-password",
   authResetPassword: "/api/auth/reset-password",
   authMe: "/api/auth/me",
@@ -337,6 +341,7 @@ export interface BackendFetchOptions {
   accessToken?: string;
   tenantId?: string;
   clientIp?: string;
+  idempotencyKey?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
 }
@@ -372,6 +377,10 @@ export async function backendFetchJson<T = unknown>(
   if (bffSecret && options.clientIp?.trim()) {
     headers.set("X-Churn-Client-Ip", options.clientIp.trim());
     headers.set("X-Churn-Bff-Secret", bffSecret);
+  }
+
+  if (options.idempotencyKey?.trim()) {
+    headers.set("X-Idempotency-Key", options.idempotencyKey.trim());
   }
 
   return executeBackendFetch<T>(path, {

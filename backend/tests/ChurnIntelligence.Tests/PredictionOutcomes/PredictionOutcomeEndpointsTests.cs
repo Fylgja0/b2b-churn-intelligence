@@ -467,9 +467,14 @@ public sealed class PredictionOutcomeEndpointsTests
         var url = $"/api/prediction-runs/{runId}/predictions/{predId}/outcome";
 
         timeProvider.SetUtcNow(new DateTimeOffset(9999, 12, 31, 0, 0, 0, TimeSpan.Zero));
+        var futureLoginRes = await client.PostAsJsonAsync(
+            "/api/auth/login",
+            new LoginRequest("owner@acme.io", "correct horse battery staple"));
+        Assert.Equal(HttpStatusCode.OK, futureLoginRes.StatusCode);
+        var futureOwner = (await futureLoginRes.Content.ReadFromJsonAsync<AuthResponse>())!;
 
         using var negReq = CreateTenantRequestMessage(
-            HttpMethod.Post, url, owner.AccessToken, tenant.TenantId,
+            HttpMethod.Post, url, futureOwner.AccessToken, tenant.TenantId,
             new CreatePredictionOutcomeRequest(false, null, "historical_dataset"));
         var negRes = await client.SendAsync(negReq);
         Assert.Equal(HttpStatusCode.BadRequest, negRes.StatusCode);
@@ -478,7 +483,7 @@ public sealed class PredictionOutcomeEndpointsTests
         Assert.Contains("representable", negBody);
 
         using var posReq = CreateTenantRequestMessage(
-            HttpMethod.Post, url, owner.AccessToken, tenant.TenantId,
+            HttpMethod.Post, url, futureOwner.AccessToken, tenant.TenantId,
             new CreatePredictionOutcomeRequest(true, DateOnly.MaxValue, "crm_sync"));
         var posRes = await client.SendAsync(posReq);
         Assert.Equal(HttpStatusCode.BadRequest, posRes.StatusCode);
@@ -508,9 +513,14 @@ public sealed class PredictionOutcomeEndpointsTests
         var url = $"/api/prediction-runs/{runId}/predictions/{predId}/outcome";
 
         timeProvider.SetUtcNow(new DateTimeOffset(9999, 12, 31, 0, 0, 0, TimeSpan.Zero));
+        var futureLoginRes = await client.PostAsJsonAsync(
+            "/api/auth/login",
+            new LoginRequest("owner@acme.io", "correct horse battery staple"));
+        Assert.Equal(HttpStatusCode.OK, futureLoginRes.StatusCode);
+        var futureOwner = (await futureLoginRes.Content.ReadFromJsonAsync<AuthResponse>())!;
 
         using var negReq = CreateTenantRequestMessage(
-            HttpMethod.Post, url, owner.AccessToken, tenant.TenantId,
+            HttpMethod.Post, url, futureOwner.AccessToken, tenant.TenantId,
             new CreatePredictionOutcomeRequest(false, null, "historical_dataset"));
         var negRes = await client.SendAsync(negReq);
         Assert.Equal(HttpStatusCode.BadRequest, negRes.StatusCode);
@@ -519,7 +529,7 @@ public sealed class PredictionOutcomeEndpointsTests
         Assert.Contains("representable", negBody);
 
         using var posReq = CreateTenantRequestMessage(
-            HttpMethod.Post, url, owner.AccessToken, tenant.TenantId,
+            HttpMethod.Post, url, futureOwner.AccessToken, tenant.TenantId,
             new CreatePredictionOutcomeRequest(true, DateOnly.MaxValue, "crm_sync"));
         var posRes = await client.SendAsync(posReq);
         Assert.Equal(HttpStatusCode.Created, posRes.StatusCode);

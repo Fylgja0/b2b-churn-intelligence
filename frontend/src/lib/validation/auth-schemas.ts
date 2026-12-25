@@ -80,8 +80,21 @@ export const authUserResponseSchema: z.ZodType<AuthUserResponse> = z.object({
   createdAt: z.string().min(1),
 });
 
+export const sessionMetadataSchema = z.object({
+  accessTokenExpiresAt: z.string().min(1),
+  idleExpiresAt: z.string().min(1),
+  absoluteExpiresAt: z.string().min(1),
+});
+
+export const sessionActivityResponseSchema = z.object({
+  lastActivityAt: z.string().min(1),
+  idleExpiresAt: z.string().min(1),
+  absoluteExpiresAt: z.string().min(1),
+});
+
 export const sessionResponseSchema: z.ZodType<SessionResponse> = z.object({
   user: authUserResponseSchema,
+  session: sessionMetadataSchema.optional(),
 });
 
 export const backendAuthResponseSchema: z.ZodType<BackendAuthResponse> =
@@ -92,6 +105,10 @@ export const backendAuthResponseSchema: z.ZodType<BackendAuthResponse> =
     }),
     expiresAt: z.string().min(1),
     user: authUserResponseSchema,
+    refreshToken: z.string().min(1),
+    sessionId: z.string().min(1),
+    idleExpiresAt: z.string().min(1),
+    absoluteExpiresAt: z.string().min(1),
   });
 
 export function formatZodFieldErrors(

@@ -3,10 +3,13 @@ import { extractIncomingClientIp } from "@/lib/api/backend-client";
 import { toApiErrorResponse } from "@/lib/api/backend-errors";
 import {
   clearActiveTenantCookie,
+  generateRefreshIdempotencyKey,
   setAccessTokenCookie,
+  setRefreshIdempotencyKeyCookie,
+  setRefreshTokenCookie,
 } from "@/lib/auth/cookies";
 import { validateCsrfOrigin } from "@/lib/auth/csrf";
-import { registerWithBackend } from "@/lib/auth/session";
+import { buildSessionMetadata, registerWithBackend } from "@/lib/auth/session";
 import {
   formatZodFieldErrors,
   registerSchema,
@@ -58,9 +61,20 @@ export async function POST(
     );
     await clearActiveTenantCookie();
     await setAccessTokenCookie(authResponse.accessToken, authResponse.expiresAt);
+    await setRefreshTokenCookie(
+      authResponse.refreshToken,
+      authResponse.absoluteExpiresAt
+    );
+    await setRefreshIdempotencyKeyCookie(
+      generateRefreshIdempotencyKey(),
+      authResponse.absoluteExpiresAt
+    );
 
     return NextResponse.json(
-      { user: authResponse.user },
+      {
+        user: authResponse.user,
+        session: buildSessionMetadata(authResponse),
+      },
       { status: 201, headers: NO_STORE_HEADERS }
     );
   } catch (error) {

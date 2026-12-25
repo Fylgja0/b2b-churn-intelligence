@@ -6,5 +6,5 @@ public sealed record AccessTokenResult(
 
 public interface IJwtTokenService
 {
-    AccessTokenResult GenerateToken(Guid userId, string email);
+    AccessTokenResult GenerateToken(Guid userId, string email, Guid? sessionId = null);
 }

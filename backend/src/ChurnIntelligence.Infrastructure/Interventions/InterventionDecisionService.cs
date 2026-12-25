@@ -59,6 +59,8 @@ public sealed class InterventionDecisionService(
                     r.Status,
                     r.TotalScored,
                     r.RunType,
+                    r.ObservationDate,
+                    ModelObservationDate = mv.ObservationDate,
                     ModelValidationStatus = mv.ValidationStatus
                 })
             .SingleOrDefaultAsync(cancellationToken);
@@ -141,17 +143,33 @@ public sealed class InterventionDecisionService(
                 expectedPredictionIds);
         }
 
-        var now = timeProvider.GetUtcNow();
-        var ruleContextJson = JsonSerializer.Serialize(
-            new TopKRuleContextSnapshot(
-                Policy: InterventionRecommendationRuleCodes.TopKPolicyName,
-                PolicyVersion: InterventionRecommendationRuleCodes.TopKPolicyVersion,
-                CapacityPct: selection.CapacityPct,
-                TotalScored: selection.TotalScored,
-                SelectedCount: selection.SelectedCount,
-                CutoffProbability: selection.CutoffProbability),
-            SerializerOptions);
+        var selectedContextRows = await (
+                from p in dbContext.ChurnPredictions.AsNoTracking()
+                join s in dbContext.Subscriptions.AsNoTracking()
+                    on new { p.TenantId, p.SubscriptionId }
+                    equals new { s.TenantId, SubscriptionId = s.Id }
+                join a in dbContext.Accounts.AsNoTracking()
+                    on new { s.TenantId, s.AccountId }
+                    equals new { a.TenantId, AccountId = a.Id }
+                where p.PredictionRunId == command.PredictionRunId
+                    && expectedPredictionIds.Contains(p.Id)
+                select new
+                {
+                    PredictionId = p.Id,
+                    a.Segment,
+                    a.Region,
+                    s.PlanName,
+                    s.MrrAmount,
+                    s.Seats,
+                    s.SubscriptionStartDate
+                })
+            .ToDictionaryAsync(x => x.PredictionId, cancellationToken);
 
+        var effectiveObservationDate = run.ObservationDate != default
+            ? run.ObservationDate
+            : run.ModelObservationDate;
+
+        var now = timeProvider.GetUtcNow();
         var recommendations = new List<InterventionRecommendation>(selection.SelectedCount);
         var createdEvents = new List<InterventionEvent>(selection.SelectedCount);
 
@@ -167,13 +185,32 @@ public sealed class InterventionDecisionService(
             var candidate = selection.SelectedPredictions[i];
             var recommendationId = recommendationIds[i];
 
+            selectedContextRows.TryGetValue(candidate.PredictionId, out var row);
+            var tenureDays = row is not null
+                ? InterventionRecommendationRuleEngine.ComputeTenureDays(
+                    effectiveObservationDate,
+                    row.SubscriptionStartDate)
+                : null;
+
+            var decision = InterventionRecommendationRuleEngine.Evaluate(
+                new InterventionRecommendationInput(
+                    ChurnProbability: candidate.ChurnProbability,
+                    Segment: row?.Segment,
+                    MrrAmount: row?.MrrAmount ?? 0m,
+                    PlanName: row?.PlanName,
+                    Seats: row?.Seats,
+                    Region: row?.Region,
+                    SubscriptionTenureDays: tenureDays));
+
+            var ruleContextJson = InterventionRuleContextCodec.Serialize(selection, decision);
+
             recommendations.Add(new InterventionRecommendation
             {
                 Id = recommendationId,
                 TenantId = tenantId,
                 ChurnPredictionId = candidate.PredictionId,
                 AssignedToUserId = null,
-                RecommendationType = InterventionRecommendationTypes.RetentionReview,
+                RecommendationType = decision.RecommendationType,
                 RuleCode = ruleCode,
                 PriorityRank = candidate.RankPosition,
                 TopKCutoffPct = selection.CapacityPct,
@@ -614,14 +651,6 @@ public sealed class InterventionDecisionService(
 
         return tenantId;
     }
-
-    private sealed record TopKRuleContextSnapshot(
-        [property: JsonPropertyName("policy")] string Policy,
-        [property: JsonPropertyName("policy_version")] string PolicyVersion,
-        [property: JsonPropertyName("capacity_pct")] int CapacityPct,
-        [property: JsonPropertyName("total_scored")] int TotalScored,
-        [property: JsonPropertyName("selected_count")] int SelectedCount,
-        [property: JsonPropertyName("cutoff_probability")] decimal CutoffProbability);
 
     private sealed record CreatedEventPayload(
         [property: JsonPropertyName("rule_code")] string RuleCode,

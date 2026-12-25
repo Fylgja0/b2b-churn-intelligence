@@ -40,7 +40,12 @@ public sealed record InterventionRecommendationDto(
     string? RuleContext,
     DateTimeOffset RecommendedAt,
     DateTimeOffset UpdatedAt,
-    InterventionRecommendationPredictionSummaryDto Prediction);
+    InterventionRecommendationPredictionSummaryDto Prediction,
+    string MatchedRuleCode,
+    string PriorityLevel,
+    string RecommendationTitle,
+    string RecommendationReason,
+    string SuggestedAction);
 
 public sealed record ListInterventionRecommendationsQuery(
     Guid PredictionRunId,

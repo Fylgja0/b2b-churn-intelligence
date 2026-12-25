@@ -26,6 +26,16 @@ public sealed class AuthSecurityOptions
     /// </summary>
     public int WindowSeconds { get; set; } = 60;
 
+    /// <summary>
+    /// Maximum session refresh/activity/logout requests permitted per client IP within RefreshWindowSeconds.
+    /// </summary>
+    public int RefreshPermitLimit { get; set; } = 60;
+
+    /// <summary>
+    /// Fixed window duration in seconds for the auth-refresh rate limiting policy.
+    /// </summary>
+    public int RefreshWindowSeconds { get; set; } = 60;
+
     public bool IsPublicRegistrationAllowed(bool isProduction) =>
         AllowPublicRegistration ?? !isProduction;
 }

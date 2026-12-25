@@ -124,7 +124,7 @@ export function DemoRecommendationsPreview({
               </Badge>
               <Badge variant="secondary" className="font-mono text-xs">
                 <Eye className="mr-1 size-3" aria-hidden="true" />
-                Kaydedilmez · retention_review
+                Kaydedilmez · Kural Tabanlı Öneri
               </Badge>
             </div>
             <CardTitle className="text-lg font-semibold tracking-tight">
@@ -132,10 +132,11 @@ export function DemoRecommendationsPreview({
             </CardTitle>
             <CardDescription className="text-xs leading-relaxed">
               Bu ekran yalnızca tamamlanmış <code>historical_demo</code>{" "}
-              çalıştırması için Top-K karar motorunun önceliklendirdiği elde
-              tutma inceleme önerilerini salt okunur olarak gösterir.
-              Veritabanına öneri veya olay kaydı yazılmaz; atama, durum
-              değişikliği, müşteri iletişimi ve sonuç kaydı kapalıdır.
+              çalıştırması için Top-K karar motorunun önceliklendirdiği ve
+              açıklanabilir kural motorunun sınıflandırdığı önerileri salt
+              okunur olarak gösterir. Veritabanına öneri veya olay kaydı
+              yazılmaz; atama, durum değişikliği, müşteri iletişimi ve sonuç
+              kaydı kapalıdır.
             </CardDescription>
           </div>
 
@@ -180,7 +181,7 @@ export function DemoRecommendationsPreview({
               </p>
             </div>
             <div className="rounded-md border border-border/60 bg-background/80 px-3 py-2">
-              <p className="text-muted-foreground">Kural & Öneri Türü</p>
+              <p className="text-muted-foreground">Politika & Kural</p>
               <p className="mt-0.5 font-mono font-medium text-foreground">
                 {preview.ruleCode} · {preview.recommendationType}
               </p>
@@ -222,8 +223,8 @@ export function DemoRecommendationsPreview({
                     <TableHead>Müşteri / Abonelik</TableHead>
                     <TableHead>Plan & MRR</TableHead>
                     <TableHead>Kayıp Olasılığı</TableHead>
-                    <TableHead>Öneri Türü</TableHead>
-                    <TableHead>Mod</TableHead>
+                    <TableHead>Öneri & Öncelik</TableHead>
+                    <TableHead className="min-w-[260px]">Gerekçe & Önerilen Aksiyon</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -258,14 +259,55 @@ export function DemoRecommendationsPreview({
                         {formatProbability(item.churnProbability)}
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline" className="font-mono text-xs">
-                          {item.recommendationType}
-                        </Badge>
+                        <div className="space-y-1">
+                          <p className="text-xs font-semibold text-foreground">
+                            {item.recommendationTitle ?? item.recommendationType}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <Badge variant="outline" className="font-mono text-[10px]">
+                              {item.recommendationType}
+                            </Badge>
+                            {item.priorityLevel ? (
+                              <Badge
+                                variant={
+                                  item.priorityLevel === "critical"
+                                    ? "destructive"
+                                    : "secondary"
+                                }
+                                className="text-[10px]"
+                              >
+                                {item.priorityLevel === "critical"
+                                  ? "Kritik"
+                                  : item.priorityLevel === "high"
+                                    ? "Yüksek"
+                                    : item.priorityLevel === "medium"
+                                      ? "Orta"
+                                      : "Standart"}
+                              </Badge>
+                            ) : null}
+                          </div>
+                        </div>
                       </TableCell>
                       <TableCell>
-                        <span className="text-xs text-muted-foreground">
-                          Salt okunur önizleme
-                        </span>
+                        <div className="space-y-1 text-xs leading-relaxed">
+                          {item.recommendationReason ? (
+                            <p className="text-foreground">
+                              {item.recommendationReason}
+                            </p>
+                          ) : null}
+                          {item.suggestedAction ? (
+                            <p className="text-muted-foreground">
+                              <span className="font-medium text-foreground">
+                                Aksiyon:
+                              </span>{" "}
+                              {item.suggestedAction}
+                            </p>
+                          ) : (
+                            <span className="text-muted-foreground">
+                              Salt okunur önizleme
+                            </span>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}

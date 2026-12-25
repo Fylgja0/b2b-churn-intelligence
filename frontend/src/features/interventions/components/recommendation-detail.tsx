@@ -661,11 +661,11 @@ export function RecommendationDetail({
             <p className="text-xs font-medium text-muted-foreground">
               Kural ve Kapasite
             </p>
-            <p className="font-mono text-xs font-semibold text-foreground">
-              {rec.ruleCode}
+            <p className="text-xs font-semibold text-foreground">
+              {rec.recommendationTitle ?? rec.recommendationType}
             </p>
-            <p className="text-xs text-muted-foreground">
-              Tür: {rec.recommendationType}
+            <p className="font-mono text-[11px] text-muted-foreground">
+              {rec.recommendationType} · {rec.ruleCode}
               {rec.topKCutoffPct !== null ? ` • Top-%${rec.topKCutoffPct}` : ""}
             </p>
           </CardContent>
@@ -685,6 +685,59 @@ export function RecommendationDetail({
           </CardContent>
         </Card>
       </div>
+
+      {rec.recommendationReason || rec.suggestedAction ? (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-base">
+                {rec.recommendationTitle ?? "Müdahale Öneri Gerekçesi"}
+              </CardTitle>
+              <div className="flex items-center gap-2 text-xs">
+                {rec.priorityLevel ? (
+                  <span className="rounded-md border border-border bg-muted/50 px-2 py-0.5 font-medium text-foreground">
+                    Öncelik:{" "}
+                    {rec.priorityLevel === "critical"
+                      ? "Kritik"
+                      : rec.priorityLevel === "high"
+                        ? "Yüksek"
+                        : rec.priorityLevel === "medium"
+                          ? "Orta"
+                          : "Standart"}
+                  </span>
+                ) : null}
+                {rec.matchedRuleCode ? (
+                  <span className="font-mono text-muted-foreground">
+                    {rec.matchedRuleCode}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="grid gap-4 text-sm sm:grid-cols-2">
+            {rec.recommendationReason ? (
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Öneri Gerekçesi
+                </p>
+                <p className="leading-relaxed text-foreground">
+                  {rec.recommendationReason}
+                </p>
+              </div>
+            ) : null}
+            {rec.suggestedAction ? (
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Önerilen Aksiyon
+                </p>
+                <p className="leading-relaxed text-foreground">
+                  {rec.suggestedAction}
+                </p>
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>

@@ -8,6 +8,7 @@ import {
 import {
   getAccessTokenCookie,
   getActiveTenantCookie,
+  getRefreshTokenCookie,
 } from "@/lib/auth/cookies";
 import { fetchSessionUserByToken } from "@/lib/auth/session";
 import { listUserTenants, verifyTenantContext } from "@/lib/tenants/service";
@@ -25,6 +26,9 @@ export type RequestSessionResult =
       accessToken: string;
     }
   | {
+      status: "refresh-required";
+    }
+  | {
       status: "unauthenticated";
     }
   | {
@@ -37,6 +41,9 @@ export type DashboardAccessResult =
       user: AuthUserResponse;
       tenantContext: TenantContextResponse;
       tenant: TenantSummaryResponse;
+    }
+  | {
+      status: "refresh-required";
     }
   | {
       status: "unauthenticated";
@@ -52,7 +59,10 @@ export type DashboardAccessResult =
 export async function resolveRequestSession(): Promise<RequestSessionResult> {
   const accessToken = await getAccessTokenCookie();
   if (!accessToken) {
-    return { status: "unauthenticated" };
+    const refreshToken = await getRefreshTokenCookie();
+    return refreshToken
+      ? { status: "refresh-required" }
+      : { status: "unauthenticated" };
   }
 
   try {
@@ -65,7 +75,10 @@ export async function resolveRequestSession(): Promise<RequestSessionResult> {
   } catch (error) {
     if (error instanceof BackendApiError) {
       if (error.status === 401) {
-        return { status: "unauthenticated" };
+        const refreshToken = await getRefreshTokenCookie();
+        return refreshToken
+          ? { status: "refresh-required" }
+          : { status: "unauthenticated" };
       }
 
       return { status: "unavailable" };

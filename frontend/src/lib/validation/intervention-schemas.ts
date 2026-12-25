@@ -179,6 +179,11 @@ export const interventionRecommendationDtoSchema: z.ZodType<InterventionRecommen
     recommendedAt: isoDateTimeOffsetField,
     updatedAt: isoDateTimeOffsetField,
     prediction: interventionRecommendationPredictionSummarySchema,
+    matchedRuleCode: z.string().min(1).optional(),
+    priorityLevel: z.string().min(1).optional(),
+    recommendationTitle: z.string().min(1).optional(),
+    recommendationReason: z.string().min(1).optional(),
+    suggestedAction: z.string().min(1).optional(),
   });
 
 export const pagedInterventionRecommendationsResponseSchema: z.ZodType<PagedInterventionRecommendationsResponse> =
@@ -431,6 +436,11 @@ export const demoRecommendationPreviewItemSchema = z.object({
   recommendationType: z.string().min(1),
   ruleCode: z.string().min(1),
   isReadOnlyPreview: z.literal(true),
+  matchedRuleCode: z.string().min(1).optional(),
+  priorityLevel: z.string().min(1).optional(),
+  recommendationTitle: z.string().min(1).optional(),
+  recommendationReason: z.string().min(1).optional(),
+  suggestedAction: z.string().min(1).optional(),
 });
 
 export const demoRecommendationPreviewSchema = z.object({

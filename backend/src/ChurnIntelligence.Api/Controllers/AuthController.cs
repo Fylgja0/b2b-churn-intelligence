@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text;
 using ChurnIntelligence.Application.Abstractions.Authentication;
 using ChurnIntelligence.Application.Abstractions.Email;
+using ChurnIntelligence.Domain.Entities;
 using ChurnIntelligence.Infrastructure.Authentication;
 using ChurnIntelligence.Infrastructure.Email;
 using ChurnIntelligence.Infrastructure.Identity;
@@ -25,6 +26,7 @@ public sealed class AuthController(
     UserManager<AppUser> userManager,
     SignInManager<AppUser> signInManager,
     IJwtTokenService jwtTokenService,
+    ISessionService sessionService,
     IEmailSender emailSender,
     IOptions<AuthSecurityOptions> authSecurityOptions,
     IOptions<EmailOptions> emailOptions,
@@ -137,8 +139,15 @@ public sealed class AuthController(
             return ValidationProblem(ModelState);
         }
 
-        var tokenResult = jwtTokenService.GenerateToken(user.Id, user.Email!);
-        var response = CreateAuthResponse(user, tokenResult);
+        var session = await sessionService.CreateSessionAsync(user.Id, cancellationToken);
+        var tokenResult = jwtTokenService.GenerateToken(user.Id, user.Email!, session.SessionId);
+        var response = CreateAuthResponse(
+            user,
+            tokenResult,
+            session.RefreshToken,
+            session.SessionId,
+            session.IdleExpiresAt,
+            session.AbsoluteExpiresAt);
 
         return CreatedAtAction(nameof(Me), response);
     }
@@ -172,8 +181,15 @@ public sealed class AuthController(
             return InvalidCredentials();
         }
 
-        var tokenResult = jwtTokenService.GenerateToken(user.Id, user.Email!);
-        return Ok(CreateAuthResponse(user, tokenResult));
+        var session = await sessionService.CreateSessionAsync(user.Id, cancellationToken);
+        var tokenResult = jwtTokenService.GenerateToken(user.Id, user.Email!, session.SessionId);
+        return Ok(CreateAuthResponse(
+            user,
+            tokenResult,
+            session.RefreshToken,
+            session.SessionId,
+            session.IdleExpiresAt,
+            session.AbsoluteExpiresAt));
     }
 
     [AllowAnonymous]
@@ -280,9 +296,169 @@ public sealed class AuthController(
 
         await userManager.ResetAccessFailedCountAsync(user);
         await userManager.SetLockoutEndDateAsync(user, null);
+        await sessionService.RevokeAllUserSessionsAsync(
+            user.Id,
+            SessionRevocationReasons.PasswordReset,
+            cancellationToken);
 
         return Ok(new ResetPasswordResponse(
             "Your password has been reset successfully. You can now sign in with your new password."));
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("auth-refresh")]
+    [HttpPost("refresh")]
+    [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> Refresh(
+        [FromBody] RefreshSessionRequest request,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (string.IsNullOrWhiteSpace(request.RefreshToken))
+        {
+            return InvalidSession();
+        }
+
+        var idempotencyKey = !string.IsNullOrWhiteSpace(request.IdempotencyKey)
+            ? request.IdempotencyKey
+            : Request.Headers["X-Idempotency-Key"].FirstOrDefault();
+
+        var refreshResult = await sessionService.RefreshSessionAsync(
+            request.RefreshToken,
+            idempotencyKey,
+            cancellationToken);
+
+        if (!refreshResult.Succeeded
+            || refreshResult.SessionId is null
+            || refreshResult.UserId is null
+            || string.IsNullOrWhiteSpace(refreshResult.RefreshToken)
+            || refreshResult.IdleExpiresAt is null
+            || refreshResult.AbsoluteExpiresAt is null)
+        {
+            return InvalidSession();
+        }
+
+        var user = await userManager.FindByIdAsync(refreshResult.UserId.Value.ToString());
+        if (user is null || string.IsNullOrWhiteSpace(user.Email))
+        {
+            await sessionService.RevokeSessionAsync(
+                refreshResult.SessionId.Value,
+                refreshResult.UserId.Value,
+                SessionRevocationReasons.Logout,
+                cancellationToken);
+            return InvalidSession();
+        }
+
+        var tokenResult = jwtTokenService.GenerateToken(
+            user.Id,
+            user.Email,
+            refreshResult.SessionId.Value);
+
+        return Ok(CreateAuthResponse(
+            user,
+            tokenResult,
+            refreshResult.RefreshToken,
+            refreshResult.SessionId.Value,
+            refreshResult.IdleExpiresAt.Value,
+            refreshResult.AbsoluteExpiresAt.Value));
+    }
+
+    [Authorize]
+    [EnableRateLimiting("auth-refresh")]
+    [HttpPost("activity")]
+    [ProducesResponseType<SessionActivityResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> Activity(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var subjectClaim = User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        var sessionClaim = User.FindFirstValue(JwtRegisteredClaimNames.Sid);
+        if (!Guid.TryParse(subjectClaim, out var userId) || userId == Guid.Empty
+            || !Guid.TryParse(sessionClaim, out var sessionId) || sessionId == Guid.Empty)
+        {
+            return InvalidSession();
+        }
+
+        var touchResult = await sessionService.TouchActivityAsync(
+            sessionId,
+            userId,
+            cancellationToken);
+
+        if (!touchResult.Succeeded
+            || touchResult.LastActivityAt is null
+            || touchResult.IdleExpiresAt is null
+            || touchResult.AbsoluteExpiresAt is null)
+        {
+            return InvalidSession();
+        }
+
+        return Ok(new SessionActivityResponse(
+            touchResult.LastActivityAt.Value,
+            touchResult.IdleExpiresAt.Value,
+            touchResult.AbsoluteExpiresAt.Value));
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("auth-refresh")]
+    [HttpPost("logout")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> Logout(
+        [FromBody] LogoutRequest? request,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!string.IsNullOrWhiteSpace(request?.RefreshToken))
+        {
+            await sessionService.RevokeByRefreshTokenAsync(
+                request.RefreshToken,
+                SessionRevocationReasons.Logout,
+                cancellationToken);
+        }
+
+        var subjectClaim = User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        var sessionClaim = User.FindFirstValue(JwtRegisteredClaimNames.Sid);
+        if (Guid.TryParse(subjectClaim, out var userId) && userId != Guid.Empty
+            && Guid.TryParse(sessionClaim, out var sessionId) && sessionId != Guid.Empty)
+        {
+            await sessionService.RevokeSessionAsync(
+                sessionId,
+                userId,
+                SessionRevocationReasons.Logout,
+                cancellationToken);
+        }
+
+        return NoContent();
+    }
+
+    [Authorize]
+    [EnableRateLimiting("auth-refresh")]
+    [HttpPost("logout-all")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> LogoutAll(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var subjectClaim = User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        if (!Guid.TryParse(subjectClaim, out var userId) || userId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        await sessionService.RevokeAllUserSessionsAsync(
+            userId,
+            SessionRevocationReasons.LogoutAll,
+            cancellationToken);
+
+        return NoContent();
     }
 
     [Authorize]
@@ -405,6 +581,16 @@ public sealed class AuthController(
         });
     }
 
+    private UnauthorizedObjectResult InvalidSession()
+    {
+        return Unauthorized(new ProblemDetails
+        {
+            Status = StatusCodes.Status401Unauthorized,
+            Title = "Session expired or invalid.",
+            Detail = "Your session is no longer valid. Please sign in again."
+        });
+    }
+
     private static bool IsDuplicateIdentityUniqueViolation(DbUpdateException exception)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)
@@ -429,7 +615,13 @@ public sealed class AuthController(
         return false;
     }
 
-    private static AuthResponse CreateAuthResponse(AppUser user, AccessTokenResult tokenResult)
+    private static AuthResponse CreateAuthResponse(
+        AppUser user,
+        AccessTokenResult tokenResult,
+        string refreshToken,
+        Guid sessionId,
+        DateTimeOffset idleExpiresAt,
+        DateTimeOffset absoluteExpiresAt)
     {
         return new AuthResponse(
             tokenResult.AccessToken,
@@ -439,7 +631,11 @@ public sealed class AuthController(
                 user.Id,
                 user.Email ?? string.Empty,
                 user.UserName ?? string.Empty,
-                user.CreatedAt));
+                user.CreatedAt),
+            refreshToken,
+            sessionId,
+            idleExpiresAt,
+            absoluteExpiresAt);
     }
 }
 
@@ -454,6 +650,18 @@ public sealed record RegisterRequest(
 public sealed record LoginRequest(
     [Required] [EmailAddress] string Email,
     [Required] string Password);
+
+public sealed record RefreshSessionRequest(
+    [Required] string RefreshToken,
+    string? IdempotencyKey = null);
+
+public sealed record LogoutRequest(
+    string? RefreshToken = null);
+
+public sealed record SessionActivityResponse(
+    DateTimeOffset LastActivityAt,
+    DateTimeOffset IdleExpiresAt,
+    DateTimeOffset AbsoluteExpiresAt);
 
 public sealed record ForgotPasswordRequest(
     [Required] [EmailAddress] string Email);
@@ -479,4 +687,8 @@ public sealed record AuthResponse(
     string AccessToken,
     string TokenType,
     DateTimeOffset ExpiresAt,
-    AuthUserResponse User);
+    AuthUserResponse User,
+    string RefreshToken,
+    Guid SessionId,
+    DateTimeOffset IdleExpiresAt,
+    DateTimeOffset AbsoluteExpiresAt);

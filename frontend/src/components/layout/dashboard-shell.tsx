@@ -5,6 +5,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { DashboardHeader } from "@/components/layout/dashboard-header";
+import { SessionActivityMonitor } from "@/features/auth/components/session-activity-monitor";
 import { TenantPermissionsProvider } from "@/features/tenants/components/tenant-permissions-provider";
 import type { TenantSummaryResponse } from "@/types/tenant";
 
@@ -23,6 +24,7 @@ export function DashboardShell({
 }: DashboardShellProps) {
   return (
     <TenantPermissionsProvider role={activeTenant.role} userId={userId}>
+      <SessionActivityMonitor />
       <TooltipProvider delay={150}>
         <SidebarProvider defaultOpen>
           <AppSidebar />

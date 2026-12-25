@@ -272,7 +272,12 @@ public sealed class InterventionDecisionWorkflowEndpointTests
         Assert.NotNull(recs);
         Assert.Equal(2, recs.TotalCount);
         var topRec = recs.Items[0];
-        Assert.Equal(InterventionRecommendationTypes.RetentionReview, topRec.RecommendationType);
+        Assert.True(InterventionRecommendationTypes.IsValid(topRec.RecommendationType));
+        Assert.True(InterventionRecommendationPriorityLevels.IsValid(topRec.PriorityLevel));
+        Assert.False(string.IsNullOrWhiteSpace(topRec.MatchedRuleCode));
+        Assert.False(string.IsNullOrWhiteSpace(topRec.RecommendationTitle));
+        Assert.False(string.IsNullOrWhiteSpace(topRec.RecommendationReason));
+        Assert.False(string.IsNullOrWhiteSpace(topRec.SuggestedAction));
         Assert.Equal("TOP_K_20_PERCENT", topRec.RuleCode);
         Assert.Equal(1, topRec.PriorityRank);
         Assert.Equal(20m, topRec.TopKCutoffPct);

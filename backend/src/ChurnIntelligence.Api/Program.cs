@@ -111,6 +111,28 @@ builder.Services.AddRateLimiter(options =>
                 AutoReplenishment = true
             });
     });
+
+    options.AddPolicy("auth-refresh", httpContext =>
+    {
+        if (!authSecurityOptions.EnableRateLimiting)
+        {
+            return RateLimitPartition.GetNoLimiter("disabled");
+        }
+
+        var partitionKey = $"refresh:{ClientIpRateLimitResolver.ResolvePartitionKey(httpContext, reverseProxyOptions)}";
+        var permitLimit = Math.Max(1, authSecurityOptions.RefreshPermitLimit);
+        var windowSeconds = Math.Max(1, authSecurityOptions.RefreshWindowSeconds);
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromSeconds(windowSeconds),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
 });
 
 builder.Services

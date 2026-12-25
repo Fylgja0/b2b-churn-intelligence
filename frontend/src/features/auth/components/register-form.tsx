@@ -17,9 +17,10 @@ import { AuthFormError } from "@/features/auth/components/auth-form-error";
 import { AuthFormField } from "@/features/auth/components/auth-form-field";
 import {
   parseAuthApiError,
-  validateAuthSuccessResponse,
+  parseAuthSuccessResponse,
   type AuthFieldErrors,
 } from "@/features/auth/lib/auth-error-mapper";
+import { persistSessionMetadata } from "@/features/auth/lib/session-activity";
 import {
   formatZodFieldErrors,
   registerSchema,
@@ -132,12 +133,13 @@ export function RegisterForm({
         return;
       }
 
-      const validationError = await validateAuthSuccessResponse(response, 201);
-      if (validationError) {
-        setFormError(validationError);
+      const parsedSuccess = await parseAuthSuccessResponse(response, 201);
+      if (!parsedSuccess.ok) {
+        setFormError(parsedSuccess.error);
         return;
       }
 
+      persistSessionMetadata(parsedSuccess.data.session);
       router.replace("/tenants");
       router.refresh();
     } catch (error) {

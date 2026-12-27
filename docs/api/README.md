@@ -5,20 +5,20 @@ Bu belge, .NET 10 Backend API (`backend/src/ChurnIntelligence.Api`) üzerindeki 
 ## 1. Backend API ve Frontend BFF Ayrımı
 
 - **Backend API (`.NET 10`, varsayılan `http://127.0.0.1:8080`):** Kimlik doğrulama, veritabanı tabanlı tenant üyeliği/rol yetkilendirmesi ve tüm iş kurallarının nihai otoritesidir. Doğrudan `Authorization: Bearer <jwt>` ve kiracı kapsamlı uçlarda `X-Tenant-Id: <tenant_guid>` başlıklarını bekler.
-- **Frontend BFF (`Next.js Route Handlers`, `/api/*`, varsayılan `http://localhost:3000`):** Tarayıcı ile .NET API arasındaki sunucu taraflı proxy ve güvenlik sınırıdır. Tarayıcıdan `HttpOnly` çerez (`ci_access_token`, `ci_active_tenant`) ve durum değiştiren isteklerde `Origin` (CSRF) başlığı alır; backend çağrılarını sunucu tarafında yapar ve JWT'yi tarayıcıya açmaz.
+- **Frontend BFF (`Next.js Route Handlers`, `/api/*`, varsayılan `http://localhost:3000`):** Tarayıcı ile .NET API arasındaki sunucu taraflı proxy ve güvenlik sınırıdır. Tarayıcıdan `HttpOnly` çerezler (`ci_access_token`, `ci_refresh_token`, `ci_refresh_idempotency_key`, `ci_active_tenant`) ve durum değiştiren isteklerde `Origin` (CSRF) başlığı alır; backend çağrılarını sunucu tarafında yapar ve access/refresh belirteçlerini tarayıcıya açmaz.
 
 Bu referans yalnızca **.NET Backend API** sözleşmesini belgeler.
 
 ## 2. Ortak Kurallar
 
-- **OpenAPI:** `GET /openapi/v1.json` yalnızca `ASPNETCORE_ENVIRONMENT=Development` ortamında açılır (`app.MapOpenApi().AllowAnonymous()`).
+- **OpenAPI:** `GET /openapi/v1.json` yalnızca `OpenApi:Enabled` etkinse map edilir (`OpenApiOptions.IsEnabled(app.Environment.IsDevelopment())`). `OpenApi__Enabled` ayarlanmadığında yalnızca `Development` ortamında açıktır (`app.MapOpenApi().AllowAnonymous()`); `Exhibition` ve `Production` ortamlarında varsayılan olarak map edilmez (`404 Not Found`).
 - **Yetkilendirme Politikaları:**
   - `TenantRead`: `owner`, `admin`, `analyst`, `viewer`
   - `TenantWrite`: `owner`, `admin`, `analyst`
   - `TenantManageMembers`: `owner`, `admin`
   - `TenantOwner`: `owner`
 - **Ortak Hata Kodları (`[RequireTenant]` uçlarında):**
-  - `401 Unauthorized`: Eksik veya geçersiz JWT.
+  - `401 Unauthorized`: Eksik, geçersiz veya oturumu iptal edilmiş/süresi dolmuş JWT.
   - `400 Bad Request`: Eksik, birden fazla veya geçersiz GUID `X-Tenant-Id` başlığı ya da geçersiz query/body parametresi.
   - `403 Forbidden`: Kullanıcının aktif tenant rolü ilgili policy veya iş kuralı için yetersiz.
   - `404 Not Found`: Aktif tenant/üyelik bulunamadı veya istenen kaynak aktif tenant kapsamında mevcut değil.
@@ -35,13 +35,27 @@ Bu referans yalnızca **.NET Backend API** sözleşmesini belgeler.
 
 ---
 
-## 4. Kimlik Doğrulama (`AuthController`)
+## 4. Kimlik Doğrulama ve Oturum Yönetimi (`AuthController`)
 
-| Method | Route | Policy | `X-Tenant-Id` | İstek Parametreleri / Body | Başarı | Hata |
-| --- | --- | --- | --- | --- | --- | --- |
-| `POST` | `/api/auth/register` | `[AllowAnonymous]` | Hayır | Body: `email`, `password` (en az 12 karakter) | `201` (`AuthResponse`) | `400`, `403` (kapalı kayıt), `409`, `429` |
-| `POST` | `/api/auth/login` | `[AllowAnonymous]` | Hayır | Body: `email`, `password` | `200` (`AuthResponse`) | `400`, `401`, `429` |
-| `GET` | `/api/auth/me` | `[Authorize]` | Hayır | — | `200` (`AuthUserResponse`) | `401` |
+`AuthController` iki ayrı sabit pencereli hız sınırlama (*rate limiting*) politikası kullanır:
+- **`auth` politikası** (`AuthSecurity:PermitLimit` / `WindowSeconds`, varsayılan `60/60s`): `register`, `login`, `forgot-password`, `reset-password`.
+- **`auth-refresh` politikası** (`AuthSecurity:RefreshPermitLimit` / `RefreshWindowSeconds`, varsayılan `60/60s`, ayrı IP kotası): `refresh`, `activity`, `logout`, `logout-all`.
+
+| Method | Route | Policy | Rate Limit | `X-Tenant-Id` | İstek Parametreleri / Body / Başlıklar | Başarı | Hata |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/auth/config` | `[AllowAnonymous]` | Yok | Hayır | — (`publicRegistrationEnabled`, `passwordResetEnabled`) | `200` (`AuthConfigResponse`) | — |
+| `POST` | `/api/auth/register` | `[AllowAnonymous]` | `auth` | Hayır | Body: `email`, `password` (en az 12 karakter) | `201` (`AuthResponse`) | `400`, `403` (kapalı kayıt), `409`, `429` |
+| `POST` | `/api/auth/login` | `[AllowAnonymous]` | `auth` | Hayır | Body: `email`, `password` | `200` (`AuthResponse`) | `400`, `401`, `429` |
+| `POST` | `/api/auth/forgot-password` | `[AllowAnonymous]` | `auth` | Hayır | Body: `email` (`Email__Enabled=false` iken `503`) | `200` (`ForgotPasswordResponse`) | `400`, `429`, `503` |
+| `POST` | `/api/auth/reset-password` | `[AllowAnonymous]` | `auth` | Hayır | Body: `email`, `token`, `newPassword` (en az 12 karakter; başarılıysa tüm oturumları iptal eder) | `200` (`ResetPasswordResponse`) | `400`, `429`, `503` |
+| `POST` | `/api/auth/refresh` | `[AllowAnonymous]` | `auth-refresh` | Hayır | Body: `refreshToken`, `idempotencyKey?`; Opsiyonel başlık: `X-Idempotency-Key` (rotasyon + 15 sn idempotency + reuse detection) | `200` (`AuthResponse`) | `400`, `401`, `429` |
+| `POST` | `/api/auth/activity` | `[Authorize]` | `auth-refresh` | Hayır | Bearer JWT (`sub`, `sid`); `last_activity_at` ve `idleExpiresAt` günceller | `200` (`SessionActivityResponse`) | `401`, `429` |
+| `POST` | `/api/auth/logout` | `[AllowAnonymous]` | `auth-refresh` | Hayır | Opsiyonel Body: `{ refreshToken? }` ve/veya Bearer JWT (`sub`, `sid`); mevcut oturumu iptal eder | `204` | `429` |
+| `POST` | `/api/auth/logout-all` | `[Authorize]` | `auth-refresh` | Hayır | Bearer JWT (`sub`); kullanıcının tüm aktif oturumlarını iptal eder | `204` | `401`, `429` |
+| `GET` | `/api/auth/me` | `[Authorize]` | Yok | Hayır | Bearer JWT (`sub`, `sid`) | `200` (`AuthUserResponse`) | `401` |
+
+- `AuthResponse` alanları: `accessToken` (15 dk JWT, `sid` claim'li), `tokenType` (`"Bearer"`), `expiresAt`, `user`, `refreshToken` (256-bit opaque), `sessionId`, `idleExpiresAt` (2 saat), `absoluteExpiresAt` (12 saat).
+- **E-posta ve Parola Sıfırlama Notu:** Parola sıfırlama uçları (`forgot-password`, `reset-password`) Resend HTTPS API üzerinden uygulanmıştır; ancak `Email__Enabled=false` olan mevcut Production ve Exhibition ortamlarında kapalıdır (`503 Service Unavailable`). E-posta doğrulama (*email confirmation*) uç noktası bulunmamaktadır.
 
 ---
 
@@ -106,9 +120,9 @@ Tüm uçlar `[RequireTenant]` ve `TenantManageMembers` (`owner`, `admin`) gerekt
 | `GET` | `/api/prediction-runs` | `TenantRead` | Evet | Query: `page`, `pageSize`, `status?`, `runType?`, `modelVersionId?` | `200` (`PagedResult<PredictionRunDto>`) | `400` |
 | `GET` | `/api/prediction-runs/{id:guid}` | `TenantRead` | Evet | Çalıştırma detayı (`errorMessage` dahil) | `200` (`PredictionRunDto`) | `404` |
 | `GET` | `/api/prediction-runs/historical-cohort/preview` | `TenantRead` | Evet | Aktif ve `validated` model için tarihsel kohort özeti | `200` (`HistoricalCohortSummaryDto`) | `404`, `409` |
-| `GET` | `/api/prediction-runs/historical-demo/preview` | `TenantRead` | Evet | Geliştirme demo kohort özeti (yalnızca `Development` + açık konfigürasyon) | `200` (`HistoricalCohortSummaryDto`) | `404`, `409` |
+| `GET` | `/api/prediction-runs/historical-demo/preview` | `TenantRead` | Evet | Tarihsel prototip demo kohort özeti (`Development` veya `Exhibition` + `PredictionRuns__EnableHistoricalDemo=true`) | `200` (`HistoricalCohortSummaryDto`) | `404`, `409` |
 | `POST` | `/api/prediction-runs/historical-simulation` | `TenantWrite` | Evet | Aktif `validated` modelle batch skorlama + atomik kayıt (`completed` veya `failed`) | `201` (`PredictionRunDto`) | `401`, `404`, `409` |
-| `POST` | `/api/prediction-runs/historical-demo` | `TenantWrite` | Evet | Prototip demo çalıştırması (`Development` + `PredictionRuns__EnableHistoricalDemo=true` gerektirir) | `201` (`PredictionRunDto`) | `401`, `404`, `409` |
+| `POST` | `/api/prediction-runs/historical-demo` | `TenantWrite` | Evet | Prototip demo çalıştırması (`Development` veya `Exhibition` + `PredictionRuns__EnableHistoricalDemo=true` gerektirir) | `201` (`PredictionRunDto`) | `401`, `404`, `409` |
 
 ---
 
@@ -132,13 +146,14 @@ Tüm uçlar `[RequireTenant]` ve `TenantManageMembers` (`owner`, `admin`) gerekt
 
 ## 11. Müdahale Önerileri ve Olayları (`InterventionRecommendationsController`)
 
-Tüm yazma işlemleri `historical_demo` ve doğrulanmamış model çalıştırmalarında `409 Conflict` (`NonOperationalPredictionRun`) ile reddedilir. Durum ve atama güncellemeleri `concurrency_version` optimistic concurrency kullanır.
+Tüm yazma işlemleri `historical_demo` ve doğrulanmamış model çalıştırmalarında `409 Conflict` (`NonOperationalPredictionRun`) ile reddedilir. Durum ve atama güncellemeleri `concurrency_version` optimistic concurrency kullanır. Tamamlanmış `historical_demo` çalıştırmaları için salt okunur Top-K önizleme ucu (`.../recommendations/preview`) veritabanına hiçbir `intervention_recommendations` veya `intervention_events` kaydı yazmaz.
 
 | Method | Route | Policy | `X-Tenant-Id` | Query / Body | Başarı | Hata |
 | --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/preview` | `TenantRead` | Evet | Query: `capacityPct` (`5`, `10`, `15`, `20`; varsayılan `10`). Tamamlanmış `historical_demo` çalıştırması için salt okunur Top-K önizlemesi üretir (`IsPreviewOnly`, `IsDemo`, `IsReadOnlyPreview`); veritabanına yazmaz | `200` (`DemoRecommendationPreviewDto`) | `400`, `404`, `409` |
 | `GET` | `/api/prediction-runs/{predictionRunId:guid}/recommendations` | `TenantRead` | Evet | Query: `page`, `pageSize`, `status?` | `200` (`PagedResult<InterventionRecommendationDto>`) | `400`, `404` |
 | `GET` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/{recommendationId:guid}` | `TenantRead` | Evet | — | `200` (`InterventionRecommendationDto`) | `404` |
-| `POST` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/generate` | `TenantWrite` | Evet | Body: `capacityPct` (`5`, `10`, `15`, `20`); idempotent | `201` / `200` (`GenerateTopKRecommendationsResponseDto`) | `400`, `401`, `404`, `409` |
+| `POST` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/generate` | `TenantWrite` | Evet | Body: `capacityPct` (`5`, `10`, `15`, `20`); idempotent; açıklanabilir 5 tipli kural motoru | `201` / `200` (`GenerateTopKRecommendationsResponseDto`) | `400`, `401`, `404`, `409` |
 | `PATCH` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/{recommendationId:guid}/assignee` | `TenantWrite` | Evet | Body: `assignedToUserId?` (aktif tenant üyesi veya `null`) | `200` (`InterventionRecommendationDto`) | `400`, `401`, `404`, `409` |
 | `PATCH` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/{recommendationId:guid}/status` | `TenantWrite` | Evet | Body: `status` (`in_progress`, `completed`, `dismissed`), `notes?` | `200` (`InterventionRecommendationDto`) | `400`, `401`, `404`, `409` |
 | `GET` | `/api/prediction-runs/{predictionRunId:guid}/recommendations/{recommendationId:guid}/events` | `TenantRead` | Evet | Query: `page`, `pageSize` (kronolojik append-only geçmiş) | `200` (`PagedResult<InterventionEventDto>`) | `400`, `404` |

@@ -126,10 +126,13 @@ dotnet run --project backend/tools/ChurnIntelligence.HistoricalImport -- \
 - **Kapsam dışı — `T0` veya öncesinde sonlananlar (`186`):** `SubscriptionStartDate <= 2024-12-31` ve `SubscriptionEndDate <= 2024-12-31` (`T0` anında zaten kapanmış abonelikler).
 - **Toplam:** `1.242 + 571 + 186 = 1.999`.
 
-#### Müdahale Yönetimi Modülü ve `409 Conflict` Yönetişim Kısıtı
-5. **Müdahale Modülü (`/interventions`):** İnsan denetimli müdahale yönetimi modülü (Top-K öneri üretimi, kullanıcıya atama, durum geçişleri, sonuç kaydı ve değiştirilemez olay geçmişi) **uygulamada eksiksiz olarak mevcuttur** ve yalnızca aktif + doğrulanmış (`validated`) bir modelle üretilen operasyonel tahmin çalıştırmaları üzerinde çalışır.
-   - Buna karşılık bu yerel demo senaryosunda kullanılan `1.0.0-prototype` modeli doğrulanmamış pasif bir prototip (`prototype_historical_demo_candidate`) olduğundan, `historical_demo` çalıştırmaları üzerinde müdahale önerisi üretimi (`POST /api/prediction-runs/{runId}/recommendations/generate`) ve müdahale/sonuç yazma işlemleri model yönetişimi (`InterventionDecisionService`) gereği kasıtlı olarak **`409 Conflict`** ile engellenir.
-   - Sunumda bu durumun bir uygulama eksikliği değil, doğrulanmamış prototip modelle gerçek operasyonel karar üretilmesini önleyen **model yönetişimi koruması** olduğu açıkça vurgulanmalıdır.
+#### Salt Okunur Top-K Demo Önizlemesi ve `409 Conflict` Yönetişim Kısıtı
+5. **Müdahale Modülü (`/interventions`):**
+   - Sol menüden **Operasyon → Müdahaleler** ekranına gidin ve tamamlanan `historical_demo` çalıştırmasını seçin.
+   - Ekranda **`Tarihsel Prototip Top-K Müdahale Önerisi Önizlemesi`** açılır; `%5`, `%10`, `%15` ve `%20` kapasite dilimleri seçilerek açıklanabilir kural motorunun ürettiği 5 öneri tipi (`executive_outreach`, `csm_check_in`, `onboarding_check_in`, `plan_value_review`, `retention_review`), gerekçeleri ve önerilen aksiyonları **salt okunur** olarak incelenebilir (`GET /api/prediction-runs/{runId}/recommendations/preview`). Bu önizleme veritabanına hiçbir öneri veya olay kaydı yazmaz.
+   - Buna karşılık kalıcı operasyonel müdahale yönetimi (Top-K öneri üretimi `POST .../recommendations/generate`, kullanıcıya atama, durum geçişleri, iletişim kaydı ve sonuç kaydı) **uygulamada eksiksiz olarak mevcuttur**, ancak yalnızca aktif + doğrulanmış (`validated`) bir modelle üretilen operasyonel tahmin çalıştırmaları üzerinde çalışır.
+   - `1.0.0-prototype` pasif ve doğrulanmamış bir prototip olduğundan `historical_demo` çalıştırmaları üzerinde kalıcı yazma işlemleri model yönetişimi (`InterventionDecisionService`) gereği kasıtlı olarak **`409 Conflict`** ile engellenir.
+   - Sunumda bu ayrımın bir uygulama eksikliği değil, doğrulanmamış prototip modelle gerçek operasyonel karar üretilmesini önleyen **model yönetişimi koruması** olduğu açıkça vurgulanmalıdır.
 
 
 ---

@@ -178,19 +178,22 @@ Oluşturulan çalışma ve tahminler, mevcut tenant-scoped `TenantRead` (`owner`
 - **Sıralı tahmin sonuçları (arama, olasılık filtresi ve sıralama destekli):** `GET /api/prediction-runs/{predictionRunId}/predictions?page=1&pageSize=20`
 - **Tekil tahmin detayı:** `GET /api/prediction-runs/{predictionRunId}/predictions/{predictionId}`
 - **Doğrulanmış kohort önizleme (skorlama yapmadan):** `GET /api/prediction-runs/historical-cohort/preview`
-- **Geliştirme demo önizleme ve çalıştırma (yalnızca `Development` + açık konfigürasyon):** `GET /api/prediction-runs/historical-demo/preview` (`TenantRead`) ve `POST /api/prediction-runs/historical-demo` (`TenantWrite`)
+- **Tarihsel prototip demo önizleme ve çalıştırma (`Development` veya `Exhibition` + açık konfigürasyon):** `GET /api/prediction-runs/historical-demo/preview` (`TenantRead`) ve `POST /api/prediction-runs/historical-demo` (`TenantWrite`)
+- **Tamamlanmış `historical_demo` için salt okunur Top-K öneri önizlemesi:** `GET /api/prediction-runs/{predictionRunId}/recommendations/preview?capacityPct=5|10|15|20` (`TenantRead`, veritabanına yazmaz)
 
 İlgili operasyon belgeleri:
 - [Model Sürümü Yönetişimi](model-version-governance.md)
+- [Müdahale Karar Motoru ve Yaşam Döngüsü](intervention-decision-workflow.md)
 - [Tahmin Sonuçlarının Kaydedilmesi ve Gözlem Penceresi](prediction-outcome-management.md)
+- [Proje Sergisi (Exhibition) Kullanım Rehberi](exhibition-demo-runbook.md)
 
 ---
 
-## 7. Tarihsel Prototip Demo Modu (Yalnızca Development)
+## 7. Tarihsel Prototip Demo Modu (`Development` ve `Exhibition`)
 
-Üretim için doğrulanmamış prototip modellerin (`validation_status = "prototype_historical_demo_candidate"`) geliştirme ortamında güvenle gösterilebilmesi için, standart doğrulamalı tarihsel simülasyondan tamamen izole edilmiş bir **Tarihsel Prototip Demo** akışı bulunur:
+Üretim için doğrulanmamış prototip modellerin (`validation_status = "prototype_historical_demo_candidate"`) geliştirme ve sergi ortamlarında güvenle gösterilebilmesi için, standart doğrulamalı tarihsel simülasyondan tamamen izole edilmiş bir **Tarihsel Prototip Demo** akışı bulunur:
 
 - **Doğrulanmış Tarihsel Simülasyon (`historical_simulation`):** Yalnızca `IsActive = true` ve `ValidationStatus = "validated"` olan tek bir aktif model sürümünü kabul eder. Etkin bir doğrulanmış model yoksa pasif prototip adaylarına sessizce düşmez.
-- **Tarihsel Prototip Demo (`historical_demo`):** Yalnızca hem `ASPNETCORE_ENVIRONMENT=Development` hem de `PredictionRuns:EnableHistoricalDemo=true` (varsayılan `false`) aynı anda sağlandığında etkinleşir. Yalnızca `IsActive = false` ve `ValidationStatus = "prototype_historical_demo_candidate"` olan tek bir pasif prototip adayını seçer; modeli hiçbir zaman aktif (`IsActive = true`) yapmaz.
+- **Tarihsel Prototip Demo (`historical_demo`):** Yalnızca `ASPNETCORE_ENVIRONMENT` değeri `Development` veya `Exhibition` iken **ve** `PredictionRuns:EnableHistoricalDemo=true` (varsayılan `false`) aynı anda sağlandığında etkinleşir (`Production`/`Staging`'de kod seviyesinde engellidir). Yalnızca `IsActive = false` ve `ValidationStatus = "prototype_historical_demo_candidate"` olan tek bir pasif prototip adayını seçer; modeli hiçbir zaman aktif (`IsActive = true`) yapmaz.
 - **Neden Prototip Modeller Terfi Ettirilmez:** `1.0.0-prototype` gibi prototip modeller bağımsız tutma (holdout) veya güncel üretim verisi üzerinde doğrulanmadığı için model yönetişim kuralları (`ModelValidationStatuses.IsPromotionEligible`) yalnızca `"validated"` durumundaki modellerin üretime terfi etmesine izin verir.
-- **Operasyonel İş Akışlarından İzolasyon:** Tamamlanmış `historical_demo` çalıştırmalarının tahmin skorları gösterim amacıyla incelenebilir; ancak `InterventionDecisionService`, `InterventionEventService` ve `PredictionOutcomeService` hem `RunType == "historical_demo"` olan çalıştırmaları hem de `ValidationStatus != "validated"` olan modellerle üretilen çalıştırmaları HTTP `409 Conflict` ile reddeder. Böylece prototip skorları operasyonel müdahale önerilerine veya gerçek tahmin sonuç kayıtlarına karışmaz.
+- **Operasyonel İş Akışlarından İzolasyon ve Salt Okunur Önizleme:** Tamamlanmış `historical_demo` çalıştırmalarının tahmin skorları gösterim amacıyla incelenebilir ve `GET /api/prediction-runs/{predictionRunId}/recommendations/preview` ucu üzerinden salt okunur Top-K müdahale önerisi önizlemesi (`%5`, `%10`, `%15`, `%20`) üretilebilir. Buna karşılık `InterventionDecisionService`, `InterventionEventService` ve `PredictionOutcomeService` hem `RunType == "historical_demo"` olan çalıştırmaları hem de `ValidationStatus != "validated"` olan modellerle üretilen çalıştırmaları HTTP `409 Conflict` ile reddeder; böylece prototip skorları veritabanındaki operasyonel müdahale önerilerine veya gerçek tahmin sonuç kayıtlarına asla karışmaz.

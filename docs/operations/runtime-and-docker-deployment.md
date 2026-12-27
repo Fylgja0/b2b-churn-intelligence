@@ -83,19 +83,27 @@ openssl rand -base64 48
 
 | Değişken | Açıklama |
 | --- | --- |
-| `ASPNETCORE_ENVIRONMENT` | Çalışma ortamı (`Production` varsayılan; geliştirme amaçlı `Development`) |
+| `ASPNETCORE_ENVIRONMENT` | Çalışma ortamı (`Production` varsayılan; geliştirme amaçlı `Development`; sergi dağıtımı için `Exhibition`) |
 | `ConnectionStrings__DefaultConnection` | Harici Neon PostgreSQL bağlantı dizesi (`SSL Mode=Require`) |
 | `Jwt__Issuer` | JWT issuer değeri (örn. `https://auth.churn-intelligence.local`) |
 | `Jwt__Audience` | JWT audience değeri (örn. `churn-intelligence-api`) |
 | `Jwt__SigningKey` | Decode edildiğinde en az 32 byte olan Base64 anahtar |
 | `Jwt__AccessTokenMinutes` | Access token geçerlilik süresi (dakika, varsayılan `15`) |
+| `Session__IdleTimeoutMinutes` | Sunucu taraflı boşta kalma oturum zaman aşımı (dakika, varsayılan `120`) |
+| `Session__AbsoluteLifetimeMinutes` | Mutlak oturum üst sınırı (dakika, varsayılan `720`; aktivite/refresh ile uzatılmaz) |
+| `Session__RotationIdempotencyWindowSeconds` | Eşzamanlı meşru refresh idempotency penceresi (saniye, varsayılan `15`, aralık `1..60`) |
+| `Session__AllowLegacyTokensWithoutSid` | `sid` claim'i olmayan eski JWT uyumluluğu (geçiş sonrası `false` önerilir) |
+| `DataProtection__PersistKeysToDatabase` | DataProtection key ring'in `data_protection_keys` tablosunda kalıcı saklanması (varsayılan `true`) |
+| `DataProtection__CertificateBase64` | Opsiyonel: key ring XML şifrelemesi için Base64 PKCS#12 (`.pfx`) sertifikası (+ `CertificatePassword`, rotasyon için `PreviousCertificate*`) |
+| `Email__Enabled` | Varsayılan `false`; `true` yapıldığında Resend HTTPS API (`Email__ResendApiKey`, `Email__FromAddress`, `PasswordReset__FrontendBaseUrl`) ile parola sıfırlama e-postası açılır |
+| `OpenApi__Enabled` | Opsiyonel; ayarlanmadığında OpenAPI yalnızca `Development`'ta map edilir, `Exhibition`/`Production`'da map edilmez (`404`) |
 | `MlInference__BaseAddress` | Docker ağı içindeki ML servis adresi (`http://ml-inference:8000`) |
 | `MlInference__TimeoutSeconds` | Tahmin HTTP zaman aşımı süresi (saniye, varsayılan `30`) |
-| `PredictionRuns__EnableHistoricalDemo` | Varsayılan `false`; `compose.yaml` üzerinden kapalıdır, yalnızca `Development` ortamında açık konfigürasyonla etkinleştirilir |
+| `PredictionRuns__EnableHistoricalDemo` | Varsayılan `false`; `compose.yaml` üzerinden kapalıdır, yalnızca `Development` veya `Exhibition` ortamında açık konfigürasyonla etkinleştirilir |
 | `AuthSecurity__AllowPublicRegistration` | Varsayılan `false` (`compose.yaml` içinde); üretimde açık kendi kendine kayıt kapalı tutulmalıdır |
-| `AuthSecurity__EnableRateLimiting` | Varsayılan `true`; `/api/auth/login` ve `/api/auth/register` uç noktalarında IP bazlı sabit pencere hız sınırlaması |
-| `AuthSecurity__PermitLimit` | Pencere başına izin verilen auth istek sayısı (üretim Compose varsayılanı `15`) |
-| `AuthSecurity__WindowSeconds` | Hız sınırlama pencere süresi (saniye, varsayılan `60`) |
+| `AuthSecurity__EnableRateLimiting` | Varsayılan `true`; `auth` (`register`, `login`, `forgot-password`, `reset-password`) ve `auth-refresh` (`refresh`, `activity`, `logout`, `logout-all`) politikaları için IP bazlı sabit pencere hız sınırlaması |
+| `AuthSecurity__PermitLimit` | `auth` politikası pencere başına izin verilen istek sayısı (üretim Compose varsayılanı `15`, uygulama varsayılanı `60`) |
+| `AuthSecurity__WindowSeconds` | Hız sınırlama pencere süresi (saniye, varsayılan `60`; refresh için `RefreshPermitLimit` / `RefreshWindowSeconds`) |
 | `FRONTEND_PORT` | Next.js frontend host portu (varsayılan `3000`, yalnızca `127.0.0.1` arayüzüne bağlı) |
 | `APP_ORIGIN` | CSRF Origin doğrulaması için izin verilen uygulama kökeni (örn. `https://app.example.com`) |
 
@@ -197,5 +205,5 @@ docker compose down
 Aşağıdaki öğeler bu repoda kodla çözülemez; gerçek bir canlı dağıtım öncesinde kullanıcı/altyapı tarafında sağlanmalıdır:
 - Alan adı (DNS), HTTPS sertifikası ve reverse proxy yapılandırması.
 - Yönetilen PostgreSQL (örn. Neon) üretim örneği, bağlantı gizli anahtarları ve yedekleme politikası.
-- E-posta doğrulama ve parola sıfırlama için SMTP/transactional email sağlayıcısı (mevcut MVP'de e-posta doğrulama ve parola sıfırlama uç noktaları uygulanmamıştır).
+- Parola sıfırlama e-postaları için doğrulanmış gönderici alan adı (*verified sending domain*) ve Resend yapılandırması (`Email__Enabled=true`, `Email__ResendApiKey`, `Email__FromAddress`, `PasswordReset__FrontendBaseUrl`) — `forgot-password` ve `reset-password` uçları kodda uygulanmıştır ancak `Email__Enabled=false` iken kapalıdır (`503`); e-posta doğrulama (*email verification*) akışı ise uygulanmamıştır.
 - Bağımsız dış holdout üzerinde doğrulanmış, üretim onaylı (`validated`) ML model sürümü (mevcut `1.0.0-prototype` yalnızca tarihsel demo adayıdır).

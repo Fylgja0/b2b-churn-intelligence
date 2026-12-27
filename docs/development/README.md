@@ -79,19 +79,28 @@ Frontend `http://localhost:3000` adresinde başlar ve sunucu taraflı BFF üzeri
 
 | Değişken | Açıklama |
 | --- | --- |
-| `ASPNETCORE_ENVIRONMENT` | Çalışma ortamı (`Production` veya `Development`) |
+| `ASPNETCORE_ENVIRONMENT` | Çalışma ortamı (`Production`, `Development` veya sergi için `Exhibition`) |
 | `ConnectionStrings__DefaultConnection` | Dış PostgreSQL / Neon bağlantı dizesi |
 | `Jwt__Issuer` | JWT yayıncı (`iss`) |
 | `Jwt__Audience` | JWT hedef kitle (`aud`) |
 | `Jwt__SigningKey` | En az 32 byte HMAC-SHA256 imza anahtarı |
-| `Jwt__AccessTokenMinutes` | Erişim belirteci geçerlilik süresi (dakika) |
+| `Jwt__AccessTokenMinutes` | Access JWT geçerlilik süresi (dakika, varsayılan `15`) |
+| `Session__IdleTimeoutMinutes` | Sunucu taraflı boşta kalma oturum zaman aşımı (dakika, varsayılan `120`) |
+| `Session__AbsoluteLifetimeMinutes` | Mutlak oturum ömrü (dakika, varsayılan `720`; aktivite/refresh ile uzatılmaz) |
+| `Session__RefreshTokenBytes` | Opaque refresh token uzunluğu (byte, en az `32` / 256 bit) |
+| `Session__RotationIdempotencyWindowSeconds` | Eşzamanlı meşru refresh idempotency penceresi (saniye, varsayılan `15`, aralık `1..60`) |
+| `Session__AllowLegacyTokensWithoutSid` | `sid` içermeyen eski JWT uyumluluğu (varsayılan `true`; geçiş sonrası `false` önerilir) |
+| `DataProtection__PersistKeysToDatabase` | DataProtection key ring'in PostgreSQL `data_protection_keys` tablosunda kalıcı saklanması (varsayılan `true`) |
+| `DataProtection__CertificateBase64` | Opsiyonel: key ring XML şifrelemesi için Base64 PKCS#12 (`.pfx`) sertifikası (`DataProtection__CertificatePassword` ve rotasyon için `DataProtection__PreviousCertificateBase64` / `PreviousCertificatePassword` ile) |
+| `Email__Enabled` | Varsayılan `false`; `true` iken Resend HTTPS API (`Email__ResendApiKey`, `Email__FromAddress`, `PasswordReset__FrontendBaseUrl`) üzerinden parola sıfırlama açılır (`false` iken `503`) |
+| `OpenApi__Enabled` | Opsiyonel; ayarlanmadığında OpenAPI yalnızca `Development` ortamında map edilir, `Exhibition`/`Production`'da map edilmez (`404`) |
 | `MlInference__BaseAddress` | FastAPI inference URL'i (Docker içi `http://ml-inference:8000`, yerelde `http://127.0.0.1:8000`) |
 | `MlInference__TimeoutSeconds` | Inference HTTP zaman aşımı (varsayılan `30`) |
-| `PredictionRuns__EnableHistoricalDemo` | Varsayılan `false`; yalnızca `Development` ortamında prototip demo çalıştırmasını açar |
-| `AuthSecurity__AllowPublicRegistration` | Varsayılan `false` (`Production`'da fail-closed); açık kayıt uç noktasını kontrol eder |
-| `AuthSecurity__EnableRateLimiting` | Varsayılan `true`; `/api/auth/register` ve `/api/auth/login` için IP tabanlı hız sınırlamasını etkinleştirir |
-| `AuthSecurity__PermitLimit` | Pencere başına izin verilen kimlik doğrulama istek sayısı (`.env.example` / `compose.yaml` varsayılanı `15`) |
-| `AuthSecurity__WindowSeconds` | Hız sınırlama pencere süresi (saniye, varsayılan `60`) |
+| `PredictionRuns__EnableHistoricalDemo` | Varsayılan `false`; yalnızca `Development` veya `Exhibition` ortamında prototip demo çalıştırmasını açar |
+| `AuthSecurity__AllowPublicRegistration` | Varsayılan `false` (`Production`'da fail-closed, `Development`/`Exhibition`'da açık); açık kayıt uç noktasını kontrol eder |
+| `AuthSecurity__EnableRateLimiting` | Varsayılan `true`; `auth` (`register`, `login`, `forgot-password`, `reset-password`) ve `auth-refresh` (`refresh`, `activity`, `logout`, `logout-all`) politikaları için IP tabanlı hız sınırlamasını etkinleştirir |
+| `AuthSecurity__PermitLimit` | `auth` politikası pencere başına izin verilen istek sayısı (`.env.example` / `compose.yaml` varsayılanı `15`, uygulama varsayılanı `60`) |
+| `AuthSecurity__WindowSeconds` | Hız sınırlama pencere süresi (saniye, varsayılan `60`; refresh için `RefreshPermitLimit` / `RefreshWindowSeconds`) |
 | `FRONTEND_PORT` | `compose.yaml` için frontend loopback portu (varsayılan `3000`) |
 | `APP_ORIGIN` | CSRF `Origin` doğrulaması için izin verilen uygulama kökeni (varsayılan `http://localhost:3000`) |
 
@@ -101,6 +110,7 @@ Frontend `http://localhost:3000` adresinde başlar ve sunucu taraflı BFF üzeri
 | --- | --- | --- |
 | `BACKEND_API_BASE_URL` | `http://127.0.0.1:8080` | .NET Backend API kök adresi |
 | `APP_ORIGIN` | `http://localhost:3000` | CSRF `Origin` doğrulaması için izin verilen köken |
+| `BFF_TRUSTED_CLIENT_IP_SECRET` | *(opsiyonel)* | Railway/Vercel dağıtımlarında güvenilir BFF istemci IP iletimi için paylaşılan gizli anahtar |
 
 ### FastAPI ML Inference (`ml/api`)
 

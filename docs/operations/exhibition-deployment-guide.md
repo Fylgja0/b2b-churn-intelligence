@@ -25,7 +25,7 @@ SELECT
 
 ### Adım 1.2 — Tercih Edilen Yol (`production` branch'i temiz/boş ise)
 1. Neon konsolundan **`production`** branch'inden **`exhibition`** adlı yeni bir branch oluşturun.
-2. EF Core migration'larını (`AddDataProtectionKeys` dahil 7 migration) sıfırdan uygulayın:
+2. EF Core migration'larını (`AddDataProtectionKeys` ve `AddUserSessions` dahil toplam **8 migration**) sıfırdan uygulayın:
 
 ```bash
 ConnectionStrings__MigrationConnection="<NEON_EXHIBITION_DIRECT_CONNECTION_STRING>" \
@@ -57,11 +57,12 @@ Aynı GitHub reposundan (`backend/Dockerfile`) **`ci-api-exhibition`** adlı ayr
 | Değişken | Değer / Açıklama |
 | :--- | :--- |
 | `ASPNETCORE_ENVIRONMENT` | `Exhibition` |
-| `OpenApi__Enabled` | `false` (OpenAPI şeması dışarıya kapalı) |
+| `OpenApi__Enabled` | `false` (OpenAPI yalnızca `Development`'ta varsayılan olarak map edilir; `Exhibition`/`Production`'da map edilmez ve `404` döner) |
 | `AuthSecurity__AllowPublicRegistration` | `true` (sergi ziyaretçileri kendi hesabını açabilir) |
 | `AuthSecurity__EnableRateLimiting` | `true` |
-| `AuthSecurity__PermitLimit` | `20` (isteğe bağlı, pencere başına limit) |
+| `AuthSecurity__PermitLimit` | `20` (isteğe bağlı, `auth` politikası pencere başına limit) |
 | `AuthSecurity__WindowSeconds` | `60` |
+| `Session__AllowLegacyTokensWithoutSid` | `false` (geçiş tamamlandıktan sonra tüm JWT'lerde `sid` oturum doğrulaması zorunlu) |
 | `PredictionRuns__EnableHistoricalDemo` | `true` (yalnızca `Development` ve `Exhibition` ortamlarında geçerli; `Production`/`Staging`'de kod seviyesinde engelli) |
 | `ConnectionStrings__DefaultConnection` | Neon `exhibition` bağlantı dizesi |
 | `Jwt__Issuer` | Sergi API issuer değeri |
@@ -72,18 +73,19 @@ Aynı GitHub reposundan (`backend/Dockerfile`) **`ci-api-exhibition`** adlı ayr
 | `ReverseProxy__ForwardLimit` | `1` |
 | `ReverseProxy__KnownNetworks__0` | Railway iç proxy CIDR aralığı (ör. `100.64.0.0/10`) |
 | `ReverseProxy__TrustedBffSharedSecret` | `openssl rand -base64 32` ile üretilmiş Vercel↔Railway BFF paylaşımlı gizli anahtarı |
-| `Email__Enabled` | `false` (custom domain olmadan sergi ortamında pasif) |
+| `Email__Enabled` | `false` (verified sending domain olmadan sergi ortamında parola sıfırlama pasif) |
 
 ---
 
 ## 3. DataProtection Şifreleme, Parola Sıfırlama ve Resend HTTPS API Notları
 
 - Railway Free planı giden (outbound) SMTP bağlantılarına izin vermediği için e-posta gönderimi **Resend HTTPS API** (`POST https://api.resend.com/emails`) üzerinden `HttpClient` ile tasarlanmıştır.
-- ASP.NET Core Identity parola sıfırlama token'ları PostgreSQL `data_protection_keys` tablosunda kalıcı saklanan DataProtection anahtar halkasıyla korunur; konteyner yeniden başlasa dahi süresi dolmamış token'lar geçerliliğini korur ve kullanıldığında tek kullanımlık olarak geçersizleşir.
+- ASP.NET Core DataProtection anahtar halkası PostgreSQL `data_protection_keys` tablosunda kalıcı saklanır; hem parola sıfırlama token'larını hem de 15 saniyelik refresh idempotency penceresindeki korunan ardıl token'ları yeniden başlatmalar ve çoklu replikalar boyunca korur.
 - **Bekleme Hâlinde Anahtar Şifreleme (Opsiyonel `ProtectKeysWithCertificate`):**
-  - Veritabanındaki `data_protection_keys.xml` içeriğinin uygulama katmanında da X.509 sertifikasıyla şifrelenmesi için kendinden imzalı bir PKCS#12 (`.pfx`) sertifikası üretilip Base64 olarak Railway Secrets üzerinden `DataProtection__CertificateBase64` ve `DataProtection__CertificatePassword` değişkenlerine tanımlanabilir.
+  - Veritabanındaki `data_protection_keys.xml` içeriğinin uygulama katmanında da X.509/PKCS#12 sertifikasıyla şifrelenmesi için bir `.pfx` sertifikası üretilip Base64 olarak Railway Secrets üzerinden `DataProtection__CertificateBase64` ve `DataProtection__CertificatePassword` değişkenlerine tanımlanabilir.
   - **Sertifika Rotasyonu:** Yeni sertifika `DataProtection__CertificateBase64` olarak tanımlanırken önceki sertifika `DataProtection__PreviousCertificateBase64` (+ `DataProtection__PreviousCertificatePassword`) değişkenine taşınarak mevcut anahtarların kesintisiz çözülmesi (`UnprotectKeysWithAnyCertificate`) sağlanır.
-- **Verified Sending Domain Gereksinimi:** Harici kullanıcılara gerçek parola sıfırlama e-postası göndermek için Resend üzerinde doğrulanmış bir alan adı (`verified sending domain`) gerekir. Resend'in test adresi olan `onboarding@resend.dev` **yalnızca Resend hesabının kendi doğrulanmış e-posta adresine** gönderim yapabilir.
+  - **Sertifika Kaybının Etkisi:** Sertifika veya parolası kaybedilirse mevcut şifreli key ring XML kayıtları çözülemez; aktif parola sıfırlama token'ları ve anlık refresh idempotency kayıtları geçersiz hale gelir.
+- **Verified Sending Domain Gereksinimi:** Harici kullanıcılara gerçek parola sıfırlama e-postası göndermek için Resend üzerinde doğrulanmış bir alan adı (`verified sending domain`) gerekir. Mevcut Production ve Exhibition ortamlarında `Email__Enabled=false` olduğundan parola sıfırlama uçları `503 Service Unavailable` döner.
 - İleride doğrulanmış alan adı eklendiğinde kod değişikliği gerekmeden şu ortam değişkenleriyle parola sıfırlama etkinleştirilebilir:
   - `Email__Enabled=true`
   - `Email__ResendApiKey=<Resend API Key>`
@@ -93,9 +95,9 @@ Aynı GitHub reposundan (`backend/Dockerfile`) **`ci-api-exhibition`** adlı ayr
 
 ---
 
-## 4. Vercel Frontend Yönlendirmesi, Güvenilir İstemci IP Kaynağı ve Doğrulama
+## 4. Vercel Frontend Yönlendirmesi (`ci-churn-exhibition`), Güvenilir İstemci IP Kaynağı ve Doğrulama
 
-`ci-api-exhibition` servisi `/health/live` ve `/health/ready` uç noktalarından `Healthy` döndükten sonra Vercel ortam değişkenlerini güncelleyin:
+`ci-api-exhibition` servisi `/health/live` ve `/health/ready` uç noktalarından `Healthy` döndükten sonra `ci-churn-exhibition` Vercel projesinin ortam değişkenlerini doğrulayın:
 
 - `BACKEND_API_BASE_URL=https://<ci-api-exhibition-domain>`
 - `APP_ORIGIN=https://<vercel-frontend-domain>`
@@ -106,11 +108,13 @@ Aynı GitHub reposundan (`backend/Dockerfile`) **`ci-api-exhibition`** adlı ayr
 - İstemci tarafından manipüle edilebilen `x-forwarded-for` başlığı **asla** okunmaz. Güvenilir platform başlığı yoksa BFF istemci IP başlığı göndermez ve backend güvenli biçimde `HttpContext.Connection.RemoteIpAddress` üzerinden limit uygular.
 
 ### Dağıtım Sonrası Doğrulama Kontrol Listesi
-1. `GET /openapi/v1.json` → anonim erişim kapalı (`401`).
+1. `GET /openapi/v1.json` → OpenAPI `Exhibition`/`Production`'da map edilmediği için `404 Not Found`.
 2. `GET /api/auth/config` → `{ "publicRegistrationEnabled": true, "passwordResetEnabled": false }`.
 3. Yeni hesap açma (`/register`) → kendi workspace'ini oluşturma (`/tenants`).
-4. `/data-imports` ekranından 3 örnek CSV dosyasını (`plans.csv`, `accounts.csv`, `subscriptions.csv`) indirip **Önizle** ve **İçe Aktar** (`1.999` geçerli hesap ve abonelik).
+4. `/data-imports` ekranından 3 örnek CSV dosyasını (`plans.csv`, `accounts.csv`, `subscriptions.csv`) indirip **Önizleme Oluştur** ve **Veritabanına Uygula** (`1.999` geçerli hesap ve abonelik).
 5. `/prediction-runs` ekranından **Tarihsel Prototip Demo** çalıştırması (`T0 = 2024-12-31`, `1.242` skor).
-6. `/interventions` ekranında tamamlanan demo çalıştırması için salt okunur **Top-K Öneri Önizlemesi** (%5, %10, %15, %20) doğrulaması; atama/durum/sonuç yazma işlemlerinin kapalı kaldığının kontrolü.
+6. `/interventions` ekranında tamamlanan demo çalıştırması için salt okunur **Tarihsel Prototip Top-K Müdahale Önerisi Önizlemesi** (`%5`, `%10`, `%15`, `%20`) doğrulaması; atama/durum/iletişim/sonuç yazma işlemlerinin kapalı kaldığının kontrolü.
 7. Farklı iki cihaz/ağdan giriş denemelerinin birbirinin rate-limit kotasını tüketmediğinin kontrolü.
 8. İkinci bir ziyaretçi hesabıyla kayıt + yeni workspace oluşturup ilk workspace verilerinin görünmediğinin doğrulanması.
+
+Sergi günü adım adım ziyaretçi sunum akışı için bkz. [`exhibition-demo-runbook.md`](exhibition-demo-runbook.md).

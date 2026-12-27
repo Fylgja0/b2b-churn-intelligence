@@ -154,8 +154,40 @@ erDiagram
         timestamptz created_at
     }
 
+    data_protection_keys {
+        integer id PK
+        text friendly_name
+        text xml
+    }
+
+    user_sessions {
+        uuid id PK
+        uuid user_id FK
+        varchar refresh_token_hash UK
+        timestamptz created_at
+        timestamptz last_activity_at
+        timestamptz absolute_expires_at
+        timestamptz rotated_at
+        timestamptz revoked_at
+        varchar revocation_reason
+        bigint concurrency_version
+    }
+
+    user_session_refresh_tokens {
+        uuid id PK
+        uuid session_id FK
+        varchar token_hash UK
+        timestamptz created_at
+        timestamptz used_at
+        varchar rotation_idempotency_key_hash
+        text protected_successor_token
+        timestamptz idempotency_expires_at
+    }
+
     tenants ||--o{ tenant_members : "has_members"
     asp_net_users ||--o{ tenant_members : "belongs_to_tenants"
+    asp_net_users ||--o{ user_sessions : "has_sessions"
+    user_sessions ||--o{ user_session_refresh_tokens : "tracks_refresh_tokens"
 
     tenants ||--o{ accounts : "owns_accounts"
     accounts ||--o{ subscriptions : "has_subscriptions"

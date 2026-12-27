@@ -20,13 +20,13 @@ Bu doküman, **B2B Churn Intelligence** platformunun ilk aşamadaki **tarihsel c
 
 1. **İsimlendirme Standardı (`snake_case`)**:
    - ASP.NET Core Identity tabloları/kolonları ve EF Core migration geçmişi tablosu (`ef_migrations_history`) dahil **tüm veritabanı nesnelerinde** (tablolar, kolonlar, indeksler, kısıtlar) tutarlı **`snake_case`** isimlendirme standardı uygulanır.
-   - `ef_migrations_history`, EF Core tarafından yönetilen teknik bir tablodur (`migration_id`, `product_version`); 10 domain + 7 Identity tablosundan oluşan **17 uygulama tablosu** sayımına ve domain ERD diyagramına dahil değildir.
+   - `ef_migrations_history`, EF Core tarafından yönetilen teknik bir tablodur (`migration_id`, `product_version`); 10 domain + 7 ASP.NET Core Identity + 3 platform altyapı tablosundan (`data_protection_keys`, `user_sessions`, `user_session_refresh_tokens`) oluşan **20 uygulama tablosu** sayımına ve domain ERD diyagramına dahil değildir.
 2. **Primary Key Stratejisi (`uuid` / `Guid`)**:
-   - `tenant_members` hariç tüm tablolarda tekil **`uuid`** primary key kullanılır (`.NET 10` `Guid.CreateVersion7()` veya PostgreSQL `gen_random_uuid()` uyumlu).
+   - `tenant_members` ve `data_protection_keys` hariç tüm uygulama tablolarında tekil **`uuid`** primary key kullanılır (`.NET 10` `Guid.CreateVersion7()` veya PostgreSQL `gen_random_uuid()` uyumlu).
    - ASP.NET Core Identity kullanıcı anahtarı **`Guid`** tipindedir (`IdentityUser<Guid>`, PostgreSQL `uuid`).
-   - `tenant_members` tablosunda **`(tenant_id, user_id)`** bileşik primary key kullanılır.
+   - `tenant_members` tablosunda **`(tenant_id, user_id)`** bileşik primary key; ASP.NET Core DataProtection şemasıyla gelen `data_protection_keys` tablosunda ise **`integer` identity** primary key kullanılır.
 3. **Tarih / Saat ve İş Tarihleri**:
-   - Tüm sistem zaman damgaları (`created_at`, `updated_at`, `started_at`, `completed_at`, `scored_at`, `observed_at`, `occurred_at` vb.) **`timestamptz`** (UTC) tipindedir.
+   - Tüm sistem zaman damgaları (`created_at`, `updated_at`, `started_at`, `completed_at`, `scored_at`, `observed_at`, `occurred_at`, `last_activity_at`, `absolute_expires_at`, `rotated_at`, `revoked_at`, `used_at`, `idempotency_expires_at` vb.) **`timestamptz`** (UTC) tipindedir.
    - İş tarihleri (`observation_date`, `dataset_cutoff_date`, `account_created_date`, `subscription_start_date`, `subscription_end_date`, `outcome_date`) **`date`** tipindedir.
 4. **Sayısal ve Parasal Alanlar**:
    - Para alanlarında (`mrr_amount`) kesinlikle `float` / `double precision` kullanılmaz; **`numeric(12, 2)`** kullanılır.
@@ -40,7 +40,7 @@ Bu doküman, **B2B Churn Intelligence** platformunun ilk aşamadaki **tarihsel c
    - Sabit `Low / Medium / High` risk kategorileri tanımlanmaz.
    - Değerlendirme ve karar destek süreçleri doğrudan kalibre edilmiş **`churn_probability`** ve çalıştırma içi sıralama (**`rank_position`**) üzerinden ilerler.
 8. **İş Kurallarının Konumu**:
-   - Top-K kapasite seçimi ve müdahale öneri kuralları **C# Application katmanında** çalışır; Python ML servisi yalnızca ham kalibre olasılık ve `model_version` üretir. Üretilen öneriler `intervention_recommendations` tablosunda kalıcı hale getirilir.
+   - Top-K kapasite seçimi ve açıklanabilir müdahale öneri kuralları **C# Application katmanında** çalışır; Python ML servisi yalnızca ham kalibre olasılık ve `model_version` üretir. Operasyonel çalıştırmalarda üretilen öneriler `intervention_recommendations` tablosunda kalıcı hale getirilir; `historical_demo` çalıştırmalarındaki Top-K önizlemeleri salt okunurdur ve veritabanına yazılmaz.
    - `intervention_events` tablosu, bu öneriler ve abonelikler üzerinde gerçekleştirilen müdahale geçmişini (*append-only* olay günlüğü olarak) saklar.
 
 ---
@@ -48,14 +48,15 @@ Bu doküman, **B2B Churn Intelligence** platformunun ilk aşamadaki **tarihsel c
 ## 3. Çok Kiracılı (Multi-Tenant) İzolasyon Kuralları
 
 1. **Tenant Kapsamı (`tenant_id`)**:
-   - `tenants` (kök kiracı), `asp_net_users` (global kimlik tablosu) ve `model_versions` (ortak prototip/model kataloğu) dışındaki **tüm domain tablolarında** (`tenant_members`, `accounts`, `subscriptions`, `prediction_runs`, `churn_predictions`, `prediction_outcomes`, `intervention_recommendations`, `intervention_events`) `tenant_id uuid NOT NULL` bulunur.
+   - `tenants` (kök kiracı), `asp_net_users` (global kimlik tablosu), `model_versions` (ortak prototip/model kataloğu) ve 3 platform altyapı tablosu (`data_protection_keys`, `user_sessions`, `user_session_refresh_tokens`) dışındaki **tüm domain tablolarında** (`tenant_members`, `accounts`, `subscriptions`, `prediction_runs`, `churn_predictions`, `prediction_outcomes`, `intervention_recommendations`, `intervention_events`) `tenant_id uuid NOT NULL` bulunur.
+   - **Tenant-Scoped Olmayan Platform Altyapı Tabloları**: `data_protection_keys`, `user_sessions` ve `user_session_refresh_tokens` tabloları kiracı kapsamlı (*tenant-scoped*) değildir. Kullanıcı oturumları global kullanıcı kimliğine (`asp_net_users.id`) bağlıdır ve kullanıcı oturum boyunca aktif çalışma alanları arasında geçiş yapabilir; bu nedenle bu tablolara `tenant_id` eklenmez.
 2. **Bileşik Foreign Key ile Veritabanı Düzeyinde İzolasyon**:
    - Tenant kapsamındaki ana tablolarda `UNIQUE (tenant_id, id)` kısıtı tanımlanır (`accounts`, `subscriptions`, `prediction_runs`, `churn_predictions`, `intervention_recommendations`).
    - Alt tablolar üst tablolara yalnızca `id` üzerinden değil **`(tenant_id, parent_id)`** bileşik foreign key'leri ile bağlanır. Böylece Tenant A'ya ait bir `prediction_runs`, `churn_predictions` veya `prediction_outcomes` kaydının Tenant B'ye ait bir kayda referans vermesi **PostgreSQL katmanında imkansız hale getirilir**.
 3. **Kullanıcı Referansları (`tenant_members` Üzerinden)**:
    - Tenant kapsamındaki tüm kullanıcı referanslarında (`prediction_runs.initiated_by_user_id`, `intervention_recommendations.assigned_to_user_id`, `intervention_events.actor_user_id`) doğrudan `asp_net_users(id)` FK yerine **`tenant_members(tenant_id, user_id)`** bileşik foreign key ilişkisi kullanılır. Bu sayede yalnızca ilgili tenant'ın üyesi olan kullanıcılar işlem başlatabilir, öneriye atanabilir veya müdahale kaydı oluşturabilir.
 4. **Uygulama Katmanı İzolasyonu**:
-   - EF Core `AppDbContext` üzerinde `tenant_id` tabanlı Global Query Filter yapılandırılmıştır (`ModelVersion` ve Identity tabloları hariç).
+   - EF Core `AppDbContext` üzerinde `tenant_id` tabanlı Global Query Filter yapılandırılmıştır (`ModelVersion`, Identity tabloları ve 3 platform altyapı tablosu hariç).
 
 ---
 
@@ -425,8 +426,8 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
 | `tenant_id` | `uuid` | `NOT NULL` | FK | Kiracı kimliği |
 | `churn_prediction_id` | `uuid` | `NOT NULL` | FK | Öneriyi tetikleyen tahmin kaydı |
 | `assigned_to_user_id` | `uuid` | `NULL` | FK | Önerinin atandığı tenant üyesi (`tenant_members` üzerinden; atanmadıysa `NULL`) |
-| `recommendation_type` | `text` | `NOT NULL` | — | Öneri tipi (örn. `csm_outreach`, `executive_review`, `plan_review`) |
-| `rule_code` | `text` | `NOT NULL` | — | C# Application kural kodu (örn. `TOP_10_PCT_HIGH_MRR`) |
+| `recommendation_type` | `text` | `NOT NULL` | — | Açıklanabilir kural motorunun ürettiği öneri tipi (`executive_outreach`, `csm_check_in`, `onboarding_check_in`, `plan_value_review`, `retention_review`) |
+| `rule_code` | `text` | `NOT NULL` | — | C# Application Top-K kapasite kural kodu (örn. `TOP_K_10_PERCENT`) |
 | `priority_rank` | `integer` | `NOT NULL` | — | Öneri öncelik sırası (`1` = en yüksek öncelik) |
 | `top_k_cutoff_pct` | `numeric(5, 2)` | `NULL` | — | Karar politikasındaki Top-K dilimi (örn. `10.00` = Top %10) |
 | `status` | `text` | `NOT NULL` | — | Öneri durumu (`pending`, `in_progress`, `completed`, `dismissed`) |
@@ -494,6 +495,84 @@ Modelin beklediği **6 giriş özelliği** (sırasıyla) metadata ve model card 
   - `ix_intervention_events_tenant_sub_occurred` (B-tree on `(tenant_id, subscription_id, occurred_at DESC)`)
   - `ix_intervention_events_tenant_rec_occurred` (B-tree on `(tenant_id, recommendation_id, occurred_at ASC)`)
   - `ix_intervention_events_tenant_actor` (B-tree on `(tenant_id, actor_user_id, occurred_at DESC)`)
+
+---
+
+### 5.12. `data_protection_keys` (Entity: `DataProtectionKey`)
+
+**İş Amacı**: ASP.NET Core DataProtection anahtar halkasını (key ring) PostgreSQL üzerinde kalıcı olarak saklar. Parola sıfırlama token'ları ve eşzamanlı refresh idempotency penceresinde korunan ardıl refresh token'ların yeniden başlatma ve çoklu API replikası senaryolarında tutarlı çözülmesini sağlar.
+
+> [!NOTE]
+> Bu tablo kiracı kapsamlı (*tenant-scoped*) değildir (`tenant_id` içermez) ve başka bir domain tablosuyla foreign key ilişkisi yoktur. `DataProtection__CertificateBase64` yapılandırıldığında `xml` içeriği X.509/PKCS#12 sertifikası ile şifrelenerek saklanır.
+
+| Alan Adı | PostgreSQL Veri Tipi | Nullable | PK / FK | Açıklama |
+|---|---|---|---|---|
+| `id` | `integer` (`GENERATED BY DEFAULT AS IDENTITY`) | `NOT NULL` | PK | DataProtection anahtar kaydı birincil anahtarı |
+| `friendly_name` | `text` | `NULL` | — | Anahtarın okunabilir tanımlayıcısı |
+| `xml` | `text` | `NULL` | — | DataProtection anahtar XML içeriği (sertifika yapılandırıldıysa şifreli) |
+
+- **Primary Key**: `pk_data_protection_keys (id)`
+- **Foreign Keys / Check Constraints / İkincil İndeksler**: Yok.
+
+---
+
+### 5.13. `user_sessions` (Entity: `UserSession`)
+
+**İş Amacı**: Kullanıcıların sunucu taraflı oturum durumunu, boşta kalma (*idle*) ve mutlak (*absolute*) süre sınırlarını, aktif refresh token özetini ve iptal (*revocation*) geçmişini saklar. Access JWT içindeki `sid` claim'i bu tablo üzerinden doğrulanır.
+
+> [!NOTE]
+> `user_sessions` kiracı kapsamlı (*tenant-scoped*) değildir ve `tenant_id` kolonu içermez. Oturum global kullanıcı kimliğine (`asp_net_users.id`) bağlıdır; kullanıcı oturum boyunca üyesi olduğu çalışma alanları arasında geçiş yapabilir.
+
+| Alan Adı | PostgreSQL Veri Tipi | Nullable | PK / FK | Açıklama |
+|---|---|---|---|---|
+| `id` | `uuid` | `NOT NULL` | PK | Oturum birincil anahtarı (JWT `sid` claim değeri) |
+| `user_id` | `uuid` | `NOT NULL` | FK | Oturumun ait olduğu global kullanıcı (`asp_net_users.id`) |
+| `refresh_token_hash` | `varchar(64)` | `NOT NULL` | — | Güncel aktif opaque refresh token'ın küçük harf SHA-256 hex özeti |
+| `created_at` | `timestamptz` | `NOT NULL` | — | Oturumun oluşturulma zamanı (UTC) |
+| `last_activity_at` | `timestamptz` | `NOT NULL` | — | Son kullanıcı aktivitesi veya refresh zamanı (idle timeout hesabı için) |
+| `absolute_expires_at` | `timestamptz` | `NOT NULL` | — | Mutlak oturum bitiş zamanı (aktivite veya refresh ile uzatılmaz) |
+| `rotated_at` | `timestamptz` | `NULL` | — | Son refresh token rotasyon zamanı (UTC) |
+| `revoked_at` | `timestamptz` | `NULL` | — | Oturumun iptal edilme zamanı (`NULL` ise iptal edilmemiştir) |
+| `revocation_reason` | `varchar(64)` | `NULL` | — | İptal gerekçesi (`logout`, `logout_all`, `idle_expired`, `absolute_expired`, `token_reuse_detected`, `password_reset`) |
+| `concurrency_version` | `bigint` | `NOT NULL` | — | Optimistic concurrency token sürümü (`DEFAULT 0`) |
+
+- **Primary Key**: `pk_user_sessions (id)`
+- **Foreign Keys**:
+  - `fk_user_sessions_asp_net_users_user_id`: `(user_id) REFERENCES asp_net_users(id) ON DELETE CASCADE`
+- **Check Constraints**:
+  - `ck_user_sessions_absolute_after_created`: `absolute_expires_at > created_at`
+  - `ck_user_sessions_last_activity_valid`: `last_activity_at >= created_at`
+- **İndeksler**:
+  - `uq_user_sessions_refresh_token_hash` (unique B-tree on `(refresh_token_hash)`)
+  - `ix_user_sessions_user_id_revoked_at` (B-tree on `(user_id, revoked_at)`)
+
+---
+
+### 5.14. `user_session_refresh_tokens` (Entity: `UserSessionRefreshToken`)
+
+**İş Amacı**: Bir oturuma ait tüm refresh token rotasyon zincirini saklar. Kullanılmış bir token'ın tekrar gönderilmesi durumunda tam zincir **reuse detection** uygulanmasını ve eşzamanlı meşru refresh istekleri için 15 saniyelik **idempotency** penceresinin güvenli biçimde yönetilmesini sağlar.
+
+> [!NOTE]
+> `user_session_refresh_tokens` kiracı kapsamlı (*tenant-scoped*) değildir (`tenant_id` içermez). Ham refresh token hiçbir zaman düz metin olarak saklanmaz; `token_hash` yalnızca SHA-256 hex özetidir. `protected_successor_token` yalnızca kısa idempotency penceresi için DataProtection ile şifrelenerek tutulur ve sonraki rotasyonda veya oturum iptalinde temizlenir.
+
+| Alan Adı | PostgreSQL Veri Tipi | Nullable | PK / FK | Açıklama |
+|---|---|---|---|---|
+| `id` | `uuid` | `NOT NULL` | PK | Refresh token kaydı birincil anahtarı |
+| `session_id` | `uuid` | `NOT NULL` | FK | İlişkili oturum (`user_sessions.id`) |
+| `token_hash` | `varchar(64)` | `NOT NULL` | — | Opaque refresh token'ın küçük harf SHA-256 hex özeti |
+| `created_at` | `timestamptz` | `NOT NULL` | — | Token'ın oluşturulma zamanı (UTC) |
+| `used_at` | `timestamptz` | `NULL` | — | Token'ın rotasyonla tüketildiği zaman (`NULL` ise aktif aday) |
+| `rotation_idempotency_key_hash` | `varchar(64)` | `NULL` | — | İstemci idempotency anahtarının SHA-256 hex özeti |
+| `protected_successor_token` | `text` | `NULL` | — | Idempotency penceresinde DataProtection ile korunmuş ardıl refresh token |
+| `idempotency_expires_at` | `timestamptz` | `NULL` | — | Idempotency penceresinin bitiş zamanı (varsayılan 15 saniye) |
+
+- **Primary Key**: `pk_user_session_refresh_tokens (id)`
+- **Foreign Keys**:
+  - `fk_user_session_refresh_tokens_user_sessions_session_id`: `(session_id) REFERENCES user_sessions(id) ON DELETE CASCADE`
+- **Check Constraints**: Yok.
+- **İndeksler**:
+  - `uq_user_session_refresh_tokens_token_hash` (unique B-tree on `(token_hash)`)
+  - `ix_user_session_refresh_tokens_session_id` (B-tree on `(session_id)`)
 
 ---
 
